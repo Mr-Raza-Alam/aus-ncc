@@ -31,7 +31,7 @@ const cadetSchema = new mongoose.Schema(
     },
     rank: {
       type: String,
-      enum: ['SUO', 'JUO', 'CSM', 'CQMS', 'Sergeant', 'Cadet'],
+      enum: ['SUO', 'JUO', 'CSM', 'CQMS', 'Sergeant', 'Corporal', 'Lance Corporal', 'CPL', 'LCPL', 'Cadet'],
       default: 'Cadet',
     },
     unit: {
@@ -42,8 +42,12 @@ const cadetSchema = new mongoose.Schema(
     },
     year: { type: mongoose.Schema.Types.Mixed, default: 1 }, // 1, 2, 3, or 'alumni'
     enrollmentYear: { type: Number },
+    tenureBatch: { type: String, trim: true, default: '2026-2029' }, // e.g. '2026-2029'
+    dischargeYear: { type: Number },
     designation: { type: String, trim: true },
     permissions: { type: [String], default: [] }, // E.g. SUO elevated session / report permissions
+    camps: { type: [String], default: [] }, // Attended camps (e.g. CATC-45, EBSB, RDC)
+    achievements: { type: [String], default: [] }, // Special honors/awards (e.g. Best Cadet, Firing Gold)
     emergencyContact: {
       name: { type: String, trim: true },
       relation: { type: String, trim: true },

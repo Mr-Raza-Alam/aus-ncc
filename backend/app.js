@@ -10,6 +10,7 @@ const { connectDB } = require('./shared/db');
 const authRoutes = require('./modules/auth/auth.routes');
 const usersRoutes = require('./modules/users/users.routes');
 const attendanceRoutes = require('./modules/attendance/attendance.routes');
+const selectionRoutes = require('./modules/selection/selection.routes');
 
 const app = express();
 
@@ -51,6 +52,7 @@ app.get('/api/health', (_req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/users', usersRoutes);
 app.use('/api/attendance', attendanceRoutes);
+app.use('/api/selection', selectionRoutes);
 
 // 404 handler
 app.use((_req, res) => {

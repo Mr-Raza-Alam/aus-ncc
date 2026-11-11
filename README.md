@@ -524,23 +524,41 @@ Admins (`cto`, `assistant`) carry a `permissions` array. The admin dashboard ren
 - ✅ **Unit Settings & Policy Configuration:**
   - Configurable geofence radius, check-in window duration, scheduled parade days, and Directorate portal URL.
 
-### Phase 2 — Service 03: Events & Camp Management *(Next Up)*
+### Phase 2 — Service 04: Cadet Selection & Intake Console *(Completed & Verified)*
+
+- ✅ **Pipeline 1: 1st-Year Cadet Enrollment Intake:**
+  - Dedicated Candidate Induction Portal with single-tier institutional header (`CandidateNavbar`), dual crests (Assam University & 3 Assam Bn NCC), and applicant avatar chip.
+  - Multi-step Registration and Onboarding allocating sequential, military-style chest bib numbers (`SD-001`, `SW-001`) with gender-based wing sorting.
+  - Cutoff-Free Single-Day Trial Scoring across Round 1 (Physical Endurance: 1.6km Run, Push-ups, Chin-ups/Sit-ups), Round 2 (Written Knowledge Paper), and Round 3 (Interview & Officer Assessment).
+  - CTO Master Merit Table with automatic composite score calculation, dynamic SD/SW vacancy monitoring (SD: 35, SW: 15), waiting list (WL), and candidate status controls.
+  - Two-Stage Institutional Checkpoints: SUO Physical Form Receipt verification and Battalion Dossier forwarding to 3 Assam Bn HQ.
+  - Stage 5 Handshake & Graduation: Candidate self-activates with DG NCC Regimental Number, auto-creating a verified 1st-Year cadet profile in Central Cadet Directory Slot 1 (`Batch 2026-2029`).
+  - Printable official military Notice Board Sheet (PDF) and Master Merit CSV export.
+- ✅ **Pipeline 2: 2nd-Year Rank Selection & Promotion Board:**
+  - Candidate Pool Synchronization from Central Cadet Directory for active 2nd-year cadets.
+  - Live Parade Drill Attendance % automatically computed and synced from Service 01 Attendance Board closed session muster roll.
+  - Two dedicated visual badge columns: **Camps Attended** (`[CATC-45]`, `[EBSB]`, `[RDC]`) and **Key Achievements** (`[🏆 Best Cadet]`, `[🏆 Football Winner]`) with `None` fallback and inline `✏️ Edit Records` toggle.
+  - Round 1 Physical Test (Drill Bearing & Turnout, Endurance, Command Voice) with compact single-letter `P` / `A` attendance toggle.
+  - Round 2 Interview & Viva Voce evaluation with officer qualitative observation notes.
+  - Quota Validation Safeguard: strictly enforces authorized 3 Assam Bn quota (**SD: 1 CPL + 2 LCPL • SW: 1 CPL + 2 LCPL** = 6 total appointments).
+  - Direct Central Cadet Directory Rank Promulgation: officially promotes cadets to `Corporal` / `Lance Corporal` with permanent audit trail.
+  - Printable official Battalion Promulgation Order Sheet (Form No. AUS-NCC/RANK-PROM/2026) with SUO and CTO dual signature blocks.
+- ✅ **Navigation & Command Architecture:**
+  - Left Drawer Sidebar expanded with two dedicated operational links under Service 04: `New Enrollment Intake` and `Rank Selection`.
+  - Reorganized 2-Tier Table Toolbar separating executive output actions (`Print Promulgation Order`, `Promulgate Ranks`) from routine table controls (Wing Filter, Search, Badges/Edit toggle, and `Save Allocations & Progress`).
+
+### Phase 3 — Service 02: Learning & Training Management (LMS / Academics) *(Next Up)*
+
+- ⬜ Year-wise official DG NCC syllabus & study materials (1st, 2nd, 3rd year).
+- ⬜ Common & Specialised Army Wing subjects (Drill, WT, Map Reading, FC & BC, Military History).
+- ⬜ NCC 'B' and 'C' Certificate exam preparation, solved question banks, and mock tests.
+- ⬜ Drill manuals and words of command reference guides.
+
+### Phase 4 — Service 03: Events & Camp Management *(Planned)*
 
 - ⬜ Camp notifications & eligibility matching (CATC, RDC, TSC, EBSB, Army Attachment Camp).
 - ⬜ Cadet camp applications, selection rosters, and attendance/duty allocation.
 - ⬜ Camp certificate archive and special university event duties.
-
-### Phase 3 — Service 02: Learning & Academics Module *(Planned)*
-
-- ⬜ Year-wise official DG NCC syllabus & study materials.
-- ⬜ NCC 'B' and 'C' Certificate exam preparation, question banks, and drill notes.
-- ⬜ Study resources and downloadable academic PDFs.
-
-### Phase 4 — Service 04: Cadet Selection & Intake *(Planned)*
-
-- ⬜ 1st-year induction registration portal.
-- ⬜ Physical fitness scoring trials and merit list generation.
-- ⬜ Direct onboarding into Central Cadet Directory.
 
 ---
 

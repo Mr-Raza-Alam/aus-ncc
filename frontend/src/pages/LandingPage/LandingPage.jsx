@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
+import selectionApi from '../../modules/selection/services/selectionApi';
 import Footer from '../../components/Footer/Footer';
 import './LandingPage.css';
 
@@ -150,6 +151,18 @@ export default function LandingPage() {
   const [selectedUnit, setSelectedUnit] = useState('ALL');
   const [ausLogoError, setAusLogoError] = useState(false);
   const [nccLogoError, setNccLogoError] = useState(false);
+  const [isRegistrationOpen, setIsRegistrationOpen] = useState(true);
+
+  useEffect(() => {
+    selectionApi
+      .getPublicSettings('3AB', '2026-2027')
+      .then((res) => {
+        if (res.success && res.data) {
+          setIsRegistrationOpen(Boolean(res.data.isRegistrationOpen));
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   return (
     <div className="landing-page">
@@ -199,7 +212,24 @@ export default function LandingPage() {
             <a href="#contact" className="subnav-link">Contact &amp; Unit Room</a>
           </div>
 
-          <div className="subnav-links-right">
+            <div className="subnav-links-right">
+            {isRegistrationOpen ? (
+              <Link
+                to="/selection/register"
+                className="subnav-link"
+                style={{ color: '#ffd700', fontWeight: '700' }}
+              >
+                ★ New Cadet Enrollment
+              </Link>
+            ) : (
+              <span
+                className="subnav-link"
+                style={{ color: '#94a3b8', fontSize: '0.85rem' }}
+                title="Cadet enrollment window is currently closed"
+              >
+                ⛔ Enrollment Closed
+              </span>
+            )}
             <a
               href={vacPortalUrl}
               target="_blank"
@@ -257,6 +287,35 @@ export default function LandingPage() {
             </p>
 
             <div className="hero-buttons-stack">
+              {isRegistrationOpen ? (
+                <Link
+                  to="/selection/register"
+                  className="hero-btn"
+                  style={{
+                    background: 'linear-gradient(135deg, #ffd700 0%, #f59e0b 100%)',
+                    color: '#001f3f',
+                    fontWeight: '800',
+                    boxShadow: '0 4px 12px rgba(245, 158, 11, 0.4)',
+                  }}
+                >
+                  ★ NEW CADET ENROLLMENT →
+                </Link>
+              ) : (
+                <div
+                  className="hero-btn"
+                  style={{
+                    background: '#334155',
+                    color: '#94a3b8',
+                    fontWeight: '700',
+                    cursor: 'not-allowed',
+                    boxShadow: 'none',
+                    opacity: 0.85,
+                  }}
+                  title="Cadet enrollment registrations are currently closed by 3 Assam Bn NCC Administration"
+                >
+                  ⛔ CADET ENROLLMENT CLOSED
+                </div>
+              )}
               <Link
                 to="/login/select-unit"
                 className="hero-btn hero-btn-cadet"

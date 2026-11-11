@@ -393,19 +393,27 @@ export default function Navbar() {
                 </div>
               </div>
 
-              {/* Service Pillar 04: Selection Portal */}
+              {/* Service Pillar 04: Cadet Selection & Intake */}
               <div className="drawer-service-group">
                 <div className="service-group-heading">
                   <span className="group-num">04</span>
-                  <span>Selection Portal</span>
+                  <span>Cadet Selection &amp; Intake</span>
                 </div>
                 <div className="service-sublinks">
                   <NavLink
                     to="/dashboard/selection"
+                    end
                     className={({ isActive }) => `drawer-sublink ${isActive ? 'active' : ''}`}
                     onClick={closeAllMenus}
                   >
-                    New Intake Enrolment &amp; Merit List
+                    New Enrollment Intake
+                  </NavLink>
+                  <NavLink
+                    to="/dashboard/selection/rank"
+                    className={({ isActive }) => `drawer-sublink ${isActive ? 'active' : ''}`}
+                    onClick={closeAllMenus}
+                  >
+                    Rank Selection
                   </NavLink>
                 </div>
               </div>

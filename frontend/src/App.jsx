@@ -23,6 +23,10 @@ import AuditTrailView from './modules/attendance/views/AuditTrailView';
 import LearningModule from './modules/learning';
 import EventsModule from './modules/events';
 import SelectionModule from './modules/selection';
+import CandidateRegisterView from './modules/selection/views/CandidateRegisterView';
+import CandidateLoginView from './modules/selection/views/CandidateLoginView';
+import CandidateOnboardingView from './modules/selection/views/CandidateOnboardingView';
+import CandidateDashboardView from './modules/selection/views/CandidateDashboardView';
 
 function NotFound() {
   return (
@@ -62,6 +66,12 @@ export default function App() {
           <Route path="/login/select-unit" element={<SelectUnitPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+
+          {/* Candidate 1st-Year Enrollment Portal Routes */}
+          <Route path="/selection/register" element={<CandidateRegisterView />} />
+          <Route path="/selection/login" element={<CandidateLoginView />} />
+          <Route path="/selection/onboarding" element={<CandidateOnboardingView />} />
+          <Route path="/selection/dashboard" element={<CandidateDashboardView />} />
 
           {/* Forced Security & Onboarding Routes */}
           <Route
@@ -247,12 +257,33 @@ export default function App() {
             }
           />
 
+          {/* Service Pillar 04: Cadet Selection & Intake */}
           <Route
             path="/dashboard/selection"
             element={
-              <RoleRoute roles={['lead_admin', 'cto']}>
+              <RoleRoute roles={['lead_admin', 'cto', 'assistant']}>
                 <Layout>
-                  <SelectionModule />
+                  <SelectionModule defaultWorkflow="intake" />
+                </Layout>
+              </RoleRoute>
+            }
+          />
+          <Route
+            path="/dashboard/selection/intake"
+            element={
+              <RoleRoute roles={['lead_admin', 'cto', 'assistant']}>
+                <Layout>
+                  <SelectionModule defaultWorkflow="intake" />
+                </Layout>
+              </RoleRoute>
+            }
+          />
+          <Route
+            path="/dashboard/selection/rank"
+            element={
+              <RoleRoute roles={['lead_admin', 'cto', 'assistant']}>
+                <Layout>
+                  <SelectionModule defaultWorkflow="rank" />
                 </Layout>
               </RoleRoute>
             }

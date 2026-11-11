@@ -1,0 +1,224 @@
+const express = require('express');
+const multer = require('multer');
+const jwt = require('jsonwebtoken');
+
+const router = express.Router();
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 15 * 1024 * 1024 }, // 15MB max for PDF forms
+});
+
+const Applicant = require('./models/applicant.model');
+const selectionController = require('./selection.controller');
+const {
+  authenticate,
+  requireSUOOrAbove,
+  requireLeadOrCTO,
+  scopeToUnit,
+} = require('../../shared/rbac');
+
+/**
+ * Middleware: Verify Candidate JWT
+ */
+async function authenticateApplicant(req, res, next) {
+  try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      return res.status(401).json({
+        success: false,
+        message: 'Candidate session required. No token provided.',
+      });
+    }
+
+    const token = authHeader.split(' ')[1];
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+
+    if (decoded.userType !== 'applicant') {
+      return res.status(403).json({
+        success: false,
+        message: 'Candidate authentication required for this portal action.',
+      });
+    }
+
+    const applicant = await Applicant.findById(decoded.id);
+    if (!applicant) {
+      return res.status(401).json({
+        success: false,
+        message: 'Candidate record not found or has been removed.',
+      });
+    }
+
+    req.applicant = applicant;
+    next();
+  } catch (err) {
+    return res.status(401).json({
+      success: false,
+      message: 'Invalid or expired candidate session. Please login again.',
+    });
+  }
+}
+
+// -------------------------------------------------------------
+// PUBLIC CANDIDATE & PORTAL ROUTES (1st-Year Applicants)
+// -------------------------------------------------------------
+router.get('/public-settings', selectionController.getPublicSettings);
+router.post('/register', selectionController.registerCandidate);
+router.post('/login', selectionController.loginCandidate);
+
+// -------------------------------------------------------------
+// CANDIDATE AUTHENTICATED ROUTES
+// -------------------------------------------------------------
+router.post('/onboarding', authenticateApplicant, selectionController.completeCandidateOnboarding);
+router.get('/me', authenticateApplicant, selectionController.getCandidateProfile);
+router.post('/regimental-no', authenticateApplicant, selectionController.submitCadetRegimentalNo);
+
+// -------------------------------------------------------------
+// ADMIN / OFFICER COMMAND ROUTES
+// -------------------------------------------------------------
+// Overview & Metrics
+router.get(
+  '/overview',
+  authenticate,
+  requireSUOOrAbove,
+  scopeToUnit,
+  selectionController.getSelectionOverview
+);
+
+// Applicants list & filtering
+router.get(
+  '/applicants',
+  authenticate,
+  requireSUOOrAbove,
+  scopeToUnit,
+  selectionController.listApplicants
+);
+
+// Single score recording (R1, R2, R3)
+router.post(
+  '/applicants/:applicantId/score',
+  authenticate,
+  requireSUOOrAbove,
+  selectionController.saveScore
+);
+
+// Rapid batch scoring
+router.post(
+  '/scores/batch',
+  authenticate,
+  requireSUOOrAbove,
+  scopeToUnit,
+  selectionController.batchSaveScores
+);
+
+// CTO Master Decision Table: Set Status (Selected / WL / Disqualified)
+router.patch(
+  '/applicants/:applicantId/status',
+  authenticate,
+  requireLeadOrCTO,
+  selectionController.updateStatus
+);
+
+// SUO Checkpoint: Physical Form received at NCC Office
+router.patch(
+  '/applicants/:applicantId/physical-form',
+  authenticate,
+  requireSUOOrAbove,
+  selectionController.togglePhysicalVerification
+);
+
+// CTO / Admin Checkpoint: Forwarded Dossiers to 3 Assam Bn HQ
+router.patch(
+  '/applicants/:applicantId/forward-unit',
+  authenticate,
+  requireLeadOrCTO,
+  selectionController.toggleUnitForwarded
+);
+
+// Selection Settings (Vacancies, instructions, registration switch)
+router.get(
+  '/settings',
+  authenticate,
+  requireSUOOrAbove,
+  scopeToUnit,
+  selectionController.getSettings
+);
+router.put(
+  '/settings',
+  authenticate,
+  requireLeadOrCTO,
+  scopeToUnit,
+  selectionController.updateSettings
+);
+
+// Upload official enrollment PDF form
+router.post(
+  '/settings/upload-form',
+  authenticate,
+  requireLeadOrCTO,
+  scopeToUnit,
+  upload.single('formPdf'),
+  selectionController.uploadEnrollmentPdf
+);
+
+// Export Master Merit List CSV
+router.get(
+  '/export-csv',
+  authenticate,
+  requireLeadOrCTO,
+  scopeToUnit,
+  selectionController.exportMeritCsv
+);
+
+// -------------------------------------------------------------
+// PIPELINE 2: RANK SELECTION & PROMOTION ROUTES (2nd-Year Cadets)
+// -------------------------------------------------------------
+router.get(
+  '/rank-candidates',
+  authenticate,
+  requireSUOOrAbove,
+  scopeToUnit,
+  selectionController.listRankCandidates
+);
+
+router.post(
+  '/rank-candidates/sync',
+  authenticate,
+  requireLeadOrCTO,
+  scopeToUnit,
+  selectionController.syncRankCandidates
+);
+
+router.post(
+  '/rank-scores/batch',
+  authenticate,
+  requireSUOOrAbove,
+  scopeToUnit,
+  selectionController.batchSaveRankScores
+);
+
+router.post(
+  '/rank-allocations',
+  authenticate,
+  requireLeadOrCTO,
+  scopeToUnit,
+  selectionController.saveRankAllocations
+);
+
+router.post(
+  '/rank-promulgate',
+  authenticate,
+  requireLeadOrCTO,
+  scopeToUnit,
+  selectionController.promulgateRankDecisions
+);
+
+router.put(
+  '/pipeline2-settings',
+  authenticate,
+  requireLeadOrCTO,
+  scopeToUnit,
+  selectionController.updatePipeline2Settings
+);
+
+module.exports = router;
+
