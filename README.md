@@ -547,18 +547,34 @@ Admins (`cto`, `assistant`) carry a `permissions` array. The admin dashboard ren
   - Left Drawer Sidebar expanded with two dedicated operational links under Service 04: `New Enrollment Intake` and `Rank Selection`.
   - Reorganized 2-Tier Table Toolbar separating executive output actions (`Print Promulgation Order`, `Promulgate Ranks`) from routine table controls (Wing Filter, Search, Badges/Edit toggle, and `Save Allocations & Progress`).
 
-### Phase 3 — Service 02: Learning & Training Management (LMS / Academics) *(Next Up)*
+### Phase 3 — Service 02: Learning & Training Management (LMS & Academic Portal) *(Completed & Refined)*
 
-- ⬜ Year-wise official DG NCC syllabus & study materials (1st, 2nd, 3rd year).
-- ⬜ Common & Specialised Army Wing subjects (Drill, WT, Map Reading, FC & BC, Military History).
-- ⬜ NCC 'B' and 'C' Certificate exam preparation, solved question banks, and mock tests.
-- ⬜ Drill manuals and words of command reference guides.
+- ✅ **Tab 1: Syllabus & Official Study Resources:**
+  - **3 Master Syllabus Pinned Slots:** Instant access and replace workflows for 1st Year Induction, B-Certificate (2nd Year), and C-Certificate (3rd Year) official DG NCC curricula.
+  - **Direct PDF Drag-and-Drop Upload:** Zero manual external links; uploads directly to Cloudflare R2 object storage with file size validations (< 25MB).
+  - **Streamlined Subject Taxonomy:** Grouped into Common Subjects (Weapon Training, Foot Drill, Leadership, Health & Hygiene, Disaster Management) and Specialised Army Wing Subjects (Map Reading, FC & BC, Military History, Infantry Weapons).
+  - Single Target Group selector (`All`, `1st Year`, `2nd Year (B-Cert)`, `3rd Year (C-Cert)`) with real-time download counters.
+- ✅ **Tab 2: Question Bank & AI Question Generator:**
+  - **Bulk Import Engine (JSON & CSV):** Fast multi-question onboarding with downloadable sample templates (`.json` and `.csv`) for offline preparation by PI staff/instructors.
+  - **⚡ AI Question Generator Linked to Study Resources:** Automatically extracts and structures NCC MCQs directly from uploaded study material PDFs or DG NCC knowledge pool with source attribution stamp (`📖 From: [Resource Title]`).
+  - **Calmed Institutional UI:** Standardized palette removing neon accents, soothing Medium difficulty badges, and clean tabular inspection with inline edit/delete controls.
+- ✅ **Tab 3: Mock & Assessment Tests Manager:**
+  - **Dual Operational Modes:** `🎯 Mock Test` (instant feedback, unlimited practice) vs `⏱️ Assessment Test` (timed exam, official gradebook, single submission lock).
+  - **Subject Scope Selector:** Toggle between `🌐 Full Syllabus (Comprehensive)` and `🎯 Specific Subject` (e.g. Weapon Training, Drill, Map Reading) with auto-suggested military exam titles.
+  - **Question Sourcing Modes:** Auto-pick from question bank, AI generation from uploaded resources, or manual selection.
+  - **Anti-Cheat & Surveillance Suite:** Full-screen enforcement, tab-switch limiters, and randomize question/option ordering toggles.
+- ✅ **Tab 4: Past Year Question Papers (PYQ Hub):**
+  - **Official DG NCC Exam Structure:** Pre-configured 350 Marks and 3 Hours standard time limit for B and C certificate written papers.
+  - **Direct Question & Answer Paper Uploads:** Dual drag-and-drop slots for question papers and optional official answer keys.
+  - **Automatic Title Generation:** Generates standardized titles (e.g., `2024 B-Certificate Official Question Paper`) and defaults directorate to North Eastern Region (NER).
 
-### Phase 4 — Service 03: Events & Camp Management *(Planned)*
+### Phase 4 — Service 03: Events & Camp Management *(Up Next — Discussion & Architecture Phase)*
 
-- ⬜ Camp notifications & eligibility matching (CATC, RDC, TSC, EBSB, Army Attachment Camp).
-- ⬜ Cadet camp applications, selection rosters, and attendance/duty allocation.
-- ⬜ Camp certificate archive and special university event duties.
+- ⬜ **Camp Vacancy Board & Push Broadcasting:** Eliminates the WhatsApp/CTO communication delay by publishing battalion circulars directly to cadets.
+- ⬜ **Transparent Merit Nomination Engine:** Automatic cadet ranking based on Sunday parade drill attendance %, B/C exam urgency, and specialty skills.
+- ⬜ **Pre-Camp Clearance & Document Vault:** Digital collection of Medical Fitness, Parent Consent/Indemnity Bonds, and College NOCs with one-click Battalion dossier export.
+- ⬜ **Camp Attendance & Certificate Eligibility Ledger:** Enforces DG NCC statutory rule requiring at least 1 authorized camp for B & C certificate exam admission.
+- ⬜ **Camp Roll of Honour & Achievements:** Digital wall of fame recording medals, best cadet trophies, and national camp representation.
 
 ---
 
@@ -612,6 +628,36 @@ Base URL: `/api`
 | `POST` | `/api/refreshment/payments` | Record money in/out | CTO only |
 | `GET` | `/api/refreshment/payments` | List payments | Admin |
 | `GET` | `/api/refreshment/summary` | Ledger summary | Admin |
+
+### Learning & Training Management *(Phase 3)*
+
+| Method | Endpoint | Description | Access |
+|---|---|---|---|
+| `GET` | `/api/learning/overview` | Unit academic overview & metrics | Authenticated |
+| `GET` | `/api/learning/subjects` | List of Common & Specialised NCC subjects | Authenticated |
+| `GET` | `/api/learning/resources` | List study notes & master syllabi | Authenticated |
+| `POST` | `/api/learning/resources/upload-file` | Direct upload PDF/file to Cloudflare R2 | SUO / CTO |
+| `POST` | `/api/learning/resources` | Create study resource metadata record | SUO / CTO |
+| `PUT` | `/api/learning/resources/:id` | Update study resource | SUO / CTO |
+| `DELETE` | `/api/learning/resources/:id` | Delete resource | CTO / Lead Admin |
+| `POST` | `/api/learning/resources/:id/download` | Record resource download counter | Authenticated |
+| `GET` | `/api/learning/questions` | Filter question bank by subject/difficulty | Authenticated |
+| `POST` | `/api/learning/questions` | Add single MCQ to question bank | SUO / CTO |
+| `POST` | `/api/learning/questions/bulk` | Bulk import questions from JSON/CSV | SUO / CTO |
+| `POST` | `/api/learning/questions/ai-generate` | AI-generate MCQs from study resource | SUO / CTO |
+| `PUT` | `/api/learning/questions/:id` | Update MCQ in question bank | SUO / CTO |
+| `DELETE` | `/api/learning/questions/:id` | Delete question | CTO / Lead Admin |
+| `GET` | `/api/learning/tests` | List mock and assessment tests | Authenticated |
+| `GET` | `/api/learning/tests/:testId` | Fetch test details & question paper | Authenticated |
+| `POST` | `/api/learning/tests` | Create new Mock or Assessment test | CTO / Lead Admin |
+| `PUT` | `/api/learning/tests/:testId` | Update test configuration | CTO / Lead Admin |
+| `DELETE` | `/api/learning/tests/:testId` | Delete test | CTO / Lead Admin |
+| `GET` | `/api/learning/tests/:testId/gradebook` | View cadet test submissions & scores | SUO / CTO |
+| `POST` | `/api/learning/tests/:testId/submit` | Submit test answers & compute score | Authenticated |
+| `GET` | `/api/learning/pyqs` | List B & C certificate question papers | Authenticated |
+| `POST` | `/api/learning/pyqs` | Upload new PYQ paper & answer key | CTO / Lead Admin |
+| `DELETE` | `/api/learning/pyqs/:id` | Remove PYQ paper | CTO / Lead Admin |
+| `POST` | `/api/learning/pyqs/:id/download` | Record PYQ download counter | Authenticated |
 
 ### Settings
 
@@ -695,9 +741,9 @@ The AUS-NCC Portal is designed to live under the university's existing web prese
 |---|---|---|
 | **Phase 0** | Foundation — auth, RBAC, shell, shared UI | ✅ Completed |
 | **Phase 1 (Service 01)** | Attendance Board & Central Cadet Directory — roster, sessions, geo-marking, refreshment, reports, vigilance | ✅ Completed (~92% verified) |
-| **Phase 2 (Service 03)** | Events & Camp Management — camp eligibility, nomination, duty rosters, certificates | 🚀 Up Next |
-| **Phase 3 (Service 02)** | Learning & Academics — year-wise DG NCC content, B & C exam prep | ⏳ Planned |
-| **Phase 4 (Service 04)** | Cadet Selection & Intake — trials scoring, merit list, induction | ⏳ Planned |
+| **Phase 2 (Service 04)** | Cadet Selection & Intake Console — 1st-Year Enrollment Trials & 2nd-Year Rank Promotion Board | ✅ Completed & Verified |
+| **Phase 3 (Service 02)** | Learning & Training Management — Syllabus, Question Bank (Bulk/AI), Mock/Assessment Tests, PYQ Hub | ✅ Completed & Refined |
+| **Phase 4 (Service 03)** | Events & Camp Management — Camp notice board, merit nomination, document clearance, exam eligibility | 🚀 Up Next (Discussion & Architecture) |
 | **Handover** | Docker packaging, university deployment, admin transfer | ⏳ Planned |
 
 ---

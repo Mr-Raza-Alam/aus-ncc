@@ -257,6 +257,18 @@ export default function App() {
             }
           />
 
+          {/* Service Pillar 02: Learning & Certificate Prep */}
+          <Route
+            path="/dashboard/learning"
+            element={
+              <RoleRoute roles={['lead_admin', 'cto', 'assistant']}>
+                <Layout>
+                  <LearningModule />
+                </Layout>
+              </RoleRoute>
+            }
+          />
+
           {/* Service Pillar 04: Cadet Selection & Intake */}
           <Route
             path="/dashboard/selection"

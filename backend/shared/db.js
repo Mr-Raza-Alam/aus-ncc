@@ -26,6 +26,7 @@ async function connectDB() {
       .connect(uri, {
         dbName: 'aus-ncc',
         bufferCommands: false,
+        family: 4, // Force IPv4 to prevent Windows dual-stack IPv6 DNS resolution lag
       })
       .then((m) => {
         console.log('MongoDB connected successfully');
