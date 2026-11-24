@@ -1,0 +1,264 @@
+.cadet-auth-page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: #f8fafc;
+}
+
+.cadet-auth-topbar {
+  background: var(--navy);
+  border-bottom: 3px solid var(--gold);
+  padding: 10px 0;
+  width: 100%;
+}
+
+.cadet-auth-topbar-inner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.cadet-brand-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-decoration: none;
+}
+
+.cadet-topbar-logo {
+  height: 44px;
+  width: 44px;
+  object-fit: contain;
+  border-radius: 4px;
+  background: #ffffff;
+  padding: 2px;
+}
+
+.cadet-brand-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.cadet-title-main {
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: #ffffff;
+  letter-spacing: 0.5px;
+}
+
+.cadet-title-sub {
+  font-size: 0.75rem;
+  color: #cbd5e1;
+}
+
+.cadet-auth-container-body {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 36px 20px;
+}
+
+.cadet-auth-card {
+  background: #ffffff;
+  border-radius: var(--border-radius-lg, 8px);
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+  width: 100%;
+  max-width: 480px;
+  padding: 28px 28px;
+  border-top: 4px solid var(--navy);
+}
+
+.cadet-top-nav-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.cadet-unit-badge {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #1e3a8a;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  padding: 3px 8px;
+  border-radius: 4px;
+}
+
+.cadet-auth-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 20px;
+  background: #f1f5f9;
+  padding: 4px;
+  border-radius: 6px;
+}
+
+.cadet-tab-btn {
+  border: none;
+  background: transparent;
+  padding: 8px 12px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #64748b;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.cadet-tab-btn:hover {
+  color: var(--navy);
+}
+
+.cadet-tab-btn.active {
+  background: #ffffff;
+  color: var(--navy);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.cadet-auth-header {
+  text-align: center;
+  margin-bottom: 20px;
+}
+
+.cadet-auth-header h1 {
+  font-size: 1.4rem;
+  color: var(--navy);
+  margin-bottom: 4px;
+  font-weight: 800;
+}
+
+.cadet-unit-subtitle {
+  font-size: 0.8rem;
+  color: #64748b;
+  margin: 0;
+  line-height: 1.4;
+}
+
+.cadet-alert {
+  background: #fef2f2;
+  border: 1px solid #fca5a5;
+  color: #b91c1c;
+  padding: 10px 12px;
+  border-radius: 6px;
+  font-size: 0.84rem;
+  margin-bottom: 16px;
+}
+
+/* ── Interactive Flash-Card Alert ──────────────────────────── */
+.cadet-flash-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  background: #fff5f5;
+  border: 1px solid #fed7d7;
+  border-left: 5px solid #e53e3e;
+  border-radius: 6px;
+  padding: 12px 14px;
+  margin-bottom: 18px;
+  box-shadow: 0 4px 14px rgba(229, 62, 62, 0.12);
+  animation: flashSlideDown 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes flashSlideDown {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.cadet-flash-alert .flash-alert-icon {
+  font-size: 1.15rem;
+  line-height: 1.2;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.cadet-flash-alert .flash-alert-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.cadet-flash-alert .flash-alert-title {
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: #9b2c2c;
+  letter-spacing: -0.1px;
+}
+
+.cadet-flash-alert .flash-alert-desc {
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: #742a2a;
+  line-height: 1.45;
+  margin: 0;
+}
+
+.cadet-flash-alert .flash-alert-close {
+  background: transparent;
+  border: none;
+  font-size: 1.35rem;
+  font-weight: 700;
+  color: #9b2c2c;
+  cursor: pointer;
+  padding: 0 4px;
+  line-height: 0.9;
+  border-radius: 4px;
+  transition: all 0.15s ease;
+}
+
+.cadet-flash-alert .flash-alert-close:hover {
+  background: rgba(229, 62, 62, 0.15);
+  transform: scale(1.1);
+}
+
+.cadet-auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.cadet-form-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+@media (max-width: 500px) {
+  .cadet-form-grid-2 {
+    grid-template-columns: 1fr;
+  }
+}
+
+.cadet-switch-hint {
+  text-align: center;
+  font-size: 0.84rem;
+  color: #64748b;
+  margin-top: 10px;
+}
+
+.switch-link-btn {
+  background: none;
+  border: none;
+  color: var(--navy);
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: underline;
+  padding: 0;
+  font-size: inherit;
+}
+
+.switch-link-btn:hover {
+  color: #b78103;
+}

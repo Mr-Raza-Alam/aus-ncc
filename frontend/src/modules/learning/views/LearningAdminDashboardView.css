@@ -11,6 +11,77 @@
   color: var(--text-primary, #212121);
 }
 
+/* ── Top Section: 50:50 Split Grid ───────────────────────────────────────── */
+.learning-top-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  margin-bottom: 24px;
+  align-items: stretch;
+}
+
+@media (max-width: 900px) {
+  .learning-top-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.learning-demography-card {
+  background: #ffffff;
+  border: 1px solid #e0e0e0;
+  border-left: 4px solid var(--navy, #1a237e);
+  border-radius: 12px;
+  padding: 24px 28px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.learning-demography-title {
+  font-size: 1.55rem;
+  font-weight: 700;
+  color: var(--navy, #1a237e);
+  margin: 0 0 10px 0;
+  letter-spacing: -0.01em;
+}
+
+.learning-demography-subtext {
+  font-size: 0.92rem;
+  line-height: 1.6;
+  color: var(--text-secondary, #475569);
+  margin: 0;
+}
+
+.learning-summary-deck-card {
+  background: #ffffff;
+  border: 1px solid #e0e0e0;
+  border-radius: 12px;
+  padding: 16px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.learning-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+  height: 100%;
+}
+
+.learning-summary-grid .learning-stat-card {
+  margin-bottom: 0;
+  padding: 14px 16px;
+  border-radius: 8px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.learning-summary-grid .stat-value {
+  font-size: 1.7rem;
+}
+
 /* ── Page Header ─────────────────────────────────────────────────────────── */
 .learning-admin-header {
   display: flex;

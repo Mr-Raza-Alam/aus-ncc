@@ -97,7 +97,7 @@ async function updateCadet(req, res) {
 async function openSession(req, res) {
   try {
     const targetUnit = getTargetUnit(req);
-    const { venue, sessionType, declaredPresentCount } = req.body;
+    const { venue, sessionType, sessionCategory, declaredPresentCount } = req.body;
 
     if (!venue || typeof venue.lat !== 'number' || typeof venue.lng !== 'number') {
       return res.status(400).json({ success: false, message: 'Valid venue coordinates (lat, lng) are required.' });
@@ -107,6 +107,7 @@ async function openSession(req, res) {
       unit: targetUnit,
       venue,
       sessionType,
+      sessionCategory,
       declaredPresentCount,
       openedBy: req.user._id,
     });

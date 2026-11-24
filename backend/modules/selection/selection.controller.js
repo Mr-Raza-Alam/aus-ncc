@@ -6,13 +6,14 @@ const selectionService = require('./selection.service');
 
 async function registerCandidate(req, res, next) {
   try {
-    const { name, admissionNo, email, department, password, confirmPassword, unit, cycleYear } =
+    const { name, admissionNo, email, dob, department, password, confirmPassword, unit, cycleYear } =
       req.body;
 
     const result = await selectionService.registerApplicant({
       name,
       admissionNo,
       email,
+      dob,
       department,
       password,
       confirmPassword,
@@ -44,6 +45,26 @@ async function loginCandidate(req, res, next) {
       success: true,
       message: 'Login successful.',
       data: result,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function resetCandidatePassword(req, res, next) {
+  try {
+    const { identifier, dob, newPassword, unit, cycleYear } = req.body;
+    const result = await selectionService.resetCandidatePassword({
+      identifier,
+      dob,
+      newPassword,
+      unit: unit || '3AB',
+      cycleYear: cycleYear || '2026-2027',
+    });
+
+    res.json({
+      success: true,
+      message: result.message,
     });
   } catch (err) {
     next(err);
@@ -501,6 +522,7 @@ module.exports = {
   // Candidate
   registerCandidate,
   loginCandidate,
+  resetCandidatePassword,
   completeCandidateOnboarding,
   getCandidateProfile,
   submitCadetRegimentalNo,

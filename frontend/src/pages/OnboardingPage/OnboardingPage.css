@@ -1,16 +1,69 @@
 .onboarding-page {
   min-height: 100vh;
-  background: var(--light-gray);
-  padding: 40px 16px 80px;
+  display: flex;
+  flex-direction: column;
+  background: #f8fafc;
+}
+
+.onboarding-institutional-topbar {
+  background: var(--navy);
+  border-bottom: 3px solid var(--gold);
+  padding: 10px 0;
+  width: 100%;
+}
+
+.onboarding-topbar-inner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.onboarding-brand-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-decoration: none;
+}
+
+.onboarding-topbar-logo {
+  height: 44px;
+  width: 44px;
+  object-fit: contain;
+  border-radius: 4px;
+  background: #ffffff;
+  padding: 2px;
+}
+
+.onboarding-brand-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.onboarding-title-main {
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: #ffffff;
+  letter-spacing: 0.5px;
+}
+
+.onboarding-title-sub {
+  font-size: 0.75rem;
+  color: #cbd5e1;
+}
+
+.onboarding-container-body {
+  flex: 1;
   display: flex;
   justify-content: center;
   align-items: flex-start;
+  padding: 36px 16px 80px;
 }
 
 .onboarding-card {
   background: var(--white);
   border-radius: var(--border-radius-lg);
-  box-shadow: var(--shadow-md);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+  border: 1px solid #e2e8f0;
   max-width: 680px;
   width: 100%;
   padding: 36px 32px;

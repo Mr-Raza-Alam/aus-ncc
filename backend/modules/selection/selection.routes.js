@@ -64,6 +64,7 @@ async function authenticateApplicant(req, res, next) {
 router.get('/public-settings', selectionController.getPublicSettings);
 router.post('/register', selectionController.registerCandidate);
 router.post('/login', selectionController.loginCandidate);
+router.post('/forgot-password', selectionController.resetCandidatePassword);
 
 // -------------------------------------------------------------
 // CANDIDATE AUTHENTICATED ROUTES

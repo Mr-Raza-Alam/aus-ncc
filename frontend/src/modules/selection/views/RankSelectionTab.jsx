@@ -148,12 +148,19 @@ export default function RankSelectionTab({ unit = '3AB', cycleYear = '2026-2027'
 
   // Sync Cadets from Directory
   const handleSyncCadets = async () => {
+    // If candidates already exist in the table, inform admin that records are synchronized
+    if (candidates && candidates.length > 0) {
+      setActionMessage('Records are already synchronized with Central Directory.');
+      setTimeout(() => setActionMessage(''), 3000);
+      return;
+    }
+
     try {
       setSyncing(true);
       setError('');
       const res = await selectionApi.syncRankCandidates({ unit, cycleYear });
       if (res.success) {
-        setActionMessage('✓ 2nd-Year Cadets successfully synchronized from Central Directory.');
+        setActionMessage('2nd-Year Cadets successfully synchronized from Central Directory.');
         await loadData();
       }
     } catch (err) {
@@ -353,29 +360,37 @@ export default function RankSelectionTab({ unit = '3AB', cycleYear = '2026-2027'
       {actionMessage && <div className="admin-alert success">{actionMessage}</div>}
       {error && <div className="admin-alert error">{error}</div>}
 
-      {/* ── Section 1: Compact Quota & Status Strip ───────────── */}
-      <div className="rank-status-strip no-print">
-        <div className="strip-info-left">
-          <div className="strip-title">2nd-Year Rank Selection • 3 Assam Battalion NCC</div>
-          <div className="strip-meta">
-            Authorized Quota: <strong>6 Total Appointments</strong> &bull; Senior Division: 1 CPL, 2 LCPL &bull; Senior Wing: 1 CPL, 2 LCPL
+      {/* ── 2nd Year Rank Quota Card ───────────────────────────── */}
+      <div className="card rank-quota-clean-card no-print">
+        <div className="quota-clean-inner">
+          <div className="quota-info-block">
+            <h3 className="quota-clean-title">2nd Year Rank Quota</h3>
+            <div className="quota-details-grid">
+              <div className="quota-line">
+                <span className="quota-label">SD / SW:</span>
+                <span className="quota-val">0 / 1 CPL</span>
+              </div>
+              <div className="quota-line">
+                <span className="quota-label quota-indent"></span>
+                <span className="quota-val">0 / 2 LCPL</span>
+              </div>
+              <div className="quota-total-line">
+                <span className="quota-total-text">Total Rank: <strong>06</strong></span>
+              </div>
+            </div>
           </div>
-        </div>
 
-        <div className="strip-info-right">
-          <div className="strip-allocation-pill">
-            SD: {stats?.sd?.cplAllocated ?? 0}/{stats?.sd?.cplMax ?? 1} CPL, {stats?.sd?.lcplAllocated ?? 0}/{stats?.sd?.lcplMax ?? 2} LCPL &bull; SW: {stats?.sw?.cplAllocated ?? 0}/{stats?.sw?.cplMax ?? 1} CPL, {stats?.sw?.lcplAllocated ?? 0}/{stats?.sw?.lcplMax ?? 2} LCPL
+          <div className="quota-action-block">
+            <button
+              type="button"
+              onClick={handleSyncCadets}
+              disabled={syncing}
+              className="btn-sync-directory-clean"
+              title="Synchronize 2nd-year cadets from Central Directory"
+            >
+              {syncing ? 'Syncing...' : 'Sync Cadet Directory'}
+            </button>
           </div>
-
-          <button
-            type="button"
-            onClick={handleSyncCadets}
-            disabled={syncing}
-            className="btn-sync-directory"
-            title="Refresh candidate pool from Central Cadet Directory"
-          >
-            {syncing ? 'Syncing...' : '🔄 Sync Cadet Directory'}
-          </button>
         </div>
       </div>
 
@@ -416,22 +431,30 @@ export default function RankSelectionTab({ unit = '3AB', cycleYear = '2026-2027'
         <section className="tab-pane-card">
           <div className="scoring-toolbar-header">
             <div>
-              <h3 style={{ margin: 0, fontSize: '1.15rem', color: 'var(--navy, #1a237e)' }}>
+              <h3 style={{ margin: 0, fontSize: '1.15rem', color: 'var(--navy, #002147)' }}>
                 Master Promotion &amp; Merit Table
               </h3>
-              <p style={{ margin: '4px 0 0', fontSize: '0.84rem', color: '#64748b' }}>
-                Holistic evaluation based on trial scores, parade attendance %, and past camp achievements.
-              </p>
             </div>
 
-            {/* Official Action Toolbar */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            {/* Official Action Toolbar: [ PDF ] [ Save as Draft ] [ Promulgate Rank to Directory ] */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
               <button
                 type="button"
                 onClick={() => setShowPrintModal(true)}
-                className="btn-print-sheet"
+                className="btn-quick-export btn-pdf"
+                title="Print Promotion Order Sheet (PDF)"
               >
-                🖨️ Print Promotion Order Sheet
+                PDF
+              </button>
+
+              <button
+                type="button"
+                onClick={handleSaveAllocations}
+                disabled={savingBatch}
+                className="btn-quick-export btn-draft"
+                title="Save current rank allocations without publishing"
+              >
+                {savingBatch ? 'Saving...' : 'Save as Draft'}
               </button>
 
               <button
@@ -441,12 +464,12 @@ export default function RankSelectionTab({ unit = '3AB', cycleYear = '2026-2027'
                 className="btn-promulgate-gazette"
                 title="Promulgate approved appointments to Central Directory"
               >
-                {promulgating ? 'Promulgating...' : '🎖️ Promulgate Ranks to Directory'}
+                {promulgating ? 'Promulgating...' : 'Promulgate Rank to Directory'}
               </button>
             </div>
           </div>
 
-          {/* Unified Controls & Filter Bar: Filters & Toggle (Left) + Save Action (Right) */}
+          {/* Unified Controls & Filter Bar: Filters (Left) + View Mode Toggle (Right) */}
           <div className="table-controls-bar">
             <div className="filters-group">
               <label>Wing:</label>
@@ -469,7 +492,7 @@ export default function RankSelectionTab({ unit = '3AB', cycleYear = '2026-2027'
               <div className="search-group">
                 <input
                   type="text"
-                  placeholder="🔍 Search Name or Regt No..."
+                  placeholder="Search Name or Regt No..."
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                   style={{
@@ -481,34 +504,23 @@ export default function RankSelectionTab({ unit = '3AB', cycleYear = '2026-2027'
                   }}
                 />
               </div>
-
-              {/* Segmented View Mode Toggle */}
-              <div className="segmented-view-toggle" title="Switch between visual badges and edit input for camps/achievements">
-                <button
-                  type="button"
-                  className={`segmented-toggle-btn ${!isEditingRecords ? 'active' : ''}`}
-                  onClick={() => setIsEditingRecords(false)}
-                >
-                  👁️ Badges
-                </button>
-                <button
-                  type="button"
-                  className={`segmented-toggle-btn ${isEditingRecords ? 'active' : ''}`}
-                  onClick={() => setIsEditingRecords(true)}
-                >
-                  ✏️ Edit Records
-                </button>
-              </div>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            {/* Segmented View Mode Toggle: shifted strictly to Right Corner */}
+            <div className="segmented-view-toggle" title="Switch between visual badges and edit input for camps/achievements">
               <button
                 type="button"
-                onClick={handleSaveAllocations}
-                disabled={savingBatch}
-                className="btn-batch-save-primary"
+                className={`segmented-toggle-btn ${!isEditingRecords ? 'active' : ''}`}
+                onClick={() => setIsEditingRecords(false)}
               >
-                {savingBatch ? 'Saving...' : '💾 Save Allocations & Progress'}
+                Badges
+              </button>
+              <button
+                type="button"
+                className={`segmented-toggle-btn ${isEditingRecords ? 'active' : ''}`}
+                onClick={() => setIsEditingRecords(true)}
+              >
+                Edit Records
               </button>
             </div>
           </div>
@@ -706,7 +718,7 @@ export default function RankSelectionTab({ unit = '3AB', cycleYear = '2026-2027'
               disabled={savingBatch}
               className="btn-batch-save-primary"
             >
-              {savingBatch ? 'Saving...' : '💾 Save All Physical Scores'}
+              {savingBatch ? 'Saving...' : 'Save as Draft'}
             </button>
           </div>
 
@@ -840,7 +852,7 @@ export default function RankSelectionTab({ unit = '3AB', cycleYear = '2026-2027'
               disabled={savingBatch}
               className="btn-batch-save-primary"
             >
-              {savingBatch ? 'Saving...' : '💾 Save All Interview Scores'}
+              {savingBatch ? 'Saving...' : 'Save as Draft'}
             </button>
           </div>
 

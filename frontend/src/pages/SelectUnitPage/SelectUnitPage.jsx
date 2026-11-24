@@ -1,62 +1,51 @@
-import { useState } from 'react';
+import { useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import InstitutionalTopbar from '../../components/Navbar/InstitutionalTopbar';
 import './SelectUnitPage.css';
 
 export default function SelectUnitPage() {
-  const [ausLogoError, setAusLogoError] = useState(false);
-  const [nccLogoError, setNccLogoError] = useState(false);
   const navigate = useNavigate();
 
-  const handleSelectUnit = (unitCode) => {
-    navigate(`/login?unit=${unitCode}`);
+  useEffect(() => {
+    try {
+      sessionStorage.removeItem('aus_ncc_selected_unit');
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const handleNavigate = (unitCode, doorType) => {
+    try {
+      sessionStorage.setItem('aus_ncc_selected_unit', unitCode);
+    } catch {
+      // ignore
+    }
+    if (doorType === 'admin') {
+      navigate(`/login?unit=${unitCode}`);
+    } else {
+      navigate(`/login/cadet?unit=${unitCode}`);
+    }
   };
 
   return (
     <div className="select-unit-page">
-      {/* ── Institutional Header ───────────────────────────── */}
-      <header className="select-unit-topbar">
-        <div className="container select-unit-topbar-inner">
-          <Link to="/" className="select-brand-link">
-            {!ausLogoError && (
-              <img
-                src="/logos/aus_logo.jpg"
-                alt="Assam University Crest"
-                className="select-logo-img"
-                onError={() => setAusLogoError(true)}
-              />
-            )}
-            <div className="select-brand-text">
-              <span className="select-title-main">AUS-NCC Portal</span>
-              <span className="select-title-sub">Assam University Silchar</span>
-            </div>
-          </Link>
-
-          {!nccLogoError && (
-            <img
-              src="/logos/Ncc_Logo.jpg"
-              alt="NCC Official Crest"
-              className="select-logo-img"
-              onError={() => setNccLogoError(true)}
-            />
-          )}
-        </div>
-      </header>
+      {/* ── Fixed Institutional Topbar with Inverted Pyramid ── */}
+      <InstitutionalTopbar />
 
       {/* ── Gateway Body ───────────────────────────────────── */}
       <main className="select-unit-main container">
         <div className="select-unit-header-card">
-          <span className="select-badge">Department Authentication Gateway</span>
-          <h1>Select Your Battalion</h1>
+          <span className="select-badge">AUS-NCC Central Gateway</span>
+          <h1>Select Your Battalion &amp; Access Door</h1>
           <p className="select-subtitle">
-            Choose your assigned NCC battalion to proceed to the Cadet and Officer login portal.
+            Choose your assigned NCC battalion and proceed through the Admin Door or Cadet Door.
           </p>
         </div>
 
         <div className="battalion-gateway-grid">
           {/* ── Card 1: 3 Assam Bn NCC ─────────────────────── */}
-          <div className="battalion-card" onClick={() => handleSelectUnit('3AB')}>
+          <div className="battalion-card">
             <div className="battalion-card-header">
-              <span className="battalion-code-badge">Unit Code: 3AB</span>
               <span className="battalion-wing-pill pill-mixed">SD &amp; SW Co-ed</span>
             </div>
 
@@ -69,28 +58,35 @@ export default function SelectUnitPage() {
                 Senior Division (Boys) &amp; Senior Wing (Girls)
               </p>
               <p className="battalion-desc">
-                Catering to all enrolled undergraduate and postgraduate students of Assam University Silchar across Army Wing SD (Boys) and SW (Girls).
+                Catering to all enrolled undergraduate students of Assam University Silchar across Army Wing SD (Boys) and SW (Girls).
               </p>
             </div>
 
             <div className="battalion-card-footer">
-              <button
-                type="button"
-                className="btn btn-primary btn-portal-enter"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleSelectUnit('3AB');
-                }}
-              >
-                Enter 3 Assam Bn Portal →
-              </button>
+              <div className="battalion-doors-group">
+                <button
+                  type="button"
+                  className="btn-door btn-admin-door"
+                  onClick={() => handleNavigate('3AB', 'admin')}
+                >
+                  <span className="door-icon">🛡️</span>
+                  <span className="door-title">Admin Door →</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn-door btn-cadet-door"
+                  onClick={() => handleNavigate('3AB', 'cadet')}
+                >
+                  <span className="door-icon">🎖️</span>
+                  <span className="door-title">Cadet Door →</span>
+                </button>
+              </div>
             </div>
           </div>
 
-          {/* ── Card 2: 62 Assam Girls Bn NCC ──────────────── */}
-          <div className="battalion-card" onClick={() => handleSelectUnit('62AB')}>
+          {/* ── Card 2: 62 Assam Bn NCC ─────────────────────── */}
+          <div className="battalion-card">
             <div className="battalion-card-header">
-              <span className="battalion-code-badge">Unit Code: 62AB</span>
               <span className="battalion-wing-pill pill-sw">SW Only (Girls)</span>
             </div>
 
@@ -98,7 +94,7 @@ export default function SelectUnitPage() {
               <div className="battalion-icon-wrap">
                 <span className="battalion-card-num">02</span>
               </div>
-              <h2>62 Assam Girls Bn NCC</h2>
+              <h2>62 Assam Bn NCC</h2>
               <p className="battalion-designation">
                 Senior Wing (Women Cadets Exclusively)
               </p>
@@ -108,16 +104,24 @@ export default function SelectUnitPage() {
             </div>
 
             <div className="battalion-card-footer">
-              <button
-                type="button"
-                className="btn btn-primary btn-portal-enter"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleSelectUnit('62AB');
-                }}
-              >
-                Enter 62 Assam Girls Bn Portal →
-              </button>
+              <div className="battalion-doors-group">
+                <button
+                  type="button"
+                  className="btn-door btn-admin-door"
+                  onClick={() => handleNavigate('62AB', 'admin')}
+                >
+                  <span className="door-icon">🛡️</span>
+                  <span className="door-title">Admin Door →</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn-door btn-cadet-door"
+                  onClick={() => handleNavigate('62AB', 'cadet')}
+                >
+                  <span className="door-icon">🎖️</span>
+                  <span className="door-title">Cadet Door →</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -131,4 +135,3 @@ export default function SelectUnitPage() {
     </div>
   );
 }
-

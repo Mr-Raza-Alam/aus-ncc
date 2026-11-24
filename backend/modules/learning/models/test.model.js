@@ -40,6 +40,12 @@ const testSchema = new mongoose.Schema(
       default: 'all',
       index: true,
     },
+    subjectCodes: [{ type: String }], // Array of subject codes for modular cluster tests
+    scopeMode: {
+      type: String,
+      enum: ['full', 'cluster', 'single'],
+      default: 'full',
+    },
     subjectName: {
       type: String,
       default: 'Full Syllabus (Combined)',

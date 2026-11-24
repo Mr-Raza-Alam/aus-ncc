@@ -6,6 +6,7 @@ import Layout from './components/Layout/Layout';
 import LandingPage from './pages/LandingPage/LandingPage';
 import SelectUnitPage from './pages/SelectUnitPage/SelectUnitPage';
 import LoginPage from './pages/LoginPage/LoginPage';
+import CadetAuthPage from './pages/CadetAuthPage/CadetAuthPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage/ForgotPasswordPage';
 import ChangePasswordPage from './pages/ChangePasswordPage/ChangePasswordPage';
 import OnboardingPage from './pages/OnboardingPage/OnboardingPage';
@@ -23,8 +24,10 @@ import AuditTrailView from './modules/attendance/views/AuditTrailView';
 import LearningModule from './modules/learning';
 import EventsModule from './modules/events';
 import SelectionModule from './modules/selection';
+import CandidateSelectUnitPage from './pages/CandidateSelectUnitPage/CandidateSelectUnitPage';
 import CandidateRegisterView from './modules/selection/views/CandidateRegisterView';
 import CandidateLoginView from './modules/selection/views/CandidateLoginView';
+import CandidateForgotPasswordView from './modules/selection/views/CandidateForgotPasswordView';
 import CandidateOnboardingView from './modules/selection/views/CandidateOnboardingView';
 import CandidateDashboardView from './modules/selection/views/CandidateDashboardView';
 
@@ -63,13 +66,17 @@ export default function App() {
         <Routes>
           {/* Public Routes */}
           <Route path="/" element={<LandingPage />} />
+          <Route path="/entry-gate" element={<SelectUnitPage />} />
           <Route path="/login/select-unit" element={<SelectUnitPage />} />
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/login/cadet" element={<CadetAuthPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
 
           {/* Candidate 1st-Year Enrollment Portal Routes */}
+          <Route path="/selection/select-unit" element={<CandidateSelectUnitPage />} />
           <Route path="/selection/register" element={<CandidateRegisterView />} />
           <Route path="/selection/login" element={<CandidateLoginView />} />
+          <Route path="/selection/forgot-password" element={<CandidateForgotPasswordView />} />
           <Route path="/selection/onboarding" element={<CandidateOnboardingView />} />
           <Route path="/selection/dashboard" element={<CandidateDashboardView />} />
 
@@ -266,6 +273,28 @@ export default function App() {
                   <LearningModule />
                 </Layout>
               </RoleRoute>
+            }
+          />
+
+          {/* Service Pillar 03: Events & Camp Management */}
+          <Route
+            path="/dashboard/events"
+            element={
+              <PrivateRoute>
+                <Layout>
+                  <EventsModule />
+                </Layout>
+              </PrivateRoute>
+            }
+          />
+          <Route
+            path="/dashboard/camps"
+            element={
+              <PrivateRoute>
+                <Layout>
+                  <EventsModule />
+                </Layout>
+              </PrivateRoute>
             }
           />
 

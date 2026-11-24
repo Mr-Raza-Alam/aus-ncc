@@ -1,0 +1,149 @@
+/* ══════════════════════════════════════════════════════════════════════════════
+   INSTITUTIONAL TOPBAR & INVERTED PYRAMID HIERARCHY
+   Standardized Across All AUS-NCC Views
+   ══════════════════════════════════════════════════════════════════════════════ */
+
+.institutional-topbar {
+  background: var(--white, #ffffff);
+  border-bottom: 2px solid var(--gold, #ffc107);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+  padding: 10px 0;
+  width: 100%;
+  position: relative;
+  z-index: 50;
+}
+
+.institutional-topbar-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+/* ── Left: Brand Link & Title ─────────────────────────────────────────────── */
+.institutional-brand-link {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  text-decoration: none;
+  cursor: pointer;
+  transition: opacity 0.2s ease;
+}
+
+.institutional-brand-link:hover {
+  opacity: 0.9;
+}
+
+.institutional-topbar-logo {
+  height: 56px;
+  max-width: 60px;
+  object-fit: contain;
+  display: block;
+}
+
+.institutional-brand-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.institutional-title-main {
+  font-size: 1.28rem;
+  font-weight: 800;
+  color: var(--navy, #002147);
+  letter-spacing: -0.3px;
+  line-height: 1.2;
+}
+
+.institutional-title-sub {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-secondary, #4a5568);
+  letter-spacing: 0.2px;
+}
+
+/* ── Right: NCC Crest + Inverted Pyramid Hierarchy ────────────────────────── */
+.institutional-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.ncc-crest-img {
+  height: 60px;
+  max-width: 60px;
+  object-fit: contain;
+  display: block;
+}
+
+.institutional-inverted-pyramid {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  line-height: 1.15;
+}
+
+/* Line 1: Battalion (Widest / Most prominent) */
+.pyramid-line-1 {
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: var(--navy, #002147);
+  letter-spacing: -0.2px;
+  white-space: nowrap;
+}
+
+/* Line 2: Group (Middle width) */
+.pyramid-line-2 {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #475569;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  margin-top: 1px;
+}
+
+/* Line 3: Directorate (Base / Accent) */
+.pyramid-line-3 {
+  font-size: 0.67rem;
+  font-weight: 700;
+  color: #b91c1c;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  margin-top: 1px;
+}
+
+/* ── Mobile Responsiveness ────────────────────────────────────────────────── */
+@media (max-width: 680px) {
+  .institutional-topbar-logo {
+    height: 42px;
+  }
+  .institutional-title-main {
+    font-size: 1.05rem;
+  }
+  .institutional-title-sub {
+    font-size: 0.72rem;
+  }
+  .pyramid-line-1 {
+    font-size: 0.82rem;
+  }
+  .pyramid-line-2 {
+    font-size: 0.66rem;
+  }
+  .pyramid-line-3 {
+    font-size: 0.6rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .institutional-brand-link {
+    gap: 8px;
+  }
+  .institutional-topbar-right {
+    gap: 8px;
+  }
+  .institutional-title-sub {
+    display: none;
+  }
+}

@@ -4,144 +4,134 @@
   gap: 24px;
 }
 
-.roster-header {
+/* ── Top Section: 60:40 Split Grid ──────────────────────── */
+.roster-top-grid {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr; /* 60:40 ratio */
+  gap: 18px;
+  align-items: stretch;
+}
+
+@media (max-width: 900px) {
+  .roster-top-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Card 1: Service Demography Card (60%) */
+.roster-demography-card {
   border-top: 4px solid var(--navy);
-}
-
-.roster-title-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 16px;
-}
-
-.roster-active-unit-card {
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
-  background: #f8fafc;
-  padding: 10px 16px;
-  border-radius: 6px;
-  border: 1px solid #e2e8f0;
-  text-align: right;
+  justify-content: space-between;
+  padding: 20px 22px;
 }
 
-.roster-unit-label {
-  font-size: 0.68rem;
-  font-weight: 700;
-  color: #64748b;
-  text-transform: uppercase;
-  letter-spacing: 0.4px;
+.demography-header {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  margin-bottom: 16px;
 }
 
-.roster-unit-val {
-  font-size: 0.88rem;
+.demography-icon {
+  font-size: 2.2rem;
+  line-height: 1;
+  background: rgba(26, 35, 126, 0.06);
+  padding: 8px;
+  border-radius: 8px;
+}
+
+.demography-title {
+  font-size: 1.45rem;
+  color: var(--navy);
   font-weight: 800;
-  color: var(--navy);
-  margin-top: 2px;
+  margin: 0 0 6px 0;
+  letter-spacing: -0.3px;
 }
 
-.roster-unit-switch-btns {
+.demography-subtext {
+  font-size: 0.86rem;
+  color: #64748b;
+  margin: 0;
+  line-height: 1.45;
+}
+
+.demography-stats-row {
   display: flex;
-  gap: 6px;
-  margin-top: 6px;
-}
-
-.btn-unit-chip {
-  background: var(--white);
-  border: 1px solid #cbd5e1;
-  padding: 4px 10px;
-  border-radius: 4px;
-  font-size: 0.74rem;
-  font-weight: 700;
-  color: #334155;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.btn-unit-chip:hover {
-  border-color: var(--navy);
-  color: var(--navy);
-}
-
-.btn-unit-chip.active {
-  background: var(--navy);
-  color: var(--white);
-  border-color: var(--navy);
-}
-
-.roster-header h1 {
-  font-size: 1.5rem;
-  color: var(--navy);
-  margin-bottom: 4px;
-}
-
-.roster-subtext {
-  font-size: 0.88rem;
-  color: var(--text-secondary);
-}
-
-/* ── Central Hub Sync Banner ─────────────────────────────── */
-.roster-sync-banner {
-  background: #f8fafc;
-  border: 1px solid #cbd5e1;
-  border-left: 4px solid var(--navy);
-  padding: 16px 20px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 16px;
-}
-
-.sync-banner-info {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.batch-status-indicators {
-  display: inline-flex;
   gap: 8px;
-  margin-left: 8px;
   flex-wrap: wrap;
+  align-items: center;
+  margin-top: 10px;
 }
 
-.batch-indicator-pill {
+.batch-stat-pill {
   font-size: 0.74rem;
-  font-weight: 700;
-  padding: 2px 8px;
-  border-radius: 4px;
+  background: #f1f5f9;
+  color: #334155;
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
 }
 
-.pill-loaded {
-  background: #e8f5e9;
-  color: #1b5e20;
-  border: 1px solid #c8e6c9;
+.batch-stat-pill.pill-loaded {
+  background: #ecfdf5;
+  color: #065f46;
+  border-color: #a7f3d0;
 }
 
-.pill-empty {
-  background: #fff3e0;
-  color: #e65100;
-  border: 1px solid #ffe0b2;
-}
-
-.pill-total {
+.batch-stat-pill.total {
   background: rgba(26, 35, 126, 0.08);
   color: var(--navy);
-  border: 1px solid rgba(26, 35, 126, 0.2);
+  font-weight: 700;
+  border-color: rgba(26, 35, 126, 0.2);
 }
 
-.sync-hint {
-  font-size: 0.8rem;
-  color: var(--text-secondary);
-  margin: 0;
+/* Card 2: Central Intake & Sync Deck (40%) */
+.roster-tabdeck-card {
+  border-top: 4px solid var(--gold, #d4af37);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 18px 20px;
 }
 
-.btn-goto-central {
-  font-size: 0.86rem;
-  padding: 8px 16px;
+.tabdeck-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.tabdeck-label {
+  font-size: 0.85rem;
+  font-weight: 800;
+  color: var(--navy);
+}
+
+.tabdeck-status-pill.sync-active {
+  background: #dcfce7;
+  color: #15803d;
+  border: 1px solid #bbf7d0;
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 3px 8px;
+  border-radius: 12px;
+}
+
+.tabdeck-desc {
+  font-size: 0.82rem;
+  color: #64748b;
+  margin: 4px 0 14px 0;
+  line-height: 1.45;
+}
+
+.tabdeck-action-btn {
+  width: 100%;
+  font-size: 0.84rem;
+  padding: 9px 14px;
+  font-weight: 700;
+  text-align: center;
 }
 
 /* ── 3 Distinct Batch Slots ─────────────────────────────── */

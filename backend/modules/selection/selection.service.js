@@ -51,6 +51,7 @@ async function registerApplicant({
   name,
   admissionNo,
   email,
+  dob,
   department,
   password,
   confirmPassword,
@@ -103,7 +104,7 @@ async function registerApplicant({
     throw err;
   }
 
-  const applicant = await Applicant.create({
+  const applicantData = {
     name: name.trim(),
     admissionNo: cleanAdm,
     email: cleanEmail,
@@ -112,7 +113,12 @@ async function registerApplicant({
     unit,
     cycleYear,
     status: 'registered',
-  });
+  };
+  if (dob) {
+    applicantData.dob = new Date(dob);
+  }
+
+  const applicant = await Applicant.create(applicantData);
 
   const token = generateApplicantToken(applicant);
   const applicantObj = applicant.toObject();
@@ -163,6 +169,68 @@ async function loginApplicant({ identifier, password, unit = '3AB', cycleYear = 
   delete applicantObj.password;
 
   return { applicant: applicantObj, token };
+}
+
+/**
+ * Candidate Password Reset via Admission No / Chest No + DOB Verification
+ */
+async function resetCandidatePassword({ identifier, dob, newPassword, unit = '3AB', cycleYear = '2026-2027' }) {
+  if (!identifier || !dob || !newPassword) {
+    const err = new Error('Student ID / Chest No, Date of Birth, and New Password are required.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  if (newPassword.length < 6) {
+    const err = new Error('New password must be at least 6 characters.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const clean = identifier.trim();
+  const cleanUpper = clean.toUpperCase();
+  const cleanLower = clean.toLowerCase();
+
+  const applicant = await Applicant.findOne({
+    unit,
+    cycleYear,
+    $or: [
+      { admissionNo: cleanUpper },
+      { chestNo: cleanUpper },
+      { email: cleanLower },
+    ],
+  }).select('+password');
+
+  if (!applicant) {
+    const err = new Error('No candidate record found matching the provided Admission No or Chest No in this battalion.');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  if (!applicant.dob) {
+    const err = new Error('Date of Birth is not recorded on this candidate profile. Please contact the Unit Admin for assistance.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const inputDate = new Date(dob);
+  const recordDate = new Date(applicant.dob);
+
+  const isDobMatch =
+    inputDate.getUTCFullYear() === recordDate.getUTCFullYear() &&
+    inputDate.getUTCMonth() === recordDate.getUTCMonth() &&
+    inputDate.getUTCDate() === recordDate.getUTCDate();
+
+  if (!isDobMatch) {
+    const err = new Error('Date of Birth does not match institutional records for this candidate.');
+    err.statusCode = 401;
+    throw err;
+  }
+
+  applicant.password = newPassword;
+  await applicant.save();
+
+  return { message: 'Password updated successfully. You can now login with your new password.' };
 }
 
 /**
@@ -1298,6 +1366,7 @@ module.exports = {
   // Candidate actions
   registerApplicant,
   loginApplicant,
+  resetCandidatePassword,
   completeOnboarding,
   getApplicantProfile,
   submitRegimentalNo,

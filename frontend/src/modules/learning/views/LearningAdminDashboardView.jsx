@@ -1478,20 +1478,45 @@ function QuestionBankTab({ onBanner }) {
 // ═══════════════════════════════════════════════════════════════════════════════
 //  TAB 3 — Mock & Unit Tests Manager
 // ═══════════════════════════════════════════════════════════════════════════════
+const CLUSTER_PRESETS = [
+  {
+    label: '⚡ Drill & Weaponry',
+    codes: ['DRILL', 'WEAPON', 'FC_BC'],
+    desc: 'Foot Drill, WT & Field Craft',
+  },
+  {
+    label: '🧭 Tactical & Field Ops',
+    codes: ['MAP_READING', 'INF_WEAPONS', 'MIL_HISTORY'],
+    desc: 'Map Reading, Weapons & Military History',
+  },
+  {
+    label: '🎖️ Leadership & General',
+    codes: ['NCC_GEN', 'NAT_INT', 'LEAD', 'DISASTER'],
+    desc: 'NCC General, Leadership, Integration & Disaster',
+  },
+  {
+    label: '🏥 Social & Health',
+    codes: ['HEALTH', 'SOCIAL', 'ADVENTURE', 'ENVIR'],
+    desc: 'Health, Community, Adventure & Environment',
+  },
+];
+
 const EMPTY_TEST_FORM = {
-  title: 'B-Certificate Full Syllabus Mock Test',
-  type: 'mock', // 'mock' (self-paced) | 'unit_test' (scheduled official)
+  title: 'B-Certificate Assessment Test: Foot Drill, Weapon Training (WT) & FC/BC',
+  type: 'unit_test', // 'mock' (self-paced) | 'unit_test' (scheduled official)
   targetBatch: '2', // 'all' | '1' | '2' | '3'
   targetYear: '2',
   targetCert: 'B',
-  subjectScope: 'all', // 'all' | subjectCode (e.g. 'WEAPON', 'MAP_READING', etc.)
+  scopeMode: 'cluster', // 'full' | 'cluster' | 'single'
+  selectedSubjects: ['DRILL', 'WEAPON', 'FC_BC'], // default multi-subject cluster
+  subjectScope: 'cluster', // 'all' | 'cluster' | single subjectCode
   duration: 45,
   passPercent: 50,
   startDate: '',
   endDate: '',
-  status: 'published', // 'published' | 'draft'
+  status: 'draft', // 'draft' by default (prevents accidental premature publishing)
   questionSource: 'bank_auto', // 'bank_auto' | 'ai_generate' | 'manual_select'
-  autoCount: 20,
+  autoCount: 30,
   aiCount: 15,
   shuffleQuestions: true,
   shuffleOptions: true,
@@ -1499,14 +1524,34 @@ const EMPTY_TEST_FORM = {
   autoSubmitOnExpiry: true,
 };
 
-function generateTestSuggestedTitle(type, targetBatch, subjectCode) {
+function generateTestSuggestedTitle(type, targetBatch, scopeMode = 'cluster', selectedSubjects = [], singleSubjectCode = 'all') {
   const batchLabel = targetBatch === '3' ? 'C-Certificate' : targetBatch === '2' ? 'B-Certificate' : targetBatch === '1' ? '1st Year' : 'General NCC';
   const typeLabel = type === 'mock' ? 'Mock Test' : 'Assessment Test';
-  if (!subjectCode || subjectCode === 'all') {
+
+  if (scopeMode === 'full') {
     return `${batchLabel} Full Syllabus ${typeLabel}`;
   }
-  const subjObj = ALL_NCC_SUBJECTS.find(s => s.code === subjectCode);
-  const subjName = subjObj ? subjObj.name.split(' (')[0] : subjectCode;
+
+  if (scopeMode === 'cluster') {
+    if (!selectedSubjects || selectedSubjects.length === 0) {
+      return `${batchLabel} Modular Cluster ${typeLabel}`;
+    }
+    const names = selectedSubjects
+      .map(code => {
+        const s = ALL_NCC_SUBJECTS.find(sub => sub.code === code);
+        return s ? s.name.split(' (')[0] : code;
+      })
+      .filter(Boolean);
+
+    if (names.length <= 3) {
+      return `${batchLabel} ${typeLabel}: ${names.join(' & ')}`;
+    }
+    return `${batchLabel} Modular Cluster (${names.length} Subjects) ${typeLabel}`;
+  }
+
+  // Single subject
+  const subjObj = ALL_NCC_SUBJECTS.find(s => s.code === singleSubjectCode);
+  const subjName = subjObj ? subjObj.name.split(' (')[0] : (singleSubjectCode || 'Subject');
   return `${batchLabel} ${subjName} ${typeLabel}`;
 }
 
@@ -1522,6 +1567,7 @@ function TestsTab({ onBanner }) {
   const [subLoading, setSubLoading] = useState(false);
   const [bankQuestions, setBankQuestions] = useState([]);
   const [selectedQIds, setSelectedQIds] = useState([]);
+  const [showClusterPicker, setShowClusterPicker] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -1538,21 +1584,31 @@ function TestsTab({ onBanner }) {
     setEditTest(null);
     setForm(EMPTY_TEST_FORM);
     setSelectedQIds([]);
+    setShowClusterPicker(false);
     setShowCreate(true);
     loadBankQuestions();
   };
 
   const openEdit = (t) => {
     setEditTest(t);
+    setShowClusterPicker(false);
     const yr = t.targetYear || '2';
-    const subjScope = t.subjectCode || 'all';
+    const isCluster = (t.subjectCodes && t.subjectCodes.length > 1) || t.scopeMode === 'cluster';
+    const isSingle = (t.subjectCodes && t.subjectCodes.length === 1) || (t.subjectCode && t.subjectCode !== 'all' && t.subjectCode !== 'cluster');
+    const scopeMode = isCluster ? 'cluster' : (isSingle ? 'single' : 'full');
+    const selectedSubjects = t.subjectCodes && t.subjectCodes.length > 0
+      ? t.subjectCodes
+      : (isSingle ? [t.subjectCode] : ['DRILL', 'WEAPON', 'FC_BC']);
+
     setForm({
       title: t.title || '',
       type: t.type === 'mock' || t.type === 'mock_test' ? 'mock' : 'unit_test',
       targetBatch: yr,
       targetYear: yr,
       targetCert: t.targetCert || 'B',
-      subjectScope: subjScope,
+      scopeMode,
+      selectedSubjects,
+      subjectScope: isSingle ? (t.subjectCode || selectedSubjects[0]) : (isCluster ? 'cluster' : 'all'),
       duration: t.durationMinutes || t.duration || 45,
       passPercent: t.passPercentage || t.passPercent || 50,
       startDate: t.schedule?.startDate ? new Date(t.schedule.startDate).toISOString().slice(0, 16) : (t.startDate?.slice(0, 16) || ''),
@@ -1602,23 +1658,47 @@ function TestsTab({ onBanner }) {
     setSaving(true);
 
     try {
+      const isCluster = form.scopeMode === 'cluster';
+      const isSingle = form.scopeMode === 'single';
+
+      let chosenCodes = [];
+      if (isCluster) {
+        if (!form.selectedSubjects || form.selectedSubjects.length === 0) {
+          onBanner('error', 'Please select at least 1 subject under Part I or Part II for cluster testing.');
+          setSaving(false);
+          return;
+        }
+        chosenCodes = form.selectedSubjects;
+      } else if (isSingle) {
+        chosenCodes = [form.subjectScope];
+      }
+
       let finalQuestions = undefined;
       let finalQuestionIds = undefined;
       let autoPopulateCount = undefined;
 
       // Question source handling
       if (form.questionSource === 'ai_generate') {
-        // Generate on the spot using AI for chosen subject scope
-        const aiRes = await learningApi.generateAIQuestions({
-          count: Number(form.aiCount) || 15,
-          targetCert: form.targetCert === 'both' ? 'both' : form.targetCert,
-          subjectCode: form.subjectScope === 'all' ? 'NCC_GEN' : form.subjectScope,
-        });
-        const generatedList = Array.isArray(aiRes) ? aiRes : aiRes.questions || aiRes.data || [];
-        if (generatedList.length > 0) {
-          finalQuestionIds = generatedList.map(q => q._id);
+        const count = Number(form.aiCount) || 15;
+        const targetCodes = chosenCodes.length > 0 ? chosenCodes : ['NCC_GEN'];
+        const perSubject = Math.max(1, Math.ceil(count / targetCodes.length));
+        let allGenerated = [];
+
+        for (const code of targetCodes) {
+          if (allGenerated.length >= count) break;
+          const aiRes = await learningApi.generateAIQuestions({
+            count: Math.min(perSubject, count - allGenerated.length),
+            targetCert: form.targetCert === 'both' ? 'both' : form.targetCert,
+            subjectCode: code,
+          });
+          const list = Array.isArray(aiRes) ? aiRes : aiRes.questions || aiRes.data || [];
+          allGenerated.push(...list);
+        }
+
+        if (allGenerated.length > 0) {
+          finalQuestionIds = allGenerated.map(q => q._id);
         } else {
-          autoPopulateCount = Number(form.aiCount) || 15;
+          autoPopulateCount = count;
         }
       } else if (form.questionSource === 'manual_select') {
         if (selectedQIds.length === 0) {
@@ -1632,14 +1712,28 @@ function TestsTab({ onBanner }) {
         autoPopulateCount = Number(form.autoCount) || 20;
       }
 
-      const subjObj = ALL_NCC_SUBJECTS.find(s => s.code === form.subjectScope);
+      // Compute descriptive subject name
+      let finalSubjectName = 'Full Syllabus (Combined)';
+      if (isCluster) {
+        const names = chosenCodes.map(c => {
+          const s = ALL_NCC_SUBJECTS.find(sub => sub.code === c);
+          return s ? s.name : c;
+        });
+        finalSubjectName = `Modular Cluster: ${names.join(', ')}`;
+      } else if (isSingle) {
+        const s = ALL_NCC_SUBJECTS.find(sub => sub.code === form.subjectScope);
+        finalSubjectName = s ? s.name : form.subjectScope;
+      }
+
       const payload = {
         title: form.title.trim(),
         type: form.type === 'mock' ? 'mock' : 'unit_test',
         targetYear: form.targetYear,
         targetCert: form.targetCert,
-        subjectCode: form.subjectScope || 'all',
-        subjectName: form.subjectScope === 'all' ? 'Full Syllabus (Combined)' : (subjObj ? subjObj.name : form.subjectScope),
+        scopeMode: form.scopeMode,
+        subjectCodes: chosenCodes,
+        subjectCode: isSingle ? form.subjectScope : (isCluster ? 'cluster' : 'all'),
+        subjectName: finalSubjectName,
         durationMinutes: Number(form.duration),
         passPercentage: Number(form.passPercent),
         startDate: form.type === 'unit_test' && form.startDate ? form.startDate : undefined,
@@ -1708,9 +1802,17 @@ function TestsTab({ onBanner }) {
                   <span className={`badge ${t.type === 'mock' || t.type === 'mock_test' ? 'badge-purple' : 'badge-blue'}`}>
                     {t.type === 'mock' || t.type === 'mock_test' ? '🎯 Mock Test' : '⏱️ Assessment Test'}
                   </span>
-                  <span className="badge badge-navy">
-                    {t.subjectCode && t.subjectCode !== 'all' ? (t.subjectName || t.subjectCode) : '🌐 Full Syllabus'}
-                  </span>
+                  {t.subjectCodes && t.subjectCodes.length > 1 ? (
+                    <span className="badge badge-purple" title={t.subjectName} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                      🎯 Cluster ({t.subjectCodes.length} Subjects)
+                    </span>
+                  ) : t.subjectCode && t.subjectCode !== 'all' ? (
+                    <span className="badge badge-navy">
+                      {t.subjectName || t.subjectCode}
+                    </span>
+                  ) : (
+                    <span className="badge badge-navy">🌐 Full Syllabus</span>
+                  )}
                   {certBadge(t.targetCert || 'both')}
                   {t.targetYear && t.targetYear !== 'all' && (
                     <span className="badge badge-navy">Year {t.targetYear}</span>
@@ -1797,7 +1899,7 @@ function TestsTab({ onBanner }) {
                       targetBatch: val,
                       targetYear: yr,
                       targetCert: cert,
-                      title: generateTestSuggestedTitle(prev.type, val, prev.subjectScope),
+                      title: generateTestSuggestedTitle(prev.type, val, prev.scopeMode, prev.selectedSubjects, prev.subjectScope),
                     }));
                   }}>
                   <option value="all">All Cadets (General Combined Test)</option>
@@ -1807,32 +1909,307 @@ function TestsTab({ onBanner }) {
                 </select>
               </div>
 
-              {/* Subject Scope Dropdown */}
-              <div className="form-group">
-                <label className="form-label">Subject Scope *</label>
-                <select
-                  className="form-select"
-                  value={form.subjectScope}
-                  onChange={e => {
-                    const subj = e.target.value;
-                    setForm(prev => ({
-                      ...prev,
-                      subjectScope: subj,
-                      title: generateTestSuggestedTitle(prev.type, prev.targetBatch, subj),
-                    }));
-                  }}>
-                  <option value="all">🌐 Full Syllabus (Combined Paper)</option>
-                  <optgroup label="Part I: Common Subjects">
-                    {NCC_COMMON_SUBJECTS.map(s => (
-                      <option key={s.code} value={s.code}>{s.name}</option>
-                    ))}
-                  </optgroup>
-                  <optgroup label="Part II: Specialised Army Wing">
-                    {NCC_SPECIALISED_SUBJECTS.map(s => (
-                      <option key={s.code} value={s.code}>{s.name}</option>
-                    ))}
-                  </optgroup>
-                </select>
+              {/* Subject Scope Architecture (3 Modes: Modular Cluster, Full Syllabus, Single Subject) */}
+              <div className="form-group full-width" style={{ marginTop: 6, marginBottom: 14 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 6 }}>
+                  <label className="form-label" style={{ margin: 0, fontWeight: 700 }}>
+                    Syllabus Scope &amp; Subject Selection *
+                  </label>
+                  {form.scopeMode === 'cluster' && (
+                    <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--navy, #1a237e)', background: '#eef2ff', padding: '3px 10px', borderRadius: 4 }}>
+                      Selected: {form.selectedSubjects.length} of {ALL_NCC_SUBJECTS.length} Subjects
+                    </span>
+                  )}
+                </div>
+
+                {/* 3 Scope Mode Tabs */}
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 8, marginBottom: 12 }}>
+                  <button
+                    type="button"
+                    className={`category-pill${form.scopeMode === 'cluster' ? ' active' : ''}`}
+                    style={{ textAlign: 'center', padding: '9px 12px', fontSize: '0.82rem', borderRadius: 8, border: '1.5px solid', fontWeight: 600 }}
+                    onClick={() => {
+                      const curSelected = form.selectedSubjects?.length ? form.selectedSubjects : ['DRILL', 'WEAPON', 'FC_BC'];
+                      setForm(prev => ({
+                        ...prev,
+                        scopeMode: 'cluster',
+                        selectedSubjects: curSelected,
+                        subjectScope: 'cluster',
+                        title: generateTestSuggestedTitle(prev.type, prev.targetBatch, 'cluster', curSelected),
+                      }));
+                    }}>
+                    🎯 Modular Cluster (Multi-Select)
+                  </button>
+
+                  <button
+                    type="button"
+                    className={`category-pill${form.scopeMode === 'full' ? ' active' : ''}`}
+                    style={{ textAlign: 'center', padding: '9px 12px', fontSize: '0.82rem', borderRadius: 8, border: '1.5px solid', fontWeight: 600 }}
+                    onClick={() => {
+                      setForm(prev => ({
+                        ...prev,
+                        scopeMode: 'full',
+                        subjectScope: 'all',
+                        title: generateTestSuggestedTitle(prev.type, prev.targetBatch, 'full', []),
+                      }));
+                    }}>
+                    🌐 Full Syllabus (All 15 Subjects)
+                  </button>
+
+                  <button
+                    type="button"
+                    className={`category-pill${form.scopeMode === 'single' ? ' active' : ''}`}
+                    style={{ textAlign: 'center', padding: '9px 12px', fontSize: '0.82rem', borderRadius: 8, border: '1.5px solid', fontWeight: 600 }}
+                    onClick={() => {
+                      const singleCode = form.selectedSubjects?.[0] || 'WEAPON';
+                      setForm(prev => ({
+                        ...prev,
+                        scopeMode: 'single',
+                        subjectScope: singleCode,
+                        title: generateTestSuggestedTitle(prev.type, prev.targetBatch, 'single', [], singleCode),
+                      }));
+                    }}>
+                    📖 Single Subject Focus
+                  </button>
+                </div>
+
+                {/* Mode 1: Modular Cluster (CTO Sir's Feature) */}
+                {form.scopeMode === 'cluster' && (
+                  <div style={{ background: '#f8fafc', border: '1.5px solid #cbd5e1', borderRadius: 8, padding: '10px 14px' }}>
+                    {/* Compact Summary Header Bar */}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--navy, #1a237e)' }}>
+                          🎯 Active Cluster ({form.selectedSubjects.length} Subjects):
+                        </span>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                          {form.selectedSubjects.length === 0 ? (
+                            <span style={{ fontSize: '0.78rem', color: '#b91c1c', fontWeight: 600 }}>
+                              ⚠️ None selected — click button to choose subjects
+                            </span>
+                          ) : (
+                            form.selectedSubjects.map(code => {
+                              const s = ALL_NCC_SUBJECTS.find(sub => sub.code === code);
+                              const isCommon = NCC_COMMON_SUBJECTS.some(sub => sub.code === code);
+                              return (
+                                <span
+                                  key={code}
+                                  className={isCommon ? 'badge badge-blue' : 'badge badge-purple'}
+                                  style={{ fontSize: '0.72rem', padding: '2px 8px' }}>
+                                  {s ? s.name.split(' (')[0] : code}
+                                </span>
+                              );
+                            })
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Toggle / Hit Button */}
+                      <button
+                        type="button"
+                        className={showClusterPicker ? 'btn-secondary' : 'btn-primary'}
+                        style={{ fontSize: '0.78rem', padding: '5px 12px', borderRadius: 6 }}
+                        onClick={() => setShowClusterPicker(prev => !prev)}>
+                        {showClusterPicker ? '▲ Hide Subject Options' : '▼ Choose / Edit Subjects ▾'}
+                      </button>
+                    </div>
+
+                    {/* Expandable Subject Selection Drawer (Only appears when Admin hits the button!) */}
+                    {showClusterPicker && (
+                      <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid #e2e8f0' }}>
+                        {/* Quick Presets Strip */}
+                        <div style={{ marginBottom: 12 }}>
+                          <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 6 }}>
+                            ⚡ 1-Click Fast Presets:
+                          </div>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+                            {CLUSTER_PRESETS.map((p, pIdx) => (
+                              <button
+                                key={pIdx}
+                                type="button"
+                                className="btn-icon"
+                                style={{ fontSize: '0.74rem', padding: '4px 10px', background: '#fff', borderRadius: 6 }}
+                                onClick={() => {
+                                  setForm(prev => ({
+                                    ...prev,
+                                    selectedSubjects: p.codes,
+                                    title: generateTestSuggestedTitle(prev.type, prev.targetBatch, 'cluster', p.codes),
+                                  }));
+                                }}>
+                                {p.label}
+                              </button>
+                            ))}
+                            <button
+                              type="button"
+                              className="btn-icon"
+                              style={{ fontSize: '0.74rem', padding: '4px 10px', color: '#c62828', borderColor: '#fca5a5' }}
+                              onClick={() => {
+                                setForm(prev => ({
+                                  ...prev,
+                                  selectedSubjects: [],
+                                  title: generateTestSuggestedTitle(prev.type, prev.targetBatch, 'cluster', []),
+                                }));
+                              }}>
+                              🧹 Clear Selection
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Part I: Common Subjects */}
+                        <div style={{ marginBottom: 12 }}>
+                          <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--navy, #1a237e)', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
+                            <span>📘 Part I: Common Subjects (10)</span>
+                            <span style={{ fontSize: '0.7rem', color: '#64748b', fontWeight: 500 }}>
+                              ({form.selectedSubjects.filter(code => NCC_COMMON_SUBJECTS.some(s => s.code === code)).length} selected)
+                            </span>
+                          </div>
+                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 6 }}>
+                            {NCC_COMMON_SUBJECTS.map(subj => {
+                              const isChecked = form.selectedSubjects.includes(subj.code);
+                              return (
+                                <label
+                                  key={subj.code}
+                                  style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: 7,
+                                    padding: '5px 8px',
+                                    borderRadius: 6,
+                                    border: isChecked ? '1.5px solid #2563eb' : '1px solid #e2e8f0',
+                                    background: isChecked ? '#eff6ff' : '#ffffff',
+                                    cursor: 'pointer',
+                                    fontSize: '0.76rem',
+                                    color: isChecked ? '#1e40af' : '#334155',
+                                    fontWeight: isChecked ? 600 : 400,
+                                    transition: 'all 0.15s ease',
+                                  }}>
+                                  <input
+                                    type="checkbox"
+                                    checked={isChecked}
+                                    onChange={() => {
+                                      const updated = isChecked
+                                        ? form.selectedSubjects.filter(c => c !== subj.code)
+                                        : [...form.selectedSubjects, subj.code];
+                                      setForm(prev => ({
+                                        ...prev,
+                                        selectedSubjects: updated,
+                                        title: generateTestSuggestedTitle(prev.type, prev.targetBatch, 'cluster', updated),
+                                      }));
+                                    }}
+                                  />
+                                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                    {subj.name}
+                                  </span>
+                                </label>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        {/* Part II: Specialised Army Wing */}
+                        <div style={{ marginBottom: 12 }}>
+                          <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#9d174d', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
+                            <span>🎖️ Part II: Specialised Army Wing (5)</span>
+                            <span style={{ fontSize: '0.7rem', color: '#64748b', fontWeight: 500 }}>
+                              ({form.selectedSubjects.filter(code => NCC_SPECIALISED_SUBJECTS.some(s => s.code === code)).length} selected)
+                            </span>
+                          </div>
+                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 6 }}>
+                            {NCC_SPECIALISED_SUBJECTS.map(subj => {
+                              const isChecked = form.selectedSubjects.includes(subj.code);
+                              return (
+                                <label
+                                  key={subj.code}
+                                  style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: 7,
+                                    padding: '5px 8px',
+                                    borderRadius: 6,
+                                    border: isChecked ? '1.5px solid #db2777' : '1px solid #e2e8f0',
+                                    background: isChecked ? '#fdf2f8' : '#ffffff',
+                                    cursor: 'pointer',
+                                    fontSize: '0.76rem',
+                                    color: isChecked ? '#9d174d' : '#334155',
+                                    fontWeight: isChecked ? 600 : 400,
+                                    transition: 'all 0.15s ease',
+                                  }}>
+                                  <input
+                                    type="checkbox"
+                                    checked={isChecked}
+                                    onChange={() => {
+                                      const updated = isChecked
+                                        ? form.selectedSubjects.filter(c => c !== subj.code)
+                                        : [...form.selectedSubjects, subj.code];
+                                      setForm(prev => ({
+                                        ...prev,
+                                        selectedSubjects: updated,
+                                        title: generateTestSuggestedTitle(prev.type, prev.targetBatch, 'cluster', updated),
+                                      }));
+                                    }}
+                                  />
+                                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                    {subj.name}
+                                  </span>
+                                </label>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        {/* Close / Done Bar */}
+                        <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: 6 }}>
+                          <button
+                            type="button"
+                            className="btn-secondary"
+                            style={{ fontSize: '0.76rem', padding: '4px 14px' }}
+                            onClick={() => setShowClusterPicker(false)}>
+                            ✓ Done Selecting ({form.selectedSubjects.length} Chosen)
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Mode 2: Full Syllabus */}
+                {form.scopeMode === 'full' && (
+                  <div style={{ background: '#f0fdf4', border: '1.5px solid #bbf7d0', borderRadius: 8, padding: '12px 16px', fontSize: '0.82rem', color: '#166534', display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <span style={{ fontSize: '1.3rem' }}>🌐</span>
+                    <span>
+                      <strong>Comprehensive Directorate Mock:</strong> Questions will be selected evenly across all 15 Common &amp; Specialised subjects, replicating the official B/C Certificate Directorate Board Examination paper.
+                    </span>
+                  </div>
+                )}
+
+                {/* Mode 3: Single Subject Focus */}
+                {form.scopeMode === 'single' && (
+                  <div style={{ background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: 8, padding: '12px 14px' }}>
+                    <label className="form-label">Select Target NCC Subject *</label>
+                    <select
+                      className="form-select"
+                      value={form.subjectScope}
+                      onChange={e => {
+                        const subj = e.target.value;
+                        setForm(prev => ({
+                          ...prev,
+                          subjectScope: subj,
+                          title: generateTestSuggestedTitle(prev.type, prev.targetBatch, 'single', [], subj),
+                        }));
+                      }}>
+                      <optgroup label="Part I: Common Subjects">
+                        {NCC_COMMON_SUBJECTS.map(s => (
+                          <option key={s.code} value={s.code}>{s.name}</option>
+                        ))}
+                      </optgroup>
+                      <optgroup label="Part II: Specialised Army Wing">
+                        {NCC_SPECIALISED_SUBJECTS.map(s => (
+                          <option key={s.code} value={s.code}>{s.name}</option>
+                        ))}
+                      </optgroup>
+                    </select>
+                  </div>
+                )}
               </div>
 
               {/* Title */}
@@ -1961,8 +2338,10 @@ function TestsTab({ onBanner }) {
                     onChange={e => setF('autoCount', e.target.value)}
                   />
                   <span style={{ fontSize: '0.78rem', color: '#1a237e', display: 'block', marginTop: 6, fontWeight: 600 }}>
-                    {form.subjectScope === 'all'
-                      ? `🎲 Auto-pulls a balanced mix across all subjects matching ${form.targetCert === 'both' ? 'All Cadets' : `${form.targetCert}-Cert`}.`
+                    {form.scopeMode === 'full'
+                      ? `🎲 Auto-pulls a balanced mix across all 15 subjects matching ${form.targetCert === 'both' ? 'All Cadets' : `${form.targetCert}-Cert`}.`
+                      : form.scopeMode === 'cluster'
+                      ? `🎯 Auto-pulls a balanced distribution (~${Math.max(1, Math.round((Number(form.autoCount) || 20) / Math.max(1, form.selectedSubjects.length)))} questions per subject) across your ${form.selectedSubjects.length} selected subjects.`
                       : `🎲 Auto-pulls questions strictly from ${ALL_NCC_SUBJECTS.find(s => s.code === form.subjectScope)?.name || form.subjectScope}.`}
                   </span>
                 </div>
@@ -1984,8 +2363,10 @@ function TestsTab({ onBanner }) {
                     onChange={e => setF('aiCount', e.target.value)}
                   />
                   <span style={{ fontSize: '0.78rem', color: '#b45309', display: 'block', marginTop: 6 }}>
-                    {form.subjectScope === 'all'
+                    {form.scopeMode === 'full'
                       ? '⚡ AI generates official DG NCC curriculum questions covering Drill, WT, Map Reading & Leadership.'
+                      : form.scopeMode === 'cluster'
+                      ? `⚡ AI generates questions distributed across your ${form.selectedSubjects.length} selected subjects.`
                       : `⚡ AI generates official curriculum questions specifically for ${ALL_NCC_SUBJECTS.find(s => s.code === form.subjectScope)?.name || form.subjectScope}.`}
                   </span>
                 </div>
@@ -1993,18 +2374,24 @@ function TestsTab({ onBanner }) {
 
               {/* Mode C: Manual Select */}
               {form.questionSource === 'manual_select' && (() => {
-                const filteredQuestions = form.subjectScope === 'all'
+                const filteredQuestions = form.scopeMode === 'full'
                   ? bankQuestions
+                  : form.scopeMode === 'cluster'
+                  ? bankQuestions.filter(q => form.selectedSubjects.includes(q.subjectCode))
                   : bankQuestions.filter(q => q.subjectCode === form.subjectScope);
 
-                const activeSubjName = ALL_NCC_SUBJECTS.find(s => s.code === form.subjectScope)?.name;
+                const activeSubjName = form.scopeMode === 'cluster'
+                  ? `${form.selectedSubjects.length} Selected Subjects`
+                  : ALL_NCC_SUBJECTS.find(s => s.code === form.subjectScope)?.name;
 
                 return (
                   <div style={{ marginTop: 8 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 6 }}>
                       <label className="form-label" style={{ margin: 0 }}>
                         Select Questions from Bank ({selectedQIds.length} chosen
-                        {form.subjectScope !== 'all' ? ` • Filtered: ${activeSubjName || form.subjectScope}` : ' • All Subjects'})
+                        {form.scopeMode === 'cluster'
+                          ? ` • Filtered by ${form.selectedSubjects.length} chosen subjects`
+                          : form.subjectScope !== 'all' ? ` • Filtered: ${activeSubjName || form.subjectScope}` : ' • All Subjects'})
                       </label>
                       <button
                         type="button"
@@ -2098,20 +2485,10 @@ function TestsTab({ onBanner }) {
 
             {/* 4. Publication Status (Draft vs Published) */}
             <div style={{ marginTop: 22, borderTop: '1px solid #e2e8f0', paddingTop: 18 }}>
-              <div className="form-label" style={{ marginBottom: 8, display: 'block' }}>
-                🚀 Visibility & Status
+              <div className="form-label" style={{ marginBottom: 8, display: 'block', fontWeight: 700 }}>
+                🚀 Visibility &amp; Publication Status *
               </div>
-              <div style={{ display: 'flex', gap: '12px' }}>
-                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.88rem' }}>
-                  <input
-                    type="radio"
-                    name="testStatus"
-                    value="published"
-                    checked={form.status === 'published'}
-                    onChange={() => setF('status', 'published')}
-                  />
-                  <span style={{ fontWeight: 700, color: '#16a34a' }}>🟢 Publish Live to Cadets</span>
-                </label>
+              <div style={{ display: 'flex', gap: '18px', flexWrap: 'wrap' }}>
                 <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.88rem' }}>
                   <input
                     type="radio"
@@ -2120,7 +2497,17 @@ function TestsTab({ onBanner }) {
                     checked={form.status === 'draft'}
                     onChange={() => setF('status', 'draft')}
                   />
-                  <span style={{ fontWeight: 600, color: '#64748b' }}>⚪ Save as Draft (Private to Officer)</span>
+                  <span style={{ fontWeight: 600, color: '#334155' }}>⚪ Save as Draft (Default • Private to Officer)</span>
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.88rem' }}>
+                  <input
+                    type="radio"
+                    name="testStatus"
+                    value="published"
+                    checked={form.status === 'published'}
+                    onChange={() => setF('status', 'published')}
+                  />
+                  <span style={{ fontWeight: 700, color: '#16a34a' }}>🟢 Publish Live to Cadets Immediately</span>
                 </label>
               </div>
             </div>
@@ -2717,43 +3104,50 @@ export default function LearningAdminDashboardView() {
 
   return (
     <div className="learning-admin-workspace">
-      {/* ── Page Header ─────────────────────────────────────────── */}
-      <div className="learning-admin-header">
-        <div>
-          <h1 className="learning-admin-title">🎓 Learning &amp; Training Command</h1>
-          <p className="learning-admin-subtitle">AUS-NCC (3 Assam Bn) — Certificate Prep &amp; Resource Hub</p>
+      {/* ── Top Section: 50:50 Split Grid (Demography Card & 4 Summary Cards) ── */}
+      <div className="learning-top-grid">
+        {/* Left Card (50%): Demography Card */}
+        <div className="card learning-demography-card">
+          <div className="learning-demography-header">
+            <h1 className="learning-demography-title">Learning &amp; Training Management</h1>
+            <p className="learning-demography-subtext">
+              Comprehensive institutional training syllabus, verified DG NCC Common &amp; Specialised subjects, question bank repository, computer-based mock assessments, and historical PYQ archives across 3 Assam Bn SD &amp; 62 Assam Bn SW.
+            </p>
+          </div>
         </div>
-      </div>
 
-      {/* ── KPI Stats Strip ──────────────────────────────────────── */}
-      <div className="learning-stats-strip">
-        <div className="learning-stat-card">
-          <span className="stat-icon">📚</span>
-          <span className="stat-label">Total Resources</span>
-          <span className="stat-value">
-            {overviewLoading ? <Spinner sm /> : (overview?.totalResources ?? '—')}
-          </span>
-        </div>
-        <div className="learning-stat-card gold-accent">
-          <span className="stat-icon">🎯</span>
-          <span className="stat-label">Total Questions</span>
-          <span className="stat-value">
-            {overviewLoading ? <Spinner sm /> : (overview?.totalQuestions ?? '—')}
-          </span>
-        </div>
-        <div className="learning-stat-card">
-          <span className="stat-icon">⏱</span>
-          <span className="stat-label">Active Tests</span>
-          <span className="stat-value">
-            {overviewLoading ? <Spinner sm /> : (overview?.activeTests ?? '—')}
-          </span>
-        </div>
-        <div className="learning-stat-card gold-accent">
-          <span className="stat-icon">🎖</span>
-          <span className="stat-label">Total PYQs</span>
-          <span className="stat-value">
-            {overviewLoading ? <Spinner sm /> : (overview?.totalPYQs ?? '—')}
-          </span>
+        {/* Right Card (50%): Summary Metric Deck */}
+        <div className="card learning-summary-deck-card">
+          <div className="learning-summary-grid">
+            <div className="learning-stat-card">
+              <span className="stat-icon">📚</span>
+              <span className="stat-label">Total Resources</span>
+              <span className="stat-value">
+                {overviewLoading ? <Spinner sm /> : (overview?.totalResources ?? '—')}
+              </span>
+            </div>
+            <div className="learning-stat-card gold-accent">
+              <span className="stat-icon">🎯</span>
+              <span className="stat-label">Total Questions</span>
+              <span className="stat-value">
+                {overviewLoading ? <Spinner sm /> : (overview?.totalQuestions ?? '—')}
+              </span>
+            </div>
+            <div className="learning-stat-card">
+              <span className="stat-icon">⏱</span>
+              <span className="stat-label">Active Tests</span>
+              <span className="stat-value">
+                {overviewLoading ? <Spinner sm /> : (overview?.activeTests ?? '—')}
+              </span>
+            </div>
+            <div className="learning-stat-card gold-accent">
+              <span className="stat-icon">🎖</span>
+              <span className="stat-label">Total PYQs</span>
+              <span className="stat-value">
+                {overviewLoading ? <Spinner sm /> : (overview?.totalPYQs ?? '—')}
+              </span>
+            </div>
+          </div>
         </div>
       </div>
 

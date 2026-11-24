@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import selectionApi from '../../modules/selection/services/selectionApi';
 import Footer from '../../components/Footer/Footer';
+import InstitutionalTopbar from '../../components/Navbar/InstitutionalTopbar';
 import './LandingPage.css';
 
 const GLIMPSE_ITEMS = [
@@ -147,7 +148,7 @@ function GlimpseCard({ item }) {
 }
 
 export default function LandingPage() {
-  const vacPortalUrl = import.meta.env.VITE_VAC_PORTAL_URL || 'https://vac-portal.aus.ac.in';
+  const vacPortalUrl = import.meta.env.VITE_VAC_PORTAL_URL || 'https://vac-ncc-portal.vercel.app/';
   const [selectedUnit, setSelectedUnit] = useState('ALL');
   const [ausLogoError, setAusLogoError] = useState(false);
   const [nccLogoError, setNccLogoError] = useState(false);
@@ -164,42 +165,19 @@ export default function LandingPage() {
       .catch(() => {});
   }, []);
 
+  useEffect(() => {
+    // Reset selected unit state when on landing page to maintain standard dual-battalion presentation
+    try {
+      sessionStorage.removeItem('aus_ncc_selected_unit');
+    } catch {
+      // ignore
+    }
+  }, []);
+
   return (
     <div className="landing-page">
-      {/* ── Top Header / Institutional Branding with Logos ── */}
-      <header className="landing-topbar">
-        <div className="container landing-topbar-inner">
-          <div className="landing-logos-brand">
-            {!ausLogoError && (
-              <img
-                src="/logos/aus_logo.jpg"
-                alt="Assam University Logo"
-                className="topbar-logo-img"
-                onError={() => setAusLogoError(true)}
-              />
-            )}
-            <div className="landing-topbar-title">
-              <span className="landing-title-main">AUS-NCC Portal</span>
-              <span className="landing-title-sub">Assam University Silchar</span>
-            </div>
-          </div>
-
-          <div className="landing-topbar-right">
-            {!nccLogoError && (
-              <img
-                src="/logos/Ncc_Logo.jpg"
-                alt="NCC Official Logo"
-                className="topbar-logo-img"
-                onError={() => setNccLogoError(true)}
-              />
-            )}
-            <div className="landing-topbar-unit-tag">
-              <span className="landing-unit-main-text">3 &amp; 62 Assam Bn NCC</span>
-              <span className="landing-unit-sub-text">Silchar Group HQ • NER Directorate</span>
-            </div>
-          </div>
-        </div>
-      </header>
+      {/* ── Fixed Institutional Topbar with Inverted Pyramid ── */}
+      <InstitutionalTopbar isLanding={true} />
 
       {/* ── Institutional Horizontal Sub-Nav Bar ──────────── */}
       <nav className="landing-subnav" aria-label="Portal Navigation Bar">
@@ -215,11 +193,11 @@ export default function LandingPage() {
             <div className="subnav-links-right">
             {isRegistrationOpen ? (
               <Link
-                to="/selection/register"
+                to="/selection/select-unit"
                 className="subnav-link"
                 style={{ color: '#ffd700', fontWeight: '700' }}
               >
-                ★ New Cadet Enrollment
+                ★ New Enrollment Gate
               </Link>
             ) : (
               <span
@@ -239,12 +217,6 @@ export default function LandingPage() {
             >
               VAC Portal ↗
             </a>
-            <Link
-              to="/login/select-unit"
-              className="subnav-login-btn"
-            >
-              Cadet / Officer Login →
-            </Link>
           </div>
         </div>
       </nav>
@@ -253,86 +225,55 @@ export default function LandingPage() {
       <section className="landing-hero-container">
         <div className="container">
           <div className="hero-feature-card">
-            <h1>National Cadet Corps (NCC)</h1>
-            <div className="hero-year-badge">2026-2027</div>
-            <div className="hero-subtitle">
-              {selectedUnit === '62AB'
-                ? 'Assam University Silchar • 62 Assam Girls Bn NCC (Senior Wing)'
-                : selectedUnit === '3AB'
-                ? 'Assam University Silchar • 3 Assam Bn NCC (Senior Division)'
-                : 'Assam University Silchar • 3 & 62 Assam Bn NCC'}
+            {/* Top Tier: Heading shifted upper-side */}
+            <div className="hero-header-top">
+              <h1>National Cadet Corps (NCC)</h1>
             </div>
-            <p className="hero-description">
-              {selectedUnit === '62AB' ? (
-                <>
-                  Official digital training and parade management portal for the{' '}
-                  <strong>62 Assam Girls Bn NCC (Senior Wing)</strong> at Assam University Silchar.
-                  Empowering women cadets with verified attendance, drill records, camp nominations, and unit orders.
-                </>
-              ) : selectedUnit === '3AB' ? (
-                <>
-                  Official digital training and operational management portal for the{' '}
-                  <strong>3 Assam Bn NCC (Senior Division)</strong> at Assam University Silchar.
-                  Access verified parade attendance, refreshment accounting, training records, and unit orders.
-                </>
-              ) : (
-                <>
-                  Welcome to the official digital training and operational management portal for the
-                  National Cadet Corps (NCC) at Assam University Silchar, operating under{' '}
-                  <strong>3 Assam Bn NCC (Senior Division)</strong> and{' '}
-                  <strong>62 Assam Girls Bn NCC (Senior Wing)</strong>. Access verified parade attendance,
-                  refreshment accounting, training records, and unit orders.
-                </>
-              )}
-            </p>
 
-            <div className="hero-buttons-stack">
-              {isRegistrationOpen ? (
+            {/* Middle Zone: Kept clear so the middle officers' and cadets' faces appear unobstructed */}
+            <div className="hero-face-clearance-window" aria-hidden="true" />
+
+            {/* Lower Tier: In-between content adjusted downward with distinct gap before Entry Gate */}
+            <div className="hero-lower-content">
+              <div className="hero-subtitle">
+                {selectedUnit === '62AB'
+                  ? 'Assam University Silchar • 62 Assam Bn NCC (Senior Wing)'
+                  : selectedUnit === '3AB'
+                  ? 'Assam University Silchar • 3 Assam Bn NCC (Senior Division)'
+                  : 'Assam University Silchar • 3 & 62 Assam Bn NCC'}
+              </div>
+              <p className="hero-description">
+                {selectedUnit === '62AB' ? (
+                  <>
+                    Official digital training and parade management portal for the{' '}
+                    <strong>62 Assam Bn NCC (Senior Wing)</strong> at Assam University Silchar.
+                    Empowering women cadets with verified attendance, drill records, camp nominations, and unit orders.
+                  </>
+                ) : selectedUnit === '3AB' ? (
+                  <>
+                    Official digital training and operational management portal for the{' '}
+                    <strong>3 Assam Bn NCC (Senior Division)</strong> at Assam University Silchar.
+                    Access verified parade attendance, refreshment accounting, training records, and unit orders.
+                  </>
+                ) : (
+                  <>
+                    Welcome to the official digital training and operational management portal for the
+                    National Cadet Corps (NCC) at Assam University Silchar, operating under{' '}
+                    <strong>3 Assam Bn NCC (Senior Division)</strong> and{' '}
+                    <strong>62 Assam Bn NCC (Senior Wing)</strong>. Access verified parade attendance,
+                    refreshment accounting, training records, and unit orders.
+                  </>
+                )}
+              </p>
+
+              {/* Bottom Tier: Single Entry-Gate button shifted to bottom with gap */}
+              <div className="hero-action-row">
                 <Link
-                  to="/selection/register"
-                  className="hero-btn"
-                  style={{
-                    background: 'linear-gradient(135deg, #ffd700 0%, #f59e0b 100%)',
-                    color: '#001f3f',
-                    fontWeight: '800',
-                    boxShadow: '0 4px 12px rgba(245, 158, 11, 0.4)',
-                  }}
+                  to="/entry-gate"
+                  className="hero-btn hero-btn-entry-gate"
                 >
-                  ★ NEW CADET ENROLLMENT →
+                  Entry-Gate →
                 </Link>
-              ) : (
-                <div
-                  className="hero-btn"
-                  style={{
-                    background: '#334155',
-                    color: '#94a3b8',
-                    fontWeight: '700',
-                    cursor: 'not-allowed',
-                    boxShadow: 'none',
-                    opacity: 0.85,
-                  }}
-                  title="Cadet enrollment registrations are currently closed by 3 Assam Bn NCC Administration"
-                >
-                  ⛔ CADET ENROLLMENT CLOSED
-                </div>
-              )}
-              <Link
-                to="/login/select-unit"
-                className="hero-btn hero-btn-cadet"
-              >
-                CADET PORTAL LOGIN →
-              </Link>
-              <Link
-                to="/login/select-unit"
-                className="hero-btn hero-btn-admin"
-              >
-                ADMIN / OFFICER LOGIN →
-              </Link>
-              <div className="hero-vac-link">
-                Enrolled in Value Added Course?{' '}
-                <a href={vacPortalUrl} target="_blank" rel="noopener noreferrer">
-                  Access VAC NCC Portal ↗
-                </a>
               </div>
             </div>
           </div>

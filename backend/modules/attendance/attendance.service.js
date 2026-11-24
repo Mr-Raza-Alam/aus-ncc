@@ -247,6 +247,7 @@ async function openAttendanceSession({
   unit,
   venue,
   sessionType = 'Ground Drill / Practical Parade',
+  sessionCategory = 'casual',
   declaredPresentCount = 0,
   openedBy,
 }) {
@@ -291,6 +292,7 @@ async function openAttendanceSession({
     unit,
     date: getISTDateString(now),
     sessionType,
+    sessionCategory: sessionCategory === 'refreshment' ? 'refreshment' : 'casual',
     startTime: now,
     endTime: new Date(now.getTime() + windowMins * 60 * 1000),
     venue: {

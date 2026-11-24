@@ -756,6 +756,18 @@ async function getTestById(testId) {
 async function createTest(payload, user) {
   let questionsData = [];
 
+  // Determine selected subject codes and scope mode (supports CTO Sir's Multi-Subject Cluster Testing)
+  let selectedCodes = [];
+  if (Array.isArray(payload.subjectCodes) && payload.subjectCodes.length > 0) {
+    selectedCodes = payload.subjectCodes.filter(Boolean);
+  } else if (Array.isArray(payload.selectedSubjects) && payload.selectedSubjects.length > 0) {
+    selectedCodes = payload.selectedSubjects.filter(Boolean);
+  } else if (payload.subjectCode && payload.subjectCode !== 'all') {
+    selectedCodes = [payload.subjectCode];
+  }
+
+  const scopeMode = payload.scopeMode || (selectedCodes.length > 1 ? 'cluster' : selectedCodes.length === 1 ? 'single' : 'full');
+
   // If questions array is passed directly
   if (Array.isArray(payload.questions) && payload.questions.length > 0) {
     questionsData = payload.questions;
@@ -772,24 +784,78 @@ async function createTest(payload, user) {
       subjectName: q.subjectName,
     }));
   } else if (payload.autoPopulateCount || payload.autoCount) {
-    // Auto-select questions from Question Bank
+    // Auto-select questions from Question Bank with balanced distribution
     const count = Number(payload.autoPopulateCount || payload.autoCount) || 20;
     const cert = payload.targetCert || 'B';
-    const qPool = await LearningQuestion.find({
-      unit: payload.unit || '3AB',
-      ...(payload.subjectCode && payload.subjectCode !== 'all' ? { subjectCode: payload.subjectCode } : {}),
-      targetCert: { $in: [cert, 'both', 'all'] },
-    }).limit(count);
+    const unit = payload.unit || '3AB';
+    const certFilter = { targetCert: { $in: [cert, 'both', 'all'] } };
 
-    questionsData = qPool.map((q) => ({
-      questionId: q._id,
-      questionText: q.questionText,
-      options: q.options,
-      correctOption: q.correctOption,
-      marks: q.marks || 1,
-      subjectCode: q.subjectCode,
-      subjectName: q.subjectName,
-    }));
+    if (selectedCodes.length > 1) {
+      // Balanced cluster distribution: draw questions across selected subjects
+      const perSubjectTarget = Math.max(1, Math.ceil(count / selectedCodes.length));
+      let collectedQuestions = [];
+      const usedIds = new Set();
+
+      // First pass: draw up to perSubjectTarget from each selected subject
+      for (const code of selectedCodes) {
+        const pool = await LearningQuestion.find({
+          unit,
+          subjectCode: code,
+          ...certFilter,
+        }).limit(perSubjectTarget);
+
+        for (const q of pool) {
+          if (!usedIds.has(String(q._id)) && collectedQuestions.length < count) {
+            usedIds.add(String(q._id));
+            collectedQuestions.push(q);
+          }
+        }
+      }
+
+      // If bank has fewer questions in some subjects, fill the remainder from any selected subject
+      if (collectedQuestions.length < count) {
+        const remainingCount = count - collectedQuestions.length;
+        const extraPool = await LearningQuestion.find({
+          unit,
+          subjectCode: { $in: selectedCodes },
+          _id: { $nin: Array.from(usedIds) },
+          ...certFilter,
+        }).limit(remainingCount);
+
+        for (const q of extraPool) {
+          if (collectedQuestions.length < count) {
+            collectedQuestions.push(q);
+          }
+        }
+      }
+
+      questionsData = collectedQuestions.map((q) => ({
+        questionId: q._id,
+        questionText: q.questionText,
+        options: q.options,
+        correctOption: q.correctOption,
+        marks: q.marks || 1,
+        subjectCode: q.subjectCode,
+        subjectName: q.subjectName,
+      }));
+    } else {
+      // Single subject or full syllabus
+      const qPool = await LearningQuestion.find({
+        unit,
+        ...(selectedCodes.length === 1 ? { subjectCode: selectedCodes[0] } : {}),
+        ...certFilter,
+      }).limit(count);
+
+      questionsData = qPool.map((q) => ({
+        questionId: q._id,
+        questionText: q.questionText,
+        options: q.options,
+        correctOption: q.correctOption,
+        marks: q.marks || 1,
+        subjectCode: q.subjectCode,
+        subjectName: q.subjectName,
+      }));
+    }
   }
 
   const totalCalculatedMarks = questionsData.reduce((acc, q) => acc + (q.marks || 1), 0);
@@ -804,10 +870,20 @@ async function createTest(payload, user) {
     autoSubmitOnExpiry: payload.antiCheat?.autoSubmitOnExpiry ?? payload.autoSubmitOnExpiry ?? true,
   };
 
-  const subjectInfo = NCC_SUBJECTS.find((s) => s.code === payload.subjectCode);
-  const testSubjectName = payload.subjectCode && payload.subjectCode !== 'all'
-    ? (subjectInfo ? subjectInfo.name : payload.subjectName || payload.subjectCode)
-    : 'Full Syllabus (Combined)';
+  // Determine descriptive subject name
+  let testSubjectName = 'Full Syllabus (Combined)';
+  if (selectedCodes.length > 1) {
+    const subjectNames = selectedCodes
+      .map((code) => {
+        const s = NCC_SUBJECTS.find((sub) => sub.code === code);
+        return s ? s.name : code;
+      })
+      .filter(Boolean);
+    testSubjectName = `Modular Cluster: ${subjectNames.join(', ')}`;
+  } else if (selectedCodes.length === 1) {
+    const s = NCC_SUBJECTS.find((sub) => sub.code === selectedCodes[0]);
+    testSubjectName = s ? s.name : selectedCodes[0];
+  }
 
   const test = await LearningTest.create({
     unit: payload.unit || '3AB',
@@ -816,7 +892,9 @@ async function createTest(payload, user) {
     type: testType,
     targetYear: String(payload.targetYear || '2'),
     targetCert: payload.targetCert || 'B',
-    subjectCode: payload.subjectCode || 'all',
+    subjectCode: selectedCodes.length === 1 ? selectedCodes[0] : (selectedCodes.length > 1 ? 'cluster' : 'all'),
+    subjectCodes: selectedCodes,
+    scopeMode,
     subjectName: testSubjectName,
     durationMinutes: duration,
     totalMarks: totalCalculatedMarks > 0 ? totalCalculatedMarks : (Number(payload.totalMarks) || 50),

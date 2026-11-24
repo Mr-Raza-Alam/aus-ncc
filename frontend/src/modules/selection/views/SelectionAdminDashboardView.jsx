@@ -460,58 +460,59 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
         </div>
       </div>
 
-      {/* Screen Interface Header */}
-      <div className="admin-header-row no-print">
-        <div>
-          <h1 className="admin-page-title">
-            {mainTab === 'intake'
-              ? 'Service 04: New Enrollment Intake'
-              : 'Service 04: Rank Selection & Promotion'}
-          </h1>
-          <p className="admin-page-subtitle">
-            {mainTab === 'intake'
-              ? '1st-Year Cadet Induction & Master Merit Table • 3 Assam Battalion NCC (2026–2027)'
-              : '2nd-Year NCO Promotion Board (CPL & LCPL) • 3 Assam Battalion NCC (2026–2027)'}
-          </p>
+      {/* ── Top Section: 60:40 Split Grid ────────────────────────── */}
+      <div className="selection-top-grid no-print">
+        {/* Card 1 (60%): Selection Demography Card */}
+        <div className="card selection-demography-card">
+          <div className="demography-header">
+            <div>
+              <h1 className="demography-title">
+                {mainTab === 'intake' ? 'New Enrollment Intake' : 'Rank Selection'}
+              </h1>
+              <p className="demography-subtext">
+                {mainTab === 'intake'
+                  ? '1st-Year Cadet Induction, multi-round physical and written assessments, composite merit ranking, and Central Directory commissioning.'
+                  : '2nd-Year NCO Promotion Board (CPL & LCPL), annual camp tenure evaluations, firing and drill tests, and promotion board muster.'}
+              </p>
+            </div>
+          </div>
+          <div className="demography-stats-row">
+            <span className="batch-stat-pill">
+              Batch: <strong>2026–2027</strong>
+            </span>
+            {mainTab === 'intake' ? (
+              <span className="batch-stat-pill">
+                Total Vacancies: <strong>50</strong>
+              </span>
+            ) : (
+              <span className="batch-stat-pill">
+                Total Quota: <strong>06</strong>
+              </span>
+            )}
+          </div>
         </div>
 
-        {mainTab === 'intake' && (
-          <div className="admin-header-actions">
-            <button onClick={handlePrintNoticeBoard} className="btn-print-sheet" type="button">
-              🖨️ Print Notice Board Sheet (PDF)
-            </button>
-            <a
-              href={selectionApi.getExportCsvUrl('3AB', '2026-2027', wingFilter, statusFilter)}
-              className="btn-export-csv"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              📊 Export Master Merit CSV
-            </a>
+        {/* Card 2 (40%): Sub-Service Switcher Card */}
+        <div className="card selection-subservice-card">
+          <div className="subservice-header">
+            <span className="subservice-label">Process Selector:</span>
           </div>
-        )}
-      </div>
-
-      {/* Service 04 Sub-Navigation Bar (Matching Service 01 Attendance Board Pattern) */}
-      <div className="card no-print" style={{ marginBottom: '24px', padding: '12px 16px' }}>
-        <div style={{ display: 'flex', gap: '10px', overflowX: 'auto', whiteSpace: 'nowrap' }}>
-          <button
-            type="button"
-            className={`btn ${mainTab === 'intake' ? 'btn-primary' : 'btn-outline'}`}
-            style={{ padding: '8px 18px', fontSize: '0.88rem' }}
-            onClick={() => handleWorkflowChange('intake')}
-          >
-            New Enrollment Intake
-          </button>
-
-          <button
-            type="button"
-            className={`btn ${mainTab === 'rank' ? 'btn-primary' : 'btn-outline'}`}
-            style={{ padding: '8px 18px', fontSize: '0.88rem' }}
-            onClick={() => handleWorkflowChange('rank')}
-          >
-            Rank Selection
-          </button>
+          <div className="subservice-buttons-stack">
+            <button
+              type="button"
+              className={`btn-subservice ${mainTab === 'intake' ? 'active' : ''}`}
+              onClick={() => handleWorkflowChange('intake')}
+            >
+              <span className="subservice-title">New Enrollment Intake</span>
+            </button>
+            <button
+              type="button"
+              className={`btn-subservice ${mainTab === 'rank' ? 'active' : ''}`}
+              onClick={() => handleWorkflowChange('rank')}
+            >
+              <span className="subservice-title">Rank Selection</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -608,10 +609,30 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
         <div className="tab-pane-card no-print">
           <div className="scoring-toolbar-header">
             <div>
-              <h3>CTO Master Merit &amp; Selection Table</h3>
-              <p>
-                Comprehensive composite score ranking, wing quotas, and central directory induction.
-              </p>
+              <h3 style={{ margin: 0, fontSize: '1.15rem', color: 'var(--navy, #002147)' }}>
+                CTO Master Merit &amp; Selection Table
+              </h3>
+            </div>
+
+            {/* Top-Right Document Export Buttons strictly on the Right Side of Table */}
+            <div className="table-quick-export-group">
+              <button
+                onClick={handlePrintNoticeBoard}
+                className="btn-quick-export btn-pdf"
+                type="button"
+                title="Print Notice Board Sheet (PDF)"
+              >
+                PDF
+              </button>
+              <a
+                href={selectionApi.getExportCsvUrl('3AB', '2026-2027', wingFilter, statusFilter)}
+                className="btn-quick-export btn-csv"
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Export Master Merit CSV"
+              >
+                CSV
+              </a>
             </div>
           </div>
 
@@ -766,7 +787,7 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
               onClick={handleSaveAllR1}
               disabled={savingBatch}
             >
-              {savingBatch ? 'Saving Scores...' : '💾 Save All Physical Scores'}
+              {savingBatch ? 'Saving...' : 'Save as Draft'}
             </button>
           </div>
 
@@ -894,7 +915,7 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
               onClick={handleSaveAllR2}
               disabled={savingBatch}
             >
-              {savingBatch ? 'Saving Scores...' : '💾 Save All Written Scores'}
+              {savingBatch ? 'Saving...' : 'Save as Draft'}
             </button>
           </div>
 
@@ -988,7 +1009,7 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
               onClick={handleSaveAllR3}
               disabled={savingBatch}
             >
-              {savingBatch ? 'Saving Scores...' : '💾 Save All Interview Scores'}
+              {savingBatch ? 'Saving...' : 'Save as Draft'}
             </button>
           </div>
 

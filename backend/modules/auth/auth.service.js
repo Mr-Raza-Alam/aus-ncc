@@ -136,10 +136,65 @@ async function changePassword({ userId, currentPassword, newPassword }) {
 }
 
 /**
+ * Registers or activates a pre-enrolled cadet account.
+ */
+async function registerCadet({ regimentalNo, name, department, email, password, unit }) {
+  if (!regimentalNo || !name || !password) {
+    const err = new Error('Regimental No., Cadet Name, and Password are required.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const rawRegt = regimentalNo.trim();
+  const rawEmail = email ? email.trim().toLowerCase() : undefined;
+  const targetUnit = unit === '62AB' ? '62AB' : '3AB';
+
+  // Find if already exists in Cadet database (e.g. pre-recorded in nominal roll)
+  let cadet = await Cadet.findOne({
+    unit: targetUnit,
+    regimentalNo: { $regex: new RegExp(`^${escapeRegex(rawRegt)}$`, 'i') },
+  }).select('+password');
+
+  if (cadet) {
+    cadet.name = name.trim();
+    if (department) cadet.department = department.trim();
+    if (rawEmail) cadet.email = rawEmail;
+    cadet.password = password; // pre-save hook will hash
+    cadet.mustChangePassword = false;
+    cadet.status = 'active';
+    await cadet.save();
+  } else {
+    // Register as new cadet record
+    cadet = new Cadet({
+      name: name.trim(),
+      regimentalNo: rawRegt,
+      department: department ? department.trim() : '',
+      email: rawEmail,
+      password,
+      unit: targetUnit,
+      gender: targetUnit === '62AB' ? 'SW' : 'SD',
+      roles: ['ncc-cdt'],
+      rank: 'Cadet',
+      status: 'active',
+      mustChangePassword: false,
+      profileCompleted: false,
+    });
+    await cadet.save();
+  }
+
+  const token = generateToken(cadet, 'cadet');
+  const userObj = cadet.toObject();
+  delete userObj.password;
+  userObj.userType = 'cadet';
+
+  return { user: userObj, token };
+}
+
+/**
  * Escape special regex characters in a string.
  */
 function escapeRegex(str) {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-module.exports = { loginUser, changePassword, generateToken };
+module.exports = { loginUser, registerCadet, changePassword, generateToken };

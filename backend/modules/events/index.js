@@ -1,4 +1,7 @@
-// Phase 2 — Events Module
-// Coming soon
-module.exports = {};
+const router = require('./events.routes');
+const eventsService = require('./events.service');
 
+module.exports = {
+  routes: router,
+  eventsService,
+};

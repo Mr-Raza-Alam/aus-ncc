@@ -54,6 +54,11 @@ export const selectionApi = {
     return res.data;
   },
 
+  candidateForgotPassword: async (payload) => {
+    const res = await candidateApi.post('/forgot-password', payload);
+    return res.data;
+  },
+
   candidateOnboarding: async (payload) => {
     const res = await candidateApi.post('/onboarding', payload);
     return res.data;

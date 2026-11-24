@@ -12,10 +12,11 @@
 
 /* ── Institutional Topbar ──────────────────────────────────────────────────── */
 .select-unit-topbar {
-  background: #ffffff;
-  border-bottom: 2px solid var(--gold, #ffc107);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
-  padding: 12px 0;
+  background: var(--navy);
+  border-bottom: 3px solid var(--gold, #ffc107);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  padding: 10px 0;
+  width: 100%;
 }
 
 .select-unit-topbar-inner {
@@ -27,14 +28,17 @@
 .select-brand-link {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
   text-decoration: none;
 }
 
 .select-logo-img {
-  height: 52px;
-  width: auto;
+  height: 44px;
+  width: 44px;
   object-fit: contain;
+  border-radius: 4px;
+  background: #ffffff;
+  padding: 2px;
 }
 
 .select-brand-text {
@@ -43,17 +47,15 @@
 }
 
 .select-title-main {
-  font-size: 1.25rem;
+  font-size: 1.15rem;
   font-weight: 800;
-  color: var(--navy, #002147);
-  letter-spacing: -0.3px;
-  line-height: 1.2;
+  color: #ffffff;
+  letter-spacing: 0.5px;
 }
 
 .select-title-sub {
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: #64748b;
+  font-size: 0.75rem;
+  color: #cbd5e1;
 }
 
 /* ── Main Gateway Area ─────────────────────────────────────────────────────── */
@@ -212,13 +214,68 @@
   padding-top: 18px;
 }
 
-.btn-portal-enter {
+.battalion-doors-group {
+  display: flex;
+  gap: 12px;
   width: 100%;
-  padding: 10px 16px;
+}
+
+.btn-door {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 11px 14px;
   font-size: 0.88rem;
   font-weight: 700;
-  letter-spacing: 0.2px;
-  text-align: center;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  outline: none;
+  border: none;
+  text-decoration: none;
+}
+
+.btn-admin-door {
+  background: var(--navy, #002147);
+  color: #ffffff;
+  border: 1.5px solid var(--navy, #002147);
+}
+
+.btn-admin-door:hover {
+  background: #0d3b66;
+  border-color: #0d3b66;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0, 33, 71, 0.25);
+}
+
+.btn-cadet-door {
+  background: #ffffff;
+  color: var(--navy, #002147);
+  border: 1.5px solid var(--navy, #002147);
+}
+
+.btn-cadet-door:hover {
+  background: #f8fafc;
+  border-color: #b78103;
+  color: #b78103;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(183, 129, 3, 0.2);
+}
+
+.door-icon {
+  font-size: 1rem;
+}
+
+.door-title {
+  white-space: nowrap;
+}
+
+@media (max-width: 520px) {
+  .battalion-doors-group {
+    flex-direction: column;
+  }
 }
 
 /* ── Footer Link ───────────────────────────────────────────────────────────── */

@@ -53,6 +53,11 @@ export function AuthProvider({ children }) {
     localStorage.removeItem('aus_ncc_token');
     localStorage.removeItem('aus_ncc_user');
     localStorage.removeItem('aus_ncc_active_unit');
+    try {
+      sessionStorage.removeItem('aus_ncc_selected_unit');
+    } catch {
+      // ignore
+    }
   }, []);
 
   const login = useCallback(async (identifier, password, chosenUnit) => {
@@ -78,6 +83,25 @@ export function AuthProvider({ children }) {
       };
     } else {
       throw new Error(response.data.message || 'Login failed');
+    }
+  }, []);
+
+  const registerCadet = useCallback(async (cadetData) => {
+    const response = await api.post('/auth/cadet-register', cadetData);
+    if (response.data.success) {
+      const { token: newToken, user: userData } = response.data.data;
+      localStorage.setItem('aus_ncc_token', newToken);
+      setToken(newToken);
+      setUser(userData);
+      const targetUnit = userData.unit || cadetData.unit || '3AB';
+      localStorage.setItem('aus_ncc_active_unit', targetUnit);
+      setActiveUnitState(targetUnit);
+      return {
+        profileCompleted: userData.profileCompleted,
+        user: userData,
+      };
+    } else {
+      throw new Error(response.data.message || 'Cadet registration failed');
     }
   }, []);
 
@@ -120,6 +144,7 @@ export function AuthProvider({ children }) {
     loading,
     activeUnit,
     login,
+    registerCadet,
     logout,
     updateUser,
     setActiveUnit,

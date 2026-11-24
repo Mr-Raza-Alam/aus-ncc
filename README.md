@@ -4,7 +4,7 @@
 
 The AUS-NCC Portal digitises the manual operations of running the NCC unit — attendance registers, refreshment accounting, cadet selection, learning resources, and event management — into one organised, transparent, and tamper-evident system.
 
-Built for **3 Assam Bn NCC (3AB)** first, with **62 Assam Bn NCC (62AB)** integrated later by flipping a config flag — no code rewrite required.
+Built for **3 Assam Bn NCC (3AB - SD)** and **62 Assam Bn NCC (62AB - SW)** across Assam University Silchar.
 
 ---
 
@@ -18,7 +18,8 @@ Built for **3 Assam Bn NCC (3AB)** first, with **62 Assam Bn NCC (62AB)** integr
 - [Environment Variables](#environment-variables)
 - [Database Schema](#database-schema)
 - [Roles & Permissions](#roles--permissions)
-- [Modules](#modules)
+- [Operational Services (Services 01–05)](#operational-services-services-0105)
+- [Gateway & Candidate Selection Lifecycle](#gateway--candidate-selection-lifecycle)
 - [API Reference](#api-reference)
 - [Deployment](#deployment)
 - [Handover Guide](#handover-guide)
@@ -32,71 +33,70 @@ Built for **3 Assam Bn NCC (3AB)** first, with **62 Assam Bn NCC (62AB)** integr
 
 ### Two Separate Systems
 
-| | **AUS-NCC Portal** (this repo) | **NCC-VAC Portal** (separate app) |
+| | **AUS-NCC Portal** (this repo) | **NCC-VAC Portal** (external app) |
 |---|---|---|
 | Serves | NCC cadets + NCC admins | VAC students + VAC admins |
-| Modules | Attendance, Learning, Events, Selection | Tests, continuous assessment, certificate |
-| Identity | Regimental No. (Unit-issued) | VAC Roll No. (University-issued) |
+| Modules | Directory, Attendance, Selection, Camps & Events, Learning | Tests, continuous assessment, credit grading |
+| Identity | Regimental No. (Unit-issued) / Admission No. | VAC Roll No. (University-issued) |
 | Duration | 3-year course | 6 months / 1 semester |
+| Production URL | Primary Institutional Deployment | [`https://vac-ncc-portal.vercel.app/`](https://vac-ncc-portal.vercel.app/) |
 
-These are **separate applications** with separate backends and databases. A person can hold accounts in both systems — there is no SSO; each authenticates independently.
+These are **separate applications** with separate backends and databases. A person can hold accounts in both systems — each authenticates independently.
 
-### Two NCC Units — One Codebase
+### Dual Battalion Scoping — One Unified Codebase
 
-| Unit Code | Full Name | Status |
-|---|---|---|
-| `3AB` | 3 Assam Bn NCC | Active (primary) |
-| `62AB` | 62 Assam Bn NCC | Inactive (integrated later) |
+| Unit Code | Full Name | Wing Context | Status |
+|---|---|---|---|
+| `3AB` | 3 Assam Bn NCC | Senior Division (SD) | Active (Primary) |
+| `62AB` | 62 Assam Bn NCC | Senior Wing (SW) | Active (Integrated) |
 
-Every collection carries a `unit` field. Integrating 62AB is a data operation:
-1. Flip `units.active` to `true`.
-2. Create the 62AB CTO admin account.
-3. Import 62AB cadets.
-4. Configure 62AB settings.
-5. Done.
+Every collection carries an indexed `unit` field (`'3AB'` or `'62AB'`). Battalion context switching is seamless:
+1. Admins and officers switch unit view via context switchers or active unit state.
+2. New applicants pick their dedicated battalion through the **New Enrollment Gate** (`/selection/select-unit`).
+3. Cadets belong to their assigned battalion ledger without cross-contamination.
 
 ---
 
 ## Architecture
 
-**Modular Monolith** — one application with clearly separated modules. No microservices, no separate deployables.
+**Modular Monolith** — one production-grade web application with clearly separated service modules.
 
 ```
-┌─────────────────────────────────────────────────────────┐
-│                    FRONTEND (React + Vite)               │
-│  ┌──────────┐ ┌──────────┐ ┌──────────┐ ┌──────────┐   │
-│  │Attendance│ │ Learning │ │  Events  │ │Selection │   │
-│  └────┬─────┘ └────┬─────┘ └────┬─────┘ └────┬─────┘   │
-│       │             │            │             │         │
-│  ┌────┴─────────────┴────────────┴─────────────┴────┐   │
-│  │              Shared (Auth, API, UI)               │   │
-│  └───────────────────────┬──────────────────────────┘   │
-└──────────────────────────┼──────────────────────────────┘
-                           │ REST (Axios)
-┌──────────────────────────┼──────────────────────────────┐
-│                 BACKEND (Node.js + Express)              │
-│  ┌──────────┐ ┌──────────┐ ┌──────────┐ ┌──────────┐   │
-│  │Attendance│ │ Learning │ │  Events  │ │Selection │   │
-│  └────┬─────┘ └────┬─────┘ └────┬─────┘ └────┬─────┘   │
-│       │             │            │             │         │
-│  ┌────┴─────────────┴────────────┴─────────────┴────┐   │
-│  │      Shared (DB, RBAC, Audit, Storage)            │   │
-│  └──────────┬──────────────────────┬────────────────┘   │
-└─────────────┼──────────────────────┼────────────────────┘
-              │                      │
-       ┌──────┴──────┐       ┌──────┴──────┐
-       │ MongoDB     │       │ Cloudflare  │
-       │ Atlas       │       │ R2          │
-       └─────────────┘       └─────────────┘
+┌────────────────────────────────────────────────────────────────────────┐
+│                        FRONTEND (React 18 + Vite)                      │
+│ ┌──────────────┐ ┌──────────────┐ ┌──────────────┐ ┌────────────────┐  │
+│ │ S01: Cadets  │ │S02:Attend-Bd │ │S03:Selection │ │S04:Camp & Event│  │
+│ └──────┬───────┘ └──────┬───────┘ └──────┬───────┘ └───────┬────────┘  │
+│        │                │                │                 │           │
+│ ┌──────┴────────────────┴────────────────┴─────────────────┴─────────┐ │
+│ │ S05: Learning & Training Management │ System Admin (RBAC/Accounts) │ │
+│ └───────────────────────────────┬────────────────────────────────────┘ │
+│                                 │ Shared (Auth, Navbar, Topbar, API)   │
+└─────────────────────────────────┼──────────────────────────────────────┘
+                                  │ REST (Axios with JWT Interceptor)
+┌─────────────────────────────────┼──────────────────────────────────────┐
+│                       BACKEND (Node.js + Express)                      │
+│ ┌──────────────┐ ┌──────────────┐ ┌──────────────┐ ┌────────────────┐  │
+│ │  attendance  │ │  selection   │ │    events    │ │    learning    │  │
+│ └──────┬───────┘ └──────┬───────┘ └──────┬───────┘ └───────┬────────┘  │
+│        │                │                │                 │           │
+│ ┌──────┴────────────────┴────────────────┴─────────────────┴─────────┐ │
+│ │         Shared Middleware (db, rbac, audit, cloudflare-storage)     │ │
+│ └───────────────────────────────┬────────────────────────────────────┘ │
+└─────────────────────────────────┼──────────────────────────────────────┘
+                                  │
+                   ┌──────────────┴──────────────┐
+                   │ MongoDB Atlas │ Cloudflare  │
+                   │ (Indexed)     │ R2 Storage  │
+                   └───────────────┴─────────────┘
 ```
 
 ### Design Principles
 
-- **Module isolation:** Each module owns its routes, controllers, models, and UI. No cross-module imports except through `shared/`.
-- **Unit scoping:** Every query is scoped by `unit`. Admins (except lead admin) only see their own unit's data.
-- **Audit trail:** Every write action involving attendance, money, or role changes is logged.
-- **Serverless-safe:** No persistent in-memory state, cached DB connections, no WebSockets, no cron dependence.
-- **Handover-ready:** Express app is portable — runs on Vercel serverless today, Docker container at handover.
+- **Canonical Service Registry:** All navigation drawers, sub-navbars, and dashboard overview decks strictly share the identical 5 foundational service pillars.
+- **Unit Scoping:** Every database query is strictly scoped by `unit` (`3AB` or `62AB`).
+- **Audit Trail:** Every write action involving attendance marking, refreshment finances, candidate scoring, or role changes is recorded in `audit_logs`.
+- **Serverless-Safe:** No persistent in-memory session dependencies; stateless JWT with MongoDB connection pooling.
 
 ---
 
@@ -104,16 +104,15 @@ Every collection carries a `unit` field. Integrating 62AB is a data operation:
 
 | Layer | Technology | Purpose |
 |---|---|---|
-| Frontend | React 18 + Vite | SPA with module-based routing |
-| Routing | React Router DOM v6 | Client-side navigation |
-| HTTP Client | Axios | API calls with JWT interceptor |
-| Styling | Vanilla CSS | No heavy UI framework; navy/gold/sky-blue theme |
-| Backend | Node.js + Express | REST API, modular route mounting |
-| Serverless | Vercel Functions | Deployment target (wraps Express) |
+| Frontend | React 18 + Vite | Single Page Application with optimized modular routing |
+| Routing | React Router DOM v6 | Protected client-side navigation with Role & Unit guards |
+| HTTP Client | Axios | REST client with automated JWT bearer attachment |
+| Styling | CSS3 + CSS Custom Properties | Custom institutional theme (Deep Navy `#1a237e`, Gold `#ffc107`, Sky Blue) |
+| Backend | Node.js + Express | Modular REST API service handlers |
 | Database | MongoDB Atlas (Mongoose) | Document store with unit-scoped indexes |
-| Authentication | JWT + bcrypt | Stateless auth with forced password change |
-| File Storage | Cloudflare R2 (`@aws-sdk/client-s3`) | Geo-tagged photos, bill images |
-| Exports | csv-writer, jsPDF | Server-side CSV, client-side PDF |
+| Authentication | JWT + bcrypt | Stateless auth, forced password change, DOB password resets |
+| File Storage | Cloudflare R2 (`@aws-sdk/client-s3`) | Geo-tagged parade photos, bill receipts, study PDFs, answer keys |
+| Reporting | csv-writer, jsPDF, window.print | Server-side CSV exports and official Battalion military order sheets |
 
 ---
 
@@ -123,156 +122,100 @@ Every collection carries a `unit` field. Integrating 62AB is a data operation:
 aus-ncc/
 ├── backend/
 │   ├── api/
-│   │   └── index.js                    # Vercel serverless entry point
+│   │   └── index.js                    # Serverless entry point (Vercel)
 │   ├── modules/
-│   │   ├── auth/
-│   │   │   ├── auth.routes.js
-│   │   │   ├── auth.controller.js
-│   │   │   └── auth.service.js
-│   │   ├── users/
-│   │   │   ├── users.routes.js
-│   │   │   ├── users.controller.js
-│   │   │   ├── users.service.js
-│   │   │   └── users.model.js
-│   │   ├── attendance/
-│   │   │   ├── attendance.routes.js
-│   │   │   ├── attendance.controller.js
-│   │   │   ├── attendance.service.js
-│   │   │   └── models/
-│   │   │       ├── session.model.js
-│   │   │       ├── record.model.js
-│   │   │       ├── refreshmentBill.model.js
-│   │   │       ├── refreshmentPayment.model.js
-│   │   │       └── settings.model.js
-│   │   ├── learning/                   # Phase 2 — placeholder
-│   │   ├── events/                     # Phase 2 — placeholder
-│   │   └── selection/                  # Phase 2 — placeholder (port existing app)
+│   │   ├── auth/                       # Auth endpoints, JWT issuance, profile
+│   │   ├── users/                      # User management, Central Directory, promotions
+│   │   ├── attendance/                 # Sessions, geo-checkins, refreshment ledger
+│   │   ├── selection/                  # Candidate registration, 5-stage trials, rank board
+│   │   ├── events/                     # Camp notices, merit nominations, AI event studio
+│   │   └── learning/                   # Syllabi, question banks, mock exams, PYQ hub
 │   ├── shared/
 │   │   ├── db.js                       # Cached MongoDB connection
-│   │   ├── rbac.js                     # Role & permission middleware
-│   │   ├── audit.js                    # Audit log helper + model
-│   │   └── storage.js                  # Cloudflare R2 helpers
+│   │   ├── rbac.js                     # RBAC middleware & permission enforcement
+│   │   ├── audit.js                    # Audit logging helper
+│   │   └── storage.js                  # Cloudflare R2 bucket interface
 │   ├── seeds/
-│   │   └── seed-units.js              # Seeds 3AB + 62AB unit records
-│   ├── app.js                          # Express app — mounts all modules
-│   ├── vercel.json
-│   ├── package.json
-│   └── .env.example
+│   │   └── seed-units.js               # Unit and initial admin seeding
+│   ├── app.js                          # Express application entry
+│   └── package.json
 ├── frontend/
 │   ├── public/
 │   │   ├── logos/                      # University & NCC crest logos
-│   │   └── glimpses/                   # 9 Training & Camp photos
+│   │   └── glimpses/                   # Institutional training & hero photography
 │   ├── src/
-│   │   ├── components/                 # Universal shared UI components
-│   │   │   ├── Navbar/
-│   │   │   ├── Footer/
-│   │   │   ├── Layout/
-│   │   │   ├── Loader/
-│   │   │   ├── Modal/
-│   │   │   ├── FormInput/
-│   │   │   └── UnitSwitcher/
-│   │   ├── pages/                      # Co-located domain pages
-│   │   │   ├── LandingPage/
-│   │   │   ├── LoginPage/
-│   │   │   ├── ForgotPasswordPage/
-│   │   │   ├── ChangePasswordPage/
-│   │   │   ├── OnboardingPage/
-│   │   │   └── DashboardPage/
+│   │   ├── components/                 # Shared UI components
+│   │   │   ├── Navbar/                 # Dual-tier Navbar & InstitutionalTopbar
+│   │   │   ├── Footer/                 # Institutional Footer
+│   │   │   └── Layout/                 # Application shell
+│   │   ├── pages/                      # Domain pages
+│   │   │   ├── LandingPage/            # Hero section with middle face clearance & portal links
+│   │   │   ├── CandidateSelectUnitPage/# Unit picker for applicants (3 AB vs 62 AB)
+│   │   │   ├── LoginPage/              # Unified sign-in
+│   │   │   └── DashboardPage/          # Administrative & Cadet dashboard home
 │   │   ├── modules/
-│   │   │   ├── attendance/
-│   │   │   ├── learning/
-│   │   │   ├── events/
-│   │   │   └── selection/
-│   │   ├── shared/
-│   │   │   ├── api/axios.js            # Axios client with JWT interceptor
-│   │   │   └── auth/
-│   │   │       ├── AuthContext.jsx     # Auth state provider
-│   │   │       └── RouteGuard.jsx      # Role & private route guards
-│   │   ├── styles/
-│   │   │   ├── variables.css           # Theme tokens (Navy, Gold, Sky-Blue)
-│   │   │   ├── global.css
-│   │   │   └── components.css
+│   │   │   ├── attendance/             # Service 02: Attendance Board
+│   │   │   ├── selection/              # Service 03: Cadet Intake & Selection
+│   │   │   ├── events/                 # Service 04: Camp & Event
+│   │   │   └── learning/               # Service 05: Learning & Training Management
+│   │   ├── shared/                     # Auth context, route guards, API client
 │   │   ├── App.jsx
 │   │   └── main.jsx
-│   ├── vercel.json
-│   ├── index.html
 │   └── package.json
-├── .gitignore
-├── .env.example
-└── README.md                           # ← You are here
+└── README.md
 ```
 
 ---
 
 ## Getting Started
 
-### Prerequisites
-
-- **Node.js** ≥ 18.x
-- **npm** ≥ 9.x
-- **MongoDB Atlas** account (or local MongoDB for development)
-- **Cloudflare R2** bucket (for file uploads)
-- **Vercel CLI** (optional, for deployment)
-
-### 1. Clone and install
+### 1. Clone and Install
 
 ```bash
 git clone <repo-url> aus-ncc
 cd aus-ncc
 
-# Backend
+# Install Backend dependencies
 cd backend
 npm install
 
-# Frontend
+# Install Frontend dependencies
 cd ../frontend
 npm install
 ```
 
-### 2. Configure environment
+### 2. Configure Environment
+
+Copy `.env.example` templates and set appropriate keys:
 
 ```bash
-# Root level
-cp .env.example .env
-
 # Backend
 cp backend/.env.example backend/.env
 
-# Frontend (Vite uses VITE_ prefix)
+# Frontend
 cp frontend/.env.example frontend/.env
 ```
 
-Edit each `.env` file with your actual values (see [Environment Variables](#environment-variables)).
-
-### 3. Seed the database
+### 3. Seed Database
 
 ```bash
 cd backend
 node seeds/seed-units.js
 ```
 
-This creates the two unit records (`3AB` active, `62AB` inactive) and the lead admin account.
-
-### 4. Run locally
+### 4. Run Development Servers
 
 ```bash
-# Terminal 1 — Backend (port 5000)
+# Backend (Port 5000)
 cd backend
 npm run dev
 
-# Terminal 2 — Frontend (port 5173)
+# Frontend (Port 5173)
 cd frontend
 npm run dev
 ```
 
-Open `http://localhost:5173` in a browser.
-
-### 5. Run as Vercel serverless (local)
-
-```bash
-# From project root
-vercel dev
-```
+Open `http://localhost:5173` in your browser.
 
 ---
 
@@ -280,301 +223,123 @@ vercel dev
 
 ### Backend (`backend/.env`)
 
-| Variable | Description | Example |
-|---|---|---|
-| `MONGODB_URI` | MongoDB Atlas connection string | `mongodb+srv://user:pass@cluster.mongodb.net/aus-ncc` |
-| `JWT_SECRET` | Secret key for signing JWTs | `a-long-random-string-min-32-chars` |
-| `JWT_EXPIRES_IN` | Token expiration duration | `7d` |
-| `R2_ACCOUNT_ID` | Cloudflare account ID | `abc123def456` |
-| `R2_ACCESS_KEY_ID` | R2 access key | `your-access-key` |
-| `R2_SECRET_ACCESS_KEY` | R2 secret key | `your-secret-key` |
-| `R2_BUCKET_NAME` | R2 bucket name | `aus-ncc-uploads` |
-| `R2_PUBLIC_URL` | Public URL for R2 bucket | `https://pub-xxx.r2.dev` |
-| `NODE_ENV` | Environment | `development` or `production` |
-| `PORT` | Server port (local dev only) | `5000` |
+| Variable | Description |
+|---|---|
+| `MONGODB_URI` | MongoDB Atlas connection string |
+| `JWT_SECRET` | Secret key for signing JWTs |
+| `JWT_EXPIRES_IN` | Token validity duration (e.g. `7d`) |
+| `R2_ACCOUNT_ID` | Cloudflare account ID |
+| `R2_ACCESS_KEY_ID` | Cloudflare R2 access key |
+| `R2_SECRET_ACCESS_KEY` | Cloudflare R2 secret key |
+| `R2_BUCKET_NAME` | Cloudflare R2 bucket name |
+| `R2_PUBLIC_URL` | Public base URL for R2 bucket |
+| `PORT` | Local dev port (`5000`) |
 
 ### Frontend (`frontend/.env`)
 
-| Variable | Description | Example |
+| Variable | Description | Default |
 |---|---|---|
-| `VITE_API_URL` | Backend API base URL | `http://localhost:5000/api` |
-| `VITE_VAC_PORTAL_URL` | Absolute URL of the VAC portal login | `https://vac-portal.example.com/login` |
-| `VITE_APP_NAME` | Display name | `AUS-NCC Portal` |
-
-> **⚠️ Never commit `.env` files.** The `.gitignore` excludes them. Use `.env.example` as the template.
-
----
-
-## Database Schema
-
-All timestamps are in **Asia/Kolkata (IST)**. All unit-scoped collections carry an indexed `unit` field.
-
-### `units`
-
-| Field | Type | Description |
-|---|---|---|
-| `code` | String (unique) | `'3AB'` or `'62AB'` |
-| `name` | String | `'3 Assam Bn NCC'` |
-| `active` | Boolean | Whether the unit is currently operational |
-| `ctoUserId` | ObjectId | Reference to the unit's CTO account |
-| `classDays` | [String] | e.g. `['Wednesday', 'Saturday']` |
-| `createdAt` | Date | Auto-generated |
-| `updatedAt` | Date | Auto-generated |
-
-### `users`
-
-| Field | Type | Description |
-|---|---|---|
-| `name` | String (required) | Full name |
-| `email` | String | Email address |
-| `phone` | String | Contact number |
-| `dob` | Date | Date of birth |
-| `password` | String | bcrypt hashed |
-| `roles` | [String] | `'lead_admin'`, `'cto'`, `'assistant'`, `'ncc-cdt'` |
-| `permissions` | [String] | Admin-only: module-level permission keys |
-| `unit` | String (required, indexed) | `'3AB'` or `'62AB'` |
-| `regimentalNo` | String | Unit-issued, unique within unit |
-| `admissionNo` | String | Fallback login identifier |
-| `department` | String | Academic department |
-| `year` | Mixed | `1`, `2`, `3`, or `'alumni'` |
-| `rank` | String | `'SUO'`, `'JUO'`, `'CSM'`, `'CQMS'`, `'Sergeant'`, `'Cadet'` |
-| `status` | String | `'active'`, `'alumni'`, `'suspended'` |
-| `mustChangePassword` | Boolean | `true` for first login |
-| `createdAt` | Date | Auto-generated |
-| `updatedAt` | Date | Auto-generated |
-
-**Indexes:**
-- `{ unit: 1, regimentalNo: 1 }` — compound unique (uniqueness within a unit)
-- `{ unit: 1 }` — fast unit-scoped queries
-
-### `attendance_sessions`
-
-| Field | Type | Description |
-|---|---|---|
-| `unit` | String (indexed) | Unit code |
-| `date` | Date | Class date |
-| `startTime` | Date | Session start |
-| `endTime` | Date | Session end (start + window) |
-| `venue` | Object | `{ lat, lng, radiusMeters }` |
-| `openedBy` | ObjectId | User who opened the session |
-| `openedAt` | Date | Timestamp |
-| `status` | String | `'open'` or `'closed'` |
-| `photoUrl` | String | R2 URL of geo-tagged class photo |
-| `photoCoords` | Object | `{ lat, lng }` |
-| `photoCapturedAt` | Date | When the photo was taken |
-| `declaredPresentCount` | Number | Declared by senior |
-| `nerUploaded` | Boolean | Whether NER upload is done |
-| `nerUploadedAt` | Date | When NER was marked uploaded |
-
-### `attendance_records`
-
-| Field | Type | Description |
-|---|---|---|
-| `sessionId` | ObjectId | Reference to the session |
-| `userId` | ObjectId | Reference to the cadet |
-| `unit` | String (indexed) | Unit code |
-| `status` | String | `'P'` (present) or `'A'` (absent) |
-| `markedVia` | String | `'geo'` or `'manual'` |
-| `markedAt` | Date | Timestamp of marking |
-| `gpsCoords` | Object | `{ lat, lng }` (geo-marked only) |
-| `markedBy` | ObjectId | Who marked (for manual entries) |
-
-### `refreshment_bills`
-
-| Field | Type | Description |
-|---|---|---|
-| `unit` | String (indexed) | Unit code |
-| `sessionId` | ObjectId (nullable) | Linked session, if any |
-| `date` | Date | Bill date |
-| `vendorName` | String | Vendor name |
-| `amount` | Number | Bill amount (₹) |
-| `billImageUrl` | String | R2 URL of bill image |
-| `uploadedBy` | ObjectId | Who uploaded |
-| `uploadedAt` | Date | Timestamp |
-
-### `refreshment_payments`
-
-| Field | Type | Description |
-|---|---|---|
-| `unit` | String (indexed) | Unit code |
-| `direction` | String | `'in'` (from Unit) or `'out'` (to vendor) |
-| `amount` | Number | Payment amount (₹) |
-| `date` | Date | Payment date |
-| `reference` | String | Payment reference / note |
-| `recordedBy` | ObjectId | Who recorded |
-| `recordedAt` | Date | Timestamp |
-
-### `settings`
-
-| Field | Type | Description |
-|---|---|---|
-| `unit` | String (unique) | Unit code |
-| `minAttendancePercent` | Number | Default: `75` |
-| `geofenceRadiusMeters` | Number | Default: `100` |
-| `attendanceWindowMinutes` | Number | Default: `30` |
-| `classDays` | [String] | e.g. `['Wednesday', 'Saturday']` |
-| `nerPortalUrl` | String | URL of the NER portal |
-
-### `audit_logs`
-
-| Field | Type | Description |
-|---|---|---|
-| `action` | String | e.g. `'ATTENDANCE_MANUAL_MARK'`, `'PAYMENT_RECORDED'` |
-| `module` | String | `'auth'`, `'attendance'`, `'users'` |
-| `performedBy` | ObjectId | User who performed the action |
-| `unit` | String (indexed) | Unit code |
-| `targetId` | ObjectId | The document affected |
-| `targetCollection` | String | Collection name |
-| `before` | Object | Previous state (where applicable) |
-| `after` | Object | New state |
-| `metadata` | Object | Additional context |
-| `ip` | String | Request IP |
-| `timestamp` | Date | IST timestamp |
+| `VITE_API_URL` | Base API URL | `http://localhost:5000/api` |
+| `VITE_VAC_PORTAL_URL` | Live NCC-VAC Portal Link | `https://vac-ncc-portal.vercel.app/` |
+| `VITE_APP_NAME` | Portal Title | `AUS-NCC Portal` |
 
 ---
 
 ## Roles & Permissions
 
-### Role Hierarchy
-
-| Role | Scope | Description |
+| Role | Scope | Purpose |
 |---|---|---|
-| `lead_admin` | All units, all modules | Developer/owner. Can grant permissions to others. Not unit-scoped. |
-| `cto` | One unit | Commanding Officer. Full control within their unit. |
-| `assistant` | Assigned modules only | Helpers with limited permissions. |
-| `ncc-cdt` | Own data only | Cadet. Sees own dashboard, marks own attendance. |
-
-### Permission Keys
-
-Admins (`cto`, `assistant`) carry a `permissions` array. The admin dashboard renders only modules the user is authorised for.
-
-| Permission Key | Description |
-|---|---|
-| `ROSTER_MANAGE` | Add, edit, import cadets |
-| `ROSTER_VIEW` | View cadet list |
-| `ATTENDANCE_SESSION` | Open/close attendance sessions |
-| `ATTENDANCE_MARK_MANUAL` | Manually mark/correct attendance |
-| `ATTENDANCE_REPORT` | View attendance reports |
-| `REFRESHMENT_BILL` | Upload refreshment bills |
-| `REFRESHMENT_LEDGER` | Record money in/out |
-| `SETTINGS_MANAGE` | Change unit settings |
-| `USERS_MANAGE` | Manage admin accounts |
-| `PROMOTION_MANAGE` | Trigger yearly promotion |
-
-### Rank-Based Attendance Permissions
-
-| Action | CTO | SUO | JUO/CSM/CQMS/Sgt | Cadet |
-|---|---|---|---|---|
-| Open session | ✓ | ✓ | ✗ | ✗ |
-| Capture class photo | ✓ | ✓ | ✗ | ✗ |
-| Mark own attendance (geo) | ✓ | ✓ | ✓ | ✓ |
-| Manual mark / correct | ✓ | ✓ (logged) | ✗ | ✗ |
-| Upload refreshment bill | ✓ | ✓ | ✗ | ✗ |
-| Record money in/out | ✓ | ✗ | ✗ | ✗ |
-| View unit reports | ✓ | ✓ | ✗ | ✗ |
-| View own attendance % | ✓ | ✓ | ✓ | ✓ |
+| `lead_admin` | Global (All Units & Modules) | Technical custodian & system configuration |
+| `cto` | Battalion-Scoped (`3AB` or `62AB`) | Care Taker Officer commanding the unit |
+| `assistant` | Battalion-Scoped | Assigned administrative helpers |
+| `ncc-cdt` | Self / Cadet-Scoped | Registered Senior Division / Senior Wing cadets |
 
 ---
 
-## Modules
+## Operational Services (Services 01–05)
 
-### Phase 0 — Foundation *(current)*
+### Service 01: Cadet Directory Hub (`/dashboard/cadets`)
+- **3-Slot Batch Intake:** Dedicated CSV ingestion slots for 1st, 2nd, and 3rd year cohorts with automated DOB initialization.
+- **1 April Promotion Engine:** Controlled annual promotion workflow (`1st Year → 2nd Year → 3rd Year → Alumni`) with dry-run verification.
+- **Master Directory:** Unified nominal roll with real-time filters (batch, wing, rank, status) and inline profile editor.
 
-- ✅ Repository scaffold
-- ✅ Cached MongoDB connection
-- ✅ User & Unit models with seed script
-- ✅ Auth module (login, JWT, password change)
-- ✅ RBAC middleware
-- ✅ Audit log helper
-- ✅ Landing page (four-door hero)
-- ✅ Login page
-- ✅ Dashboard shell (role-adaptive)
-- ✅ Unit switcher (lead admin)
-- ✅ Shared UI components
-- ✅ Cloudflare R2 storage helper
+### Service 02: Attendance Board (`/dashboard/attendance`)
+- **Geofenced Parades:** Real-time Haversine perimeter verification on Assam University drill grounds with countdown timer and grace window.
+- **Evidence Archival:** Mandatory geo-tagged photo upload stored in Cloudflare R2 with latitude/longitude stamps.
+- **Refreshment Allowance Ledger:** Automated calculation at official statutory rate (₹18/parade/cadet), vendor bill archives, payment logs, and Directorate NER sync.
+- **Vigilance Watchdog:** Anti-favoritism audit logs tracking session extensions, manual proxy overrides, and headcount mismatches.
 
-### Phase 1 — Service 01: Attendance Board & Central Cadet Directory *(Completed)*
+### Service 03: Cadet Intake & Selection (`/dashboard/selection`)
+- **Pipeline 1 — 1st-Year Enrollment Intake:**
+  - Automated military chest number allocation (`SD-001`, `SW-001`).
+  - Cutoff-free single-day trials across Physical Endurance (1.6 km run, pushups, situps), Written Assessment, and Officer Interview.
+  - Dynamic vacancy monitoring (35 SD, 15 SW) with automated composite merit score ranking.
+  - Stage 5 Graduation: Auto-enrollment into Central Cadet Directory upon DG NCC regimental number entry.
+- **Pipeline 2 — 2nd-Year Rank Selection Board:**
+  - Direct candidate pool synchronization from active 2nd-year directory.
+  - Automated drill attendance sync from closed parade muster rolls.
+  - Physical drill bearing evaluations, viva voce scoring, and strict quota enforcement (SD: 1 CPL + 2 LCPL; SW: 1 CPL + 2 LCPL).
+  - One-click Battalion Promulgation Order Sheet (Form AUS-NCC/RANK-PROM/2026).
 
-- ✅ **Central Cadet Directory (Decoupled & Standalone):**
-  - 3-Slot Batch Intake (1st, 2nd, 3rd year CSV upload slots with auto-generated DOB passwords).
-  - 1 April Annual Promotion Workflow (1st→2nd→3rd→Alumni transitions with dry-run preview).
-  - Master nominal roll directory with real-time year/rank/status filters and inline profile editing.
-- ✅ **Live Training Session Controller (SUO / CTO):**
-  - Haversine geofence validation anchored within Assam University Silchar campus perimeter.
-  - Real-time countdown clock with +15 min grace window extensions.
-  - Mandatory parade ground photo capture uploaded and archived to Cloudflare R2 with GPS coordinates.
-  - Session Conclude & Reconcile modal (Roll call verification + Refreshment Day vs Casual Day selector).
-- ✅ **Cadet Live Geo-Check-In Experience:**
-  - One-click smartphone GPS check-in against active session geofence radius.
-  - Personal drill attendance percentage tracking and historical session log.
-- ✅ **Parade Refreshment & Inspection Dossier (NER Sync):**
-  - Clean separation between routine mid-week casual drills and Saturday refreshment parades.
-  - Official Directorate NER link (`ner.nccindia.nic.in`) and acknowledgment ref number recording.
-  - Permanent inspection dossier with tamper-evident ground photo, coordinates, and timestamp for visiting officers.
-- ✅ **Refreshment Distribution Ledger:**
-  - 5 real-time running financial balance cards (Total Billed, Total Received, Total Paid, Outstanding, Balance in Hand).
-  - Vendor bills archive with receipt preview modal.
-  - Inspection Dossiers archive with one-click ground evidence inspection.
-- ✅ **Attendance Vigilance & Audit Ledger:**
-  - Anti-favoritism watchdog tracking session activations (2 classes/week schedule compliance), manual proxy overrides, window extensions, and roll call mismatches.
-  - One-click official CSV export for Unit inspection files.
-- ✅ **Reports & HQ Export:**
-  - 75% statutory attendance threshold tracking for NCC 'B' & 'C' certificate examination qualification and camp eligibility.
-  - Unit-wide nominal roll with one-click Battalion HQ CSV export.
-- ✅ **Unit Settings & Policy Configuration:**
-  - Configurable geofence radius, check-in window duration, scheduled parade days, and Directorate portal URL.
+### Service 04: Camp & Event (`/dashboard/events` & `/dashboard/camps`)
+- **Camp Management:**
+  - Annual Training Camp (ATC / CATC) notices and vacancy broadcasts.
+  - Merit-based nomination scoring factoring attendance percentage and special skills.
+  - Past camp service logging and statutory B/C Certificate exam eligibility ledger.
+  - Clean Demography Card with `+ Publish Notice` action.
+- **Event Management:**
+  - Institutional ceremonies, morning muster roll, and platoon squad rosters.
+  - AI Strategy Studio for structured institutional event planning.
+  - Clean Demography Card with direct `[ AI Studio ]` and `[ Manage Squad Roster ]` triggers.
 
-### Phase 2 — Service 04: Cadet Selection & Intake Console *(Completed & Verified)*
+### Service 05: Learning & Training Management (`/dashboard/learning`)
+- **Executive 50 : 50 Layout:**
+  - **Left Card (50%):** Institutional Demography Card summarizing DG NCC Common & Specialised training subjects across 3 AB SD & 62 AB SW.
+  - **Right Card (50%):** 2×2 Summary Deck with live metrics (Total Resources, Questions, Active Tests, PYQs).
+- **Academic Capabilities:**
+  - Master syllabus slots for 1st Year Induction, B-Certificate, and C-Certificate.
+  - Bulk MCQ ingestion (CSV/JSON) and AI Question Generator linked to uploaded study material.
+  - Mock Practice Tests vs Timed Assessment Exams with anti-cheat surveillance.
+  - Historical Past Year Question Paper (PYQ) repository.
 
-- ✅ **Pipeline 1: 1st-Year Cadet Enrollment Intake:**
-  - Dedicated Candidate Induction Portal with single-tier institutional header (`CandidateNavbar`), dual crests (Assam University & 3 Assam Bn NCC), and applicant avatar chip.
-  - Multi-step Registration and Onboarding allocating sequential, military-style chest bib numbers (`SD-001`, `SW-001`) with gender-based wing sorting.
-  - Cutoff-Free Single-Day Trial Scoring across Round 1 (Physical Endurance: 1.6km Run, Push-ups, Chin-ups/Sit-ups), Round 2 (Written Knowledge Paper), and Round 3 (Interview & Officer Assessment).
-  - CTO Master Merit Table with automatic composite score calculation, dynamic SD/SW vacancy monitoring (SD: 35, SW: 15), waiting list (WL), and candidate status controls.
-  - Two-Stage Institutional Checkpoints: SUO Physical Form Receipt verification and Battalion Dossier forwarding to 3 Assam Bn HQ.
-  - Stage 5 Handshake & Graduation: Candidate self-activates with DG NCC Regimental Number, auto-creating a verified 1st-Year cadet profile in Central Cadet Directory Slot 1 (`Batch 2026-2029`).
-  - Printable official military Notice Board Sheet (PDF) and Master Merit CSV export.
-- ✅ **Pipeline 2: 2nd-Year Rank Selection & Promotion Board:**
-  - Candidate Pool Synchronization from Central Cadet Directory for active 2nd-year cadets.
-  - Live Parade Drill Attendance % automatically computed and synced from Service 01 Attendance Board closed session muster roll.
-  - Two dedicated visual badge columns: **Camps Attended** (`[CATC-45]`, `[EBSB]`, `[RDC]`) and **Key Achievements** (`[🏆 Best Cadet]`, `[🏆 Football Winner]`) with `None` fallback and inline `✏️ Edit Records` toggle.
-  - Round 1 Physical Test (Drill Bearing & Turnout, Endurance, Command Voice) with compact single-letter `P` / `A` attendance toggle.
-  - Round 2 Interview & Viva Voce evaluation with officer qualitative observation notes.
-  - Quota Validation Safeguard: strictly enforces authorized 3 Assam Bn quota (**SD: 1 CPL + 2 LCPL • SW: 1 CPL + 2 LCPL** = 6 total appointments).
-  - Direct Central Cadet Directory Rank Promulgation: officially promotes cadets to `Corporal` / `Lance Corporal` with permanent audit trail.
-  - Printable official Battalion Promulgation Order Sheet (Form No. AUS-NCC/RANK-PROM/2026) with SUO and CTO dual signature blocks.
-- ✅ **Navigation & Command Architecture:**
-  - Left Drawer Sidebar expanded with two dedicated operational links under Service 04: `New Enrollment Intake` and `Rank Selection`.
-  - Reorganized 2-Tier Table Toolbar separating executive output actions (`Print Promulgation Order`, `Promulgate Ranks`) from routine table controls (Wing Filter, Search, Badges/Edit toggle, and `Save Allocations & Progress`).
+---
 
-### Phase 3 — Service 02: Learning & Training Management (LMS & Academic Portal) *(Completed & Refined)*
+## Gateway & Candidate Selection Lifecycle
 
-- ✅ **Tab 1: Syllabus & Official Study Resources:**
-  - **3 Master Syllabus Pinned Slots:** Instant access and replace workflows for 1st Year Induction, B-Certificate (2nd Year), and C-Certificate (3rd Year) official DG NCC curricula.
-  - **Direct PDF Drag-and-Drop Upload:** Zero manual external links; uploads directly to Cloudflare R2 object storage with file size validations (< 25MB).
-  - **Streamlined Subject Taxonomy:** Grouped into Common Subjects (Weapon Training, Foot Drill, Leadership, Health & Hygiene, Disaster Management) and Specialised Army Wing Subjects (Map Reading, FC & BC, Military History, Infantry Weapons).
-  - Single Target Group selector (`All`, `1st Year`, `2nd Year (B-Cert)`, `3rd Year (C-Cert)`) with real-time download counters.
-- ✅ **Tab 2: Question Bank & AI Question Generator:**
-  - **Bulk Import Engine (JSON & CSV):** Fast multi-question onboarding with downloadable sample templates (`.json` and `.csv`) for offline preparation by PI staff/instructors.
-  - **⚡ AI Question Generator Linked to Study Resources:** Automatically extracts and structures NCC MCQs directly from uploaded study material PDFs or DG NCC knowledge pool with source attribution stamp (`📖 From: [Resource Title]`).
-  - **Calmed Institutional UI:** Standardized palette removing neon accents, soothing Medium difficulty badges, and clean tabular inspection with inline edit/delete controls.
-- ✅ **Tab 3: Mock & Assessment Tests Manager:**
-  - **Dual Operational Modes:** `🎯 Mock Test` (instant feedback, unlimited practice) vs `⏱️ Assessment Test` (timed exam, official gradebook, single submission lock).
-  - **Subject Scope Selector:** Toggle between `🌐 Full Syllabus (Comprehensive)` and `🎯 Specific Subject` (e.g. Weapon Training, Drill, Map Reading) with auto-suggested military exam titles.
-  - **Question Sourcing Modes:** Auto-pick from question bank, AI generation from uploaded resources, or manual selection.
-  - **Anti-Cheat & Surveillance Suite:** Full-screen enforcement, tab-switch limiters, and randomize question/option ordering toggles.
-- ✅ **Tab 4: Past Year Question Papers (PYQ Hub):**
-  - **Official DG NCC Exam Structure:** Pre-configured 350 Marks and 3 Hours standard time limit for B and C certificate written papers.
-  - **Direct Question & Answer Paper Uploads:** Dual drag-and-drop slots for question papers and optional official answer keys.
-  - **Automatic Title Generation:** Generates standardized titles (e.g., `2024 B-Certificate Official Question Paper`) and defaults directorate to North Eastern Region (NER).
+```
+[ Landing Page ]
+       │
+       ├──► [ VAC NCC Portal ] ───────────► (https://vac-ncc-portal.vercel.app/)
+       │
+       ├──► [ Entry Gate ] ──────────────► /entry-gate (Existing Cadets & Officers)
+       │
+       └──► [ ★ New Enrollment Gate ] ────► /selection/select-unit
+                                                    │
+                                   ┌────────────────┴────────────────┐
+                                   ▼                                 ▼
+                          [ Apply for 3 AB ]                [ Apply for 62 AB ]
+                           (Senior Division)                 (Senior Wing)
+                                   │                                 │
+                                   └────────────────┬────────────────┘
+                                                    ▼
+                                   [ Candidate Registration ]
+                                   (5-Stage Lifecycle Modal)
+                                                    │
+                                                    ▼
+                                   [ Candidate Onboarding ]
+                                   (Chest No: SD-001 / SW-001)
+                                                    │
+                                                    ▼
+                                   [ Single-Day Induction Trials ]
+                                   (Physical + Written + Interview)
+                                                    │
+                                                    ▼
+                                   [ Central Directory Commissioning ]
+```
 
-### Phase 4 — Service 03: Events & Camp Management *(Up Next — Discussion & Architecture Phase)*
-
-- ⬜ **Camp Vacancy Board & Push Broadcasting:** Eliminates the WhatsApp/CTO communication delay by publishing battalion circulars directly to cadets.
-- ⬜ **Transparent Merit Nomination Engine:** Automatic cadet ranking based on Sunday parade drill attendance %, B/C exam urgency, and specialty skills.
-- ⬜ **Pre-Camp Clearance & Document Vault:** Digital collection of Medical Fitness, Parent Consent/Indemnity Bonds, and College NOCs with one-click Battalion dossier export.
-- ⬜ **Camp Attendance & Certificate Eligibility Ledger:** Enforces DG NCC statutory rule requiring at least 1 authorized camp for B & C certificate exam admission.
-- ⬜ **Camp Roll of Honour & Achievements:** Digital wall of fame recording medals, best cadet trophies, and national camp representation.
+1. **Standardized Institutional Topbar:** Clean institutional header anchored by the official NCC crest and dynamic battalion label (`3 & 62 Assam Bn NCC`).
+2. **5-Stage Selection Modal:** Direct view explaining the entire lifecycle (Registration &rarr; Chest No Onboarding &rarr; Single-Day Selection Trials &rarr; Master Merit List & Physical Verification &rarr; Directorate Enrollment & Regimental No Allocation).
+3. **Candidate Auth & Recovery:** Dedicated candidate login and password reset verified securely through **Admission No OR Chest No + Date of Birth**.
 
 ---
 
@@ -582,156 +347,35 @@ Admins (`cto`, `assistant`) carry a `permissions` array. The admin dashboard ren
 
 Base URL: `/api`
 
-### Auth
-
-| Method | Endpoint | Description | Access |
-|---|---|---|---|
-| `POST` | `/api/auth/login` | Login with regimental no. / email + password | Public |
-| `POST` | `/api/auth/change-password` | Change password (forced or voluntary) | Authenticated |
-| `GET` | `/api/auth/me` | Get current user profile | Authenticated |
-
-### Users
-
-| Method | Endpoint | Description | Access |
-|---|---|---|---|
-| `GET` | `/api/users` | List users (unit-scoped) | Admin |
-| `POST` | `/api/users` | Create a user | Admin |
-| `GET` | `/api/users/:id` | Get user by ID | Admin / Own |
-| `PUT` | `/api/users/:id` | Update user | Admin |
-| `DELETE` | `/api/users/:id` | Deactivate user | CTO / Lead Admin |
-| `POST` | `/api/users/import-csv` | Bulk import cadets from CSV | Admin |
-| `POST` | `/api/users/promote-all` | Yearly promotion (1→2→3→alumni) | CTO / Lead Admin |
-
-### Attendance *(Phase 1)*
-
-| Method | Endpoint | Description | Access |
-|---|---|---|---|
-| `POST` | `/api/attendance/sessions` | Open a new session | CTO / SUO |
-| `GET` | `/api/attendance/sessions` | List sessions (unit-scoped) | Admin |
-| `GET` | `/api/attendance/sessions/:id` | Get session details | Admin |
-| `PATCH` | `/api/attendance/sessions/:id/close` | Close a session | CTO / SUO |
-| `POST` | `/api/attendance/sessions/:id/photo` | Upload class photo | CTO / SUO |
-| `POST` | `/api/attendance/sessions/:id/mark` | Mark own attendance (geo) | Authenticated |
-| `POST` | `/api/attendance/sessions/:id/mark-manual` | Manual mark (audited) | CTO / SUO |
-| `PATCH` | `/api/attendance/sessions/:id/ner` | Mark NER as uploaded | CTO / SUO |
-| `GET` | `/api/attendance/reports/session/:id` | Session report | Admin |
-| `GET` | `/api/attendance/reports/cadet/:id` | Cadet attendance report | Admin / Own |
-| `GET` | `/api/attendance/reports/unit` | Unit-wide report | Admin |
-| `GET` | `/api/attendance/reports/export` | Export CSV/PDF | Admin |
-
-### Refreshment *(Phase 1)*
-
-| Method | Endpoint | Description | Access |
-|---|---|---|---|
-| `POST` | `/api/refreshment/bills` | Upload a bill | CTO / SUO |
-| `GET` | `/api/refreshment/bills` | List bills (unit-scoped) | Admin |
-| `POST` | `/api/refreshment/payments` | Record money in/out | CTO only |
-| `GET` | `/api/refreshment/payments` | List payments | Admin |
-| `GET` | `/api/refreshment/summary` | Ledger summary | Admin |
-
-### Learning & Training Management *(Phase 3)*
-
-| Method | Endpoint | Description | Access |
-|---|---|---|---|
-| `GET` | `/api/learning/overview` | Unit academic overview & metrics | Authenticated |
-| `GET` | `/api/learning/subjects` | List of Common & Specialised NCC subjects | Authenticated |
-| `GET` | `/api/learning/resources` | List study notes & master syllabi | Authenticated |
-| `POST` | `/api/learning/resources/upload-file` | Direct upload PDF/file to Cloudflare R2 | SUO / CTO |
-| `POST` | `/api/learning/resources` | Create study resource metadata record | SUO / CTO |
-| `PUT` | `/api/learning/resources/:id` | Update study resource | SUO / CTO |
-| `DELETE` | `/api/learning/resources/:id` | Delete resource | CTO / Lead Admin |
-| `POST` | `/api/learning/resources/:id/download` | Record resource download counter | Authenticated |
-| `GET` | `/api/learning/questions` | Filter question bank by subject/difficulty | Authenticated |
-| `POST` | `/api/learning/questions` | Add single MCQ to question bank | SUO / CTO |
-| `POST` | `/api/learning/questions/bulk` | Bulk import questions from JSON/CSV | SUO / CTO |
-| `POST` | `/api/learning/questions/ai-generate` | AI-generate MCQs from study resource | SUO / CTO |
-| `PUT` | `/api/learning/questions/:id` | Update MCQ in question bank | SUO / CTO |
-| `DELETE` | `/api/learning/questions/:id` | Delete question | CTO / Lead Admin |
-| `GET` | `/api/learning/tests` | List mock and assessment tests | Authenticated |
-| `GET` | `/api/learning/tests/:testId` | Fetch test details & question paper | Authenticated |
-| `POST` | `/api/learning/tests` | Create new Mock or Assessment test | CTO / Lead Admin |
-| `PUT` | `/api/learning/tests/:testId` | Update test configuration | CTO / Lead Admin |
-| `DELETE` | `/api/learning/tests/:testId` | Delete test | CTO / Lead Admin |
-| `GET` | `/api/learning/tests/:testId/gradebook` | View cadet test submissions & scores | SUO / CTO |
-| `POST` | `/api/learning/tests/:testId/submit` | Submit test answers & compute score | Authenticated |
-| `GET` | `/api/learning/pyqs` | List B & C certificate question papers | Authenticated |
-| `POST` | `/api/learning/pyqs` | Upload new PYQ paper & answer key | CTO / Lead Admin |
-| `DELETE` | `/api/learning/pyqs/:id` | Remove PYQ paper | CTO / Lead Admin |
-| `POST` | `/api/learning/pyqs/:id/download` | Record PYQ download counter | Authenticated |
-
-### Settings
-
-| Method | Endpoint | Description | Access |
-|---|---|---|---|
-| `GET` | `/api/settings` | Get unit settings | Admin |
-| `PUT` | `/api/settings` | Update unit settings | CTO / Lead Admin |
-
-### Units
-
-| Method | Endpoint | Description | Access |
-|---|---|---|---|
-| `GET` | `/api/units` | List all units | Lead Admin |
-| `GET` | `/api/units/active` | Get active unit for current context | Admin |
-
----
-
-## Deployment
-
-### Vercel (Current)
-
-The app is deployed as two Vercel projects:
-
-**Backend:**
-```bash
-cd backend
-vercel --prod
-```
-
-**Frontend:**
-```bash
-cd frontend
-vercel --prod
-```
-
-The backend runs as a Vercel serverless function via `api/index.js`, which wraps the Express app.
-
-### Docker (Handover)
-
-For handover to the university, the Express app runs as a standard Node.js server:
-
-```bash
-# backend/Dockerfile (to be created at handover)
-FROM node:18-alpine
-WORKDIR /app
-COPY package*.json ./
-RUN npm ci --production
-COPY . .
-EXPOSE 5000
-CMD ["node", "app.js"]
-```
-
-The `app.js` is already portable — no Vercel-specific code in business logic.
-
----
-
-## Handover Guide
-
-When handing this system to the university:
-
-1. **Infrastructure:** Migrate from Vercel to the university's hosting (Docker / VM / university cloud).
-2. **Database:** Transfer MongoDB Atlas cluster ownership or export/import to university-managed MongoDB.
-3. **File Storage:** Transfer Cloudflare R2 bucket or migrate to university's object storage.
-4. **DNS:** Point `ncc.aus.ac.in` (or equivalent) to the new deployment.
-5. **Admin Accounts:** Create university-managed admin accounts; revoke developer access.
-6. **Documentation:** This README + inline code comments + API reference cover the full system.
-7. **Environment:** Hand over `.env.example` with instructions; never share actual secrets — regenerate them.
-
-### Integration with University Portal
-
-The AUS-NCC Portal is designed to live under the university's existing web presence:
-- Link from the university portal's NCC section to the AUS-NCC Portal landing page.
-- No SSO dependency — the NCC portal authenticates independently.
-- Consistent theming (navy/gold/sky-blue) ensures visual alignment with the university's brand.
+| Module | Method | Endpoint | Description | Access |
+|---|---|---|---|---|
+| **Auth** | `POST` | `/api/auth/login` | User login (Regimental / Admission No) | Public |
+| | `POST` | `/api/auth/change-password` | Update account password | Authenticated |
+| | `GET` | `/api/auth/me` | Fetch active user identity | Authenticated |
+| **Selection** | `POST` | `/api/selection/register` | Register new intake candidate | Public |
+| | `POST` | `/api/selection/login` | Candidate login with Chest / Admission No | Public |
+| | `POST` | `/api/selection/forgot-password`| Reset candidate password via DOB verification | Public |
+| | `GET` | `/api/selection/candidates` | List selection candidates (unit-scoped) | Admin |
+| | `PATCH` | `/api/selection/candidates/:id/score`| Update trial scores | Admin |
+| | `POST` | `/api/selection/graduated` | Commission candidate to Central Directory | Admin / Self |
+| **Users** | `GET` | `/api/users` | List enrolled cadets (unit-scoped) | Admin |
+| | `POST` | `/api/users/import-csv` | 3-slot batch CSV import | Admin |
+| | `POST` | `/api/users/promote-all` | Annual April 1 promotion engine | Lead Admin / CTO |
+| **Attendance**| `POST` | `/api/attendance/sessions` | Open geofenced training session | CTO / SUO |
+| | `POST` | `/api/attendance/sessions/:id/mark`| Cadet GPS check-in | Cadet |
+| | `PATCH` | `/api/attendance/sessions/:id/close`| Conclude session & verify roll | CTO / SUO |
+| | `GET` | `/api/attendance/reports/unit` | Unit drill attendance ledger | Admin |
+| **Refreshment**| `POST` | `/api/refreshment/bills` | Upload vendor refreshment receipt | CTO / SUO |
+| | `GET` | `/api/refreshment/summary` | ₹18/cadet running balance summary | Admin |
+| **Camps** | `GET` | `/api/events/camps` | List published camp notices | Authenticated |
+| | `POST` | `/api/events/camps` | Publish new camp circular | Admin |
+| | `POST` | `/api/events/camps/:id/interest`| Cadet express nomination interest | Cadet |
+| **Events** | `GET` | `/api/events` | List institutional campus events | Authenticated |
+| | `POST` | `/api/events/plan-ai` | AI Studio institutional event generator | Admin |
+| **Learning** | `GET` | `/api/learning/overview` | Academic metrics overview | Authenticated |
+| | `GET` | `/api/learning/resources`| List official study materials & syllabi | Authenticated |
+| | `POST` | `/api/learning/questions/ai-generate`| AI question generator from study PDF | Admin |
+| | `GET` | `/api/learning/tests` | List mock and assessment tests | Authenticated |
 
 ---
 
@@ -739,49 +383,23 @@ The AUS-NCC Portal is designed to live under the university's existing web prese
 
 | Phase | Scope | Status |
 |---|---|---|
-| **Phase 0** | Foundation — auth, RBAC, shell, shared UI | ✅ Completed |
-| **Phase 1 (Service 01)** | Attendance Board & Central Cadet Directory — roster, sessions, geo-marking, refreshment, reports, vigilance | ✅ Completed (~92% verified) |
-| **Phase 2 (Service 04)** | Cadet Selection & Intake Console — 1st-Year Enrollment Trials & 2nd-Year Rank Promotion Board | ✅ Completed & Verified |
-| **Phase 3 (Service 02)** | Learning & Training Management — Syllabus, Question Bank (Bulk/AI), Mock/Assessment Tests, PYQ Hub | ✅ Completed & Refined |
-| **Phase 4 (Service 03)** | Events & Camp Management — Camp notice board, merit nomination, document clearance, exam eligibility | 🚀 Up Next (Discussion & Architecture) |
-| **Handover** | Docker packaging, university deployment, admin transfer | ⏳ Planned |
-
----
-
-## Assumptions
-
-These are implemented as stated until confirmed or corrected by the project owner:
-
-1. **Cadet login:** Regimental No. as username, DOB (`DDMMYYYY`) as initial password, forced change on first login.
-2. **Promotion:** Manual "Promote All" button each April — not an automatic job.
-3. **Attendance %:** Both tenure-wide and per-year breakdown.
-4. **Refreshment ledger:** Bills by SUO/CTO; money in/out by CTO only.
-5. **Geofence radius:** 100 m default, configurable per unit.
-6. **Attendance window:** 30 minutes default, configurable.
-7. **Late status:** Not implemented — Present (`P`) / Absent (`A`) only.
-
----
-
-## Contributing
-
-This is a private project for Assam University Silchar. If you are maintaining this system:
-
-1. Follow the modular structure — add new features as modules, not scattered files.
-2. Every new collection must carry `unit` and be indexed by it.
-3. Every write action on sensitive data (attendance, money, roles) must be audited.
-4. Keep the Express app portable — no Vercel-specific code in business logic.
-5. Test with both 3AB and 62AB data to ensure unit scoping works.
-6. Update this README when adding new API endpoints or schema changes.
+| **Phase 0** | Core Foundation — auth, RBAC, shell, institutional theme, Cloudflare R2 | ✅ Completed |
+| **Phase 1** | Service 01: Cadet Directory Hub & Service 02: Attendance Board | ✅ Completed & Verified |
+| **Phase 2** | Service 03: Cadet Intake & Selection Console (1st-Yr Trials & 2nd-Yr Rank Board) | ✅ Completed & Verified |
+| **Phase 3** | Service 04: Camp & Event (Camp Notices, Merit Engine, AI Studio, Squads) | ✅ Completed & Verified |
+| **Phase 4** | Service 05: Learning & Training Management (Syllabus, Question Bank, Tests, PYQ) | ✅ Completed & Verified |
+| **Phase 5** | Production Hardening — Admin & Auth verification, Landing Page polishing | ✅ In Progress |
+| **Phase 6** | Cadet Dashboard Complete Renovation & Personalized Experience | 🚀 Up Next |
+| **Handover** | Dockerization, Assam University on-prem/cloud migration, admin transfer | ⏳ Planned |
 
 ---
 
 ## Timezone
 
-All timestamps and date calculations use **Asia/Kolkata (IST)** — `UTC+05:30`.
+All operations, attendance timestamps, audit trails, and schedules strictly use **Asia/Kolkata (IST)** — `UTC+05:30`.
 
 ---
 
 ## License
 
-Private — Assam University Silchar, NCC Department. All rights reserved.
-
+Private and Confidential — NCC Department, Assam University Silchar. All rights reserved.

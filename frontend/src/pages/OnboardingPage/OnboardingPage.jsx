@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../shared/auth/AuthContext';
 import api from '../../shared/api/axios';
 import FormInput from '../../components/FormInput/FormInput';
+import InstitutionalTopbar from '../../components/Navbar/InstitutionalTopbar';
 import './OnboardingPage.css';
 
 const BLOOD_GROUPS = [
@@ -22,46 +23,55 @@ const GENDER_OPTIONS = [
   { value: 'SW', label: 'Senior Wing (SW) — Female' },
 ];
 
+const CATEGORY_OPTIONS = [
+  { value: '', label: 'Select Category' },
+  { value: 'GEN', label: 'General (GEN)' },
+  { value: 'OBC', label: 'Other Backward Class (OBC)' },
+  { value: 'MOBC', label: 'More Other Backward Class (MOBC)' },
+  { value: 'SC', label: 'Scheduled Caste (SC)' },
+  { value: 'ST', label: 'Scheduled Tribe (ST)' },
+];
+
 export default function OnboardingPage() {
   const { user, updateUser } = useAuth();
   const navigate = useNavigate();
 
+  const [gender, setGender] = useState(user?.gender || (user?.unit === '62AB' ? 'SW' : 'SD'));
+  const [category, setCategory] = useState(user?.category || '');
+  const [state, setState] = useState(user?.state || 'Assam');
   const [phone, setPhone] = useState(user?.phone || '');
-  const [email, setEmail] = useState(user?.email || '');
-  const [gender, setGender] = useState(user?.gender || 'SD');
+  const [guardianPhone, setGuardianPhone] = useState(user?.emergencyContact?.phone || '');
+  const [dob, setDob] = useState(user?.dob ? new Date(user.dob).toISOString().split('T')[0] : '');
   const [bloodGroup, setBloodGroup] = useState(user?.bloodGroup || '');
-  const [department, setDepartment] = useState(user?.department || '');
-  const [admissionNo, setAdmissionNo] = useState(user?.admissionNo || '');
-
-  const [emergencyName, setEmergencyName] = useState(user?.emergencyContact?.name || '');
-  const [emergencyRelation, setEmergencyRelation] = useState(user?.emergencyContact?.relation || '');
-  const [emergencyPhone, setEmergencyPhone] = useState(user?.emergencyContact?.phone || '');
+  const [buddyNo, setBuddyNo] = useState(user?.buddyNo || '');
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [ausLogoError, setAusLogoError] = useState(false);
+  const [nccLogoError, setNccLogoError] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
 
-    if (!phone.trim() || !department.trim() || !admissionNo.trim() || !bloodGroup) {
-      setError('Please fill in all required fields (Phone, Department, University Roll No, Blood Group).');
+    if (!phone.trim() || !guardianPhone.trim() || !dob || !bloodGroup || !category) {
+      setError('Please fill in all mandatory onboarding details.');
       return;
     }
 
     setLoading(true);
     try {
       const payload = {
-        phone: phone.trim(),
-        email: email.trim(),
         gender,
+        category,
+        state: state.trim(),
+        phone: phone.trim(),
+        dob,
         bloodGroup,
-        department: department.trim(),
-        admissionNo: admissionNo.trim(),
+        buddyNo: buddyNo.trim(),
         emergencyContact: {
-          name: emergencyName.trim(),
-          relation: emergencyRelation.trim(),
-          phone: emergencyPhone.trim(),
+          phone: guardianPhone.trim(),
+          relation: 'Parent / Guardian',
         },
       };
 
@@ -82,158 +92,154 @@ export default function OnboardingPage() {
     }
   };
 
+  const unitDisplayName = user?.unit === '62AB' ? '62 Assam Girls Bn NCC' : '3 Assam Bn NCC';
+
   return (
     <div className="onboarding-page">
-      <div className="onboarding-card">
-        <div className="onboarding-header">
-          <h1>Cadet Profile Onboarding</h1>
-          <p>
-            Welcome to the <strong>3 Assam Bn NCC</strong> digital roster. Please complete your cadet training profile to proceed to your personal dashboard.
-          </p>
-        </div>
+      {/* ── Fixed Institutional Topbar with Inverted Pyramid ── */}
+      <InstitutionalTopbar unit={user?.unit} />
 
-        {/* Read-only verification box */}
-        <div className="onboarding-meta-box">
-          <div className="meta-field">
-            <span>Cadet Name</span>
-            <span>{user?.name || 'Cadet'}</span>
-          </div>
-          <div className="meta-field">
-            <span>Regimental No.</span>
-            <span>{user?.regimentalNo || 'Pending'}</span>
-          </div>
-          <div className="meta-field">
-            <span>Unit</span>
-            <span>{user?.unit || '3AB'}</span>
-          </div>
-          <div className="meta-field">
-            <span>Course Year</span>
-            <span>{user?.year ? `${user.year} Year` : '1st Year'}</span>
-          </div>
-        </div>
-
-        {error && <div className="login-alert">{error}</div>}
-
-        <form onSubmit={handleSubmit}>
-          <div className="onboarding-section-title">Academic & Contact Information</div>
-
-          <div className="form-grid-2">
-            <FormInput
-              label="Contact Mobile Number"
-              name="phone"
-              type="text"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder="e.g. 9876543210"
-              required
-              disabled={loading}
-            />
-
-            <FormInput
-              label="Email Address"
-              name="email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="e.g. cadet@aus.ac.in"
-              disabled={loading}
-            />
+      <div className="onboarding-container-body">
+        <div className="onboarding-card">
+          <div className="onboarding-header">
+            <h1>Cadet Profile Onboarding</h1>
+            <p>
+              Welcome to <strong>{unitDisplayName}</strong>. Complete your mandatory personal, contact, and medical details to unlock your personal cadet room.
+            </p>
           </div>
 
-          <div className="form-grid-2">
-            <FormInput
-              label="Academic Department (Assam University)"
-              name="department"
-              type="text"
-              value={department}
-              onChange={(e) => setDepartment(e.target.value)}
-              placeholder="e.g. Computer Science / Commerce / Physics"
-              required
-              disabled={loading}
-            />
-
-            <FormInput
-              label="University Roll / Admission No."
-              name="admissionNo"
-              type="text"
-              value={admissionNo}
-              onChange={(e) => setAdmissionNo(e.target.value)}
-              placeholder="e.g. 2024-AUS-CS-042"
-              required
-              disabled={loading}
-            />
+          {/* Read-only verification box */}
+          <div className="onboarding-meta-box">
+            <div className="meta-field">
+              <span>Cadet Name</span>
+              <strong>{user?.name || 'Cadet'}</strong>
+            </div>
+            <div className="meta-field">
+              <span>Regimental No.</span>
+              <strong>{user?.regimentalNo || 'Pending'}</strong>
+            </div>
+            <div className="meta-field">
+              <span>Battalion</span>
+              <strong>{unitDisplayName}</strong>
+            </div>
+            <div className="meta-field">
+              <span>Department</span>
+              <strong>{user?.department || 'University Student'}</strong>
+            </div>
           </div>
 
-          <div className="onboarding-section-title">Physical & Medical Record</div>
+          {error && <div className="login-alert">{error}</div>}
 
-          <div className="form-grid-2">
-            <FormInput
-              label="NCC Wing / Division"
-              name="gender"
-              type="select"
-              value={gender}
-              onChange={(e) => setGender(e.target.value)}
-              options={GENDER_OPTIONS}
-              required
-              disabled={loading}
-            />
+          <form onSubmit={handleSubmit} className="onboarding-form">
+            <div className="onboarding-section-title">Personal &amp; Demographic Profile</div>
 
-            <FormInput
-              label="Blood Group"
-              name="bloodGroup"
-              type="select"
-              value={bloodGroup}
-              onChange={(e) => setBloodGroup(e.target.value)}
-              options={BLOOD_GROUPS}
-              required
-              disabled={loading}
-            />
-          </div>
-
-          <div className="onboarding-section-title">Emergency Contact (Parent / Guardian)</div>
-
-          <div className="emergency-contact-box">
             <div className="form-grid-2">
               <FormInput
-                label="Contact Name"
-                name="emergencyName"
-                type="text"
-                value={emergencyName}
-                onChange={(e) => setEmergencyName(e.target.value)}
-                placeholder="Parent or Guardian's Name"
+                label="Gender / Wing *"
+                name="gender"
+                type="select"
+                value={gender}
+                onChange={(e) => setGender(e.target.value)}
+                options={GENDER_OPTIONS}
+                required
                 disabled={loading}
               />
 
               <FormInput
-                label="Relationship"
-                name="emergencyRelation"
-                type="text"
-                value={emergencyRelation}
-                onChange={(e) => setEmergencyRelation(e.target.value)}
-                placeholder="e.g. Father / Mother"
+                label="Category *"
+                name="category"
+                type="select"
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                options={CATEGORY_OPTIONS}
+                required
                 disabled={loading}
               />
             </div>
 
-            <FormInput
-              label="Emergency Phone Number"
-              name="emergencyPhone"
-              type="text"
-              value={emergencyPhone}
-              onChange={(e) => setEmergencyPhone(e.target.value)}
-              placeholder="Emergency Contact Phone"
-              disabled={loading}
-            />
-          </div>
+            <div className="form-grid-2">
+              <FormInput
+                label="State *"
+                name="state"
+                type="text"
+                value={state}
+                onChange={(e) => setState(e.target.value)}
+                placeholder="e.g. Assam"
+                required
+                disabled={loading}
+              />
 
-          <button
-            type="submit"
-            className="btn btn-primary onboarding-submit-btn"
-            disabled={loading}
-          >
-            {loading ? 'Saving Profile Details…' : 'Complete Registration & Enter Dashboard'}
-          </button>
-        </form>
+              <FormInput
+                label="Date of Birth (DOB) *"
+                name="dob"
+                type="date"
+                value={dob}
+                onChange={(e) => setDob(e.target.value)}
+                required
+                disabled={loading}
+              />
+            </div>
+
+            <div className="onboarding-section-title">Contact &amp; Emergency Guardian</div>
+
+            <div className="form-grid-2">
+              <FormInput
+                label="Self-Contact (Personal Mobile) *"
+                name="phone"
+                type="tel"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="e.g. 9876543210"
+                required
+                disabled={loading}
+              />
+
+              <FormInput
+                label="Guardian Contact (Parent / Emergency) *"
+                name="guardianPhone"
+                type="tel"
+                value={guardianPhone}
+                onChange={(e) => setGuardianPhone(e.target.value)}
+                placeholder="Parent / Guardian Mobile No."
+                required
+                disabled={loading}
+              />
+            </div>
+
+            <div className="onboarding-section-title">Medical &amp; Cadet Safety</div>
+
+            <div className="form-grid-2">
+              <FormInput
+                label="Blood Group *"
+                name="bloodGroup"
+                type="select"
+                value={bloodGroup}
+                onChange={(e) => setBloodGroup(e.target.value)}
+                options={BLOOD_GROUPS}
+                required
+                disabled={loading}
+              />
+
+              <FormInput
+                label="Buddy No. (Optional)"
+                name="buddyNo"
+                type="text"
+                value={buddyNo}
+                onChange={(e) => setBuddyNo(e.target.value)}
+                placeholder="e.g. Buddy Regt / Chest No."
+                disabled={loading}
+              />
+            </div>
+
+            <button
+              type="submit"
+              className="btn btn-primary onboarding-submit-btn"
+              disabled={loading}
+            >
+              {loading ? 'Unlocking Your Room…' : 'Unlock Your Room'}
+            </button>
+          </form>
+        </div>
       </div>
     </div>
   );

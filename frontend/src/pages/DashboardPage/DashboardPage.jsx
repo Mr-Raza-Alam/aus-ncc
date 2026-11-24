@@ -3,7 +3,7 @@ import { useAuth } from '../../shared/auth/AuthContext';
 import './DashboardPage.css';
 
 export default function DashboardPage() {
-  const { user, isAdmin, isLeadAdmin, isCTO, isCadet, activeUnit } = useAuth();
+  const { user, isAdmin, isLeadAdmin, isCTO, isCadet } = useAuth();
 
   // Official Role Title — Admins & CTOs hold official appointments, NOT cadet ranks!
   const getRoleLabel = () => {
@@ -21,10 +21,6 @@ export default function DashboardPage() {
     if (yr === 'alumni') return 'NCC Alumni';
     return 'Cadet';
   };
-
-  // Concise Battalion Name
-  const currentUnitCode = isAdmin ? activeUnit : user?.unit || '3AB';
-  const conciseUnitName = currentUnitCode === '62AB' ? '62 Assam Girls Bn NCC' : '3 Assam Bn NCC';
 
   return (
     <div className="dashboard-wrapper">
@@ -56,112 +52,16 @@ export default function DashboardPage() {
 
       {/* ── Admin View ─────────────────────────────────────── */}
       {isAdmin && (
-        <>
-          <hr className="admin-section-divider" />
-
-          {/* ── Section 1: Unit Operations & Governance Overview ─── */}
-          <div className="admin-section-block">
-            <h2 className="admin-section-heading">Unit Operations &amp; Governance Overview</h2>
-            <div className="admin-overview-card">
-              <div className="admin-overview-header">
-                <div className="admin-overview-title-group">
-                  <span className="admin-overview-tag">Unit Administration Console</span>
-                  <h3 className="admin-overview-subtitle">Four Foundational Operational Pillars</h3>
-                </div>
-                <div className="admin-overview-battalion-badge">
-                  <span className="battalion-label">Active Battalion Context:</span>
-                  <span className="battalion-value">{conciseUnitName}</span>
-                </div>
-              </div>
-
-              <p className="admin-overview-desc">
-                Welcome to the official AUS-NCC Administrative Governance Console. You have administrative command across the 4 core service pillars below. All session openings, financial transactions, roster mutations, and Directorate submissions are strictly audited and tamper-evident.
-              </p>
-
-              <div className="admin-overview-pillars-summary">
-                <div className="pillar-item">
-                  <span className="pillar-number">01</span>
-                  <div className="pillar-info">
-                    <strong>Attendance Board</strong>
-                    <p>Geofenced training sessions, live muster verification, cadet directory, refreshment allowance ledger @ ₹18, and NER sync.</p>
-                  </div>
-                </div>
-
-                <div className="pillar-item">
-                  <span className="pillar-number">02</span>
-                  <div className="pillar-info">
-                    <strong>Learning &amp; Academics</strong>
-                    <p>NCC Common &amp; Specialised subjects, drill manuals, military history, and B/C Certificate question banks.</p>
-                  </div>
-                </div>
-
-                <div className="pillar-item">
-                  <span className="pillar-number">03</span>
-                  <div className="pillar-info">
-                    <strong>Events &amp; Camps</strong>
-                    <p>Annual Training Camps (ATC / CATC), national camp nominations, unit social drives, and certifications.</p>
-                  </div>
-                </div>
-
-                <div className="pillar-item">
-                  <span className="pillar-number">04</span>
-                  <div className="pillar-info">
-                    <strong>Cadet Selection &amp; Intake</strong>
-                    <p>Annual student induction trials, physical endurance scoring, written entrance tests, and merit lists.</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <hr className="admin-section-divider" />
-
-          {/* ── Section 2: Operational Snapshot & Metrics ─────────── */}
-          <div className="admin-section-block">
-            <h2 className="admin-section-heading">Operational Snapshot &amp; Metrics</h2>
-            <div className="stats-grid">
-              <div className="stat-card">
-                <div className="stat-content">
-                  <span className="stat-label">Active Battalion</span>
-                  <span className="stat-value">{conciseUnitName}</span>
-                </div>
-              </div>
-
-              <div className="stat-card stat-card-gold">
-                <div className="stat-content">
-                  <span className="stat-label">Cadets Enrolled</span>
-                  <span className="stat-value">{activeUnit === '62AB' ? '62AB Roster' : '3AB Core Roster'}</span>
-                </div>
-              </div>
-
-              <div className="stat-card stat-card-sky">
-                <div className="stat-content">
-                  <span className="stat-label">Parade Schedule</span>
-                  <span className="stat-value">Wed &amp; Sat</span>
-                </div>
-              </div>
-
-              <div className="stat-card stat-card-green">
-                <div className="stat-content">
-                  <span className="stat-label">Geofence Radius</span>
-                  <span className="stat-value">100 Meters</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <hr className="admin-section-divider" />
-
-          {/* ── Section 3: Available Administrative Services ──────── */}
-          <div className="admin-section-block">
-            <h2 className="admin-section-heading">Available Administrative Services</h2>
-            <div className="cards-grid">
+        <div className="admin-section-block">
+          <h2 className="admin-section-heading">Available Administrative Services</h2>
+          <div className="cards-grid">
+              {/* Service 01 */}
               <Link to="/dashboard/cadets" className="module-card">
                 <div>
-                  <div className="module-card-pill">Master Personnel Hub</div>
-                  <h3 className="module-card-title">Central Cadet Directory</h3>
+                  <div className="module-card-pill">Service 01</div>
+                  <h3 className="module-card-title">Cadet Directory Hub</h3>
                   <p className="module-card-desc">
-                    Single point of contact for cadet records. 3-slot CSV batch intake, master search &amp; filters, profile edits, and 1 April promotions.
+                    Single point of contact for cadet records. 3-slot CSV batch intake, master search &amp; filters, profile edits, and annual promotions.
                   </p>
                 </div>
                 <div className="module-card-footer">
@@ -170,12 +70,13 @@ export default function DashboardPage() {
                 </div>
               </Link>
 
+              {/* Service 02 */}
               <Link to="/dashboard/attendance" className="module-card">
                 <div>
-                  <div className="module-card-pill">Service 01</div>
+                  <div className="module-card-pill">Service 02</div>
                   <h3 className="module-card-title">Attendance Board</h3>
                   <p className="module-card-desc">
-                    Live geofenced training sessions, muster roll marking, refreshment allowance ledger (@ ₹18), and NER sync.
+                    Live geofenced training sessions, muster roll marking, refreshment allowance ledger (@ ₹18), and attendance policy rules.
                   </p>
                 </div>
                 <div className="module-card-footer">
@@ -184,71 +85,59 @@ export default function DashboardPage() {
                 </div>
               </Link>
 
-              <Link to="/dashboard/learning" className="module-card">
-                <div>
-                  <div className="module-card-pill">Service 02</div>
-                  <h3 className="module-card-title">Learning &amp; Academics</h3>
-                  <p className="module-card-desc">
-                    NCC Common &amp; Specialised syllabus, drill manuals, study materials, and B &amp; C Certificate question banks.
-                  </p>
-                </div>
-                <div className="module-card-footer">
-                  <span>Open Library</span>
-                  <span>→</span>
-                </div>
-              </Link>
-
-              <Link to="/dashboard/events" className="module-card">
-                <div>
-                  <div className="module-card-pill">Service 03</div>
-                  <h3 className="module-card-title">Events &amp; Camps Management</h3>
-                  <p className="module-card-desc">
-                    Annual Training Camps (ATC / CATC), camp nominations, social service outreach, and unit blood donation drives.
-                  </p>
-                </div>
-                <div className="module-card-footer">
-                  <span>Manage Events</span>
-                  <span>→</span>
-                </div>
-              </Link>
-
+              {/* Service 03 */}
               <Link to="/dashboard/selection" className="module-card">
                 <div>
-                  <div className="module-card-pill">Service 04</div>
-                  <h3 className="module-card-title">Cadet Selection &amp; Intake</h3>
+                  <div className="module-card-pill">Service 03</div>
+                  <h3 className="module-card-title">Cadet Intake &amp; Selection</h3>
                   <p className="module-card-desc">
-                    Annual student induction trials, physical endurance scoring, entrance tests, and 1st-year enrollment merit lists.
+                    Annual student induction trials, 5-stage selection lifecycle, physical &amp; written tests, and 2nd-year rank selection board.
                   </p>
                 </div>
                 <div className="module-card-footer">
-                  <span>Intake Portal</span>
+                  <span>Open Selection Console</span>
                   <span>→</span>
                 </div>
               </Link>
 
-              {(isLeadAdmin || isCTO) && (
-                <Link to="/dashboard/settings" className="module-card">
-                  <div>
-                    <div className="module-card-pill">Unit Governance</div>
-                    <h3 className="module-card-title">Unit Policy Settings</h3>
-                    <p className="module-card-desc">
-                      Configure minimum attendance threshold (75%), geofence distance (100m), window timing, and NER link.
-                    </p>
-                  </div>
-                  <div className="module-card-footer">
-                    <span>Unit Settings</span>
-                    <span>→</span>
-                  </div>
-                </Link>
-              )}
+              {/* Service 04 */}
+              <Link to="/dashboard/events" className="module-card">
+                <div>
+                  <div className="module-card-pill">Service 04</div>
+                  <h3 className="module-card-title">Camp &amp; Event</h3>
+                  <p className="module-card-desc">
+                    Official camp notices, transparent merit nominations, AI event strategy studio, platoon squad allocations, and NAAC dossiers.
+                  </p>
+                </div>
+                <div className="module-card-footer">
+                  <span>Manage Camps &amp; Events</span>
+                  <span>→</span>
+                </div>
+              </Link>
 
-              {isLeadAdmin && (
+              {/* Service 05 */}
+              <Link to="/dashboard/learning" className="module-card">
+                <div>
+                  <div className="module-card-pill">Service 05</div>
+                  <h3 className="module-card-title">Learning &amp; Training Management</h3>
+                  <p className="module-card-desc">
+                    DG NCC Common &amp; Specialised training syllabus, question bank repository, computer-based mock assessments, and historical PYQ archives.
+                  </p>
+                </div>
+                <div className="module-card-footer">
+                  <span>Open Learning Console</span>
+                  <span>→</span>
+                </div>
+              </Link>
+
+              {/* System Admin */}
+              {(isLeadAdmin || isCTO) && (
                 <Link to="/dashboard/users" className="module-card">
                   <div>
                     <div className="module-card-pill">System Administration</div>
                     <h3 className="module-card-title">Officer Accounts &amp; RBAC</h3>
                     <p className="module-card-desc">
-                      Manage CTO accounts, battalion assignments, permissions, and institutional role-based access policies.
+                      Manage CTO accounts, battalion assignments, permissions, and institutional role-based access control policies.
                     </p>
                   </div>
                   <div className="module-card-footer">
@@ -259,8 +148,8 @@ export default function DashboardPage() {
               )}
             </div>
           </div>
-        </>
-      )}
+        )
+      }
 
       {/* ── Cadet View ─────────────────────────────────────── */}
       {isCadet && (

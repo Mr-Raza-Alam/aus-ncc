@@ -190,62 +190,79 @@
 }
 
 .hero-feature-card {
-  max-width: 920px;
+  max-width: 940px;
+  min-height: 520px;
   margin: 0 auto;
   border-radius: var(--border-radius-lg);
   overflow: hidden;
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.25);
   position: relative;
-  background: linear-gradient(rgba(0, 0, 0, 0.42), rgba(0, 0, 0, 0.55)),
-              url('/glimpses/ncc_hero.jpeg') center/cover no-repeat;
+  background: linear-gradient(
+    180deg,
+    rgba(0, 20, 45, 0.78) 0%,
+    rgba(0, 20, 45, 0.45) 18%,
+    rgba(0, 0, 0, 0.04) 32%,
+    rgba(0, 0, 0, 0.04) 52%,
+    rgba(0, 15, 35, 0.65) 68%,
+    rgba(0, 15, 35, 0.90) 100%
+  ),
+  url('/glimpses/ncc_hero.jpeg') center top / cover no-repeat;
   color: var(--white);
-  padding: 48px 36px;
+  padding: 30px 32px 36px;
   text-align: center;
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.hero-header-top {
+  margin-top: 2px;
 }
 
 .hero-feature-card h1 {
-  font-size: 2.5rem;
+  font-size: 2.35rem;
   font-weight: 800;
-  margin-bottom: 6px;
+  margin: 0;
   color: var(--white);
   letter-spacing: -0.5px;
-  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.6);
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.8);
 }
 
-.hero-year-badge {
-  font-size: 2.1rem;
-  font-weight: 800;
-  color: #ffffff;
-  margin-bottom: 8px;
-  letter-spacing: 1px;
-  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.6);
+/* Clear window so the officers' and cadets' faces are brightly and cleanly visible */
+.hero-face-clearance-window {
+  min-height: 140px;
+  pointer-events: none;
+}
+
+.hero-lower-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
 }
 
 .hero-subtitle {
-  font-size: 1.15rem;
-  color: #ffffff;
-  margin-bottom: 16px;
-  font-weight: 600;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+  font-size: 1.12rem;
+  color: #ffd700;
+  margin-bottom: 10px;
+  font-weight: 700;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.8);
+  letter-spacing: 0.2px;
 }
 
 .hero-description {
-  font-size: 0.95rem;
-  color: rgba(255, 255, 255, 0.95);
+  font-size: 0.92rem;
+  color: rgba(255, 255, 255, 0.96);
   line-height: 1.6;
   max-width: 720px;
-  margin: 0 auto 32px;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+  margin: 0 auto 24px;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
 }
 
-/* ── Hero Action Buttons Stack ───────────────────────────── */
-.hero-buttons-stack {
+.hero-action-row {
   display: flex;
-  flex-direction: column;
-  gap: 12px;
-  max-width: 420px;
-  margin: 0 auto;
+  justify-content: center;
+  width: 100%;
 }
 
 .hero-btn {
@@ -253,15 +270,33 @@
   align-items: center;
   justify-content: center;
   width: 100%;
-  padding: 14px 24px;
+  max-width: 280px;
+  padding: 13px 28px;
   border-radius: var(--border-radius);
-  font-size: 1.05rem;
-  font-weight: 700;
+  font-size: 1.02rem;
+  font-weight: 800;
   text-decoration: none;
   cursor: pointer;
   transition: all 0.2s ease;
   letter-spacing: 0.5px;
   text-transform: uppercase;
+}
+
+.hero-btn-entry-gate {
+  background: linear-gradient(135deg, #002147 0%, #0d3b66 100%);
+  color: #ffc107 !important;
+  border: 2px solid #ffc107;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  box-shadow: 0 4px 16px rgba(0, 33, 71, 0.45);
+}
+
+.hero-btn-entry-gate:hover {
+  background: linear-gradient(135deg, #ffc107 0%, #e0a800 100%);
+  color: #002147 !important;
+  border-color: #002147;
+  transform: translateY(-2px);
+  box-shadow: 0 6px 20px rgba(255, 193, 7, 0.45);
 }
 
 .hero-btn-cadet {

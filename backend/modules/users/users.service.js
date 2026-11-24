@@ -279,6 +279,10 @@ async function updateMyProfile(userId, profileData) {
     'bloodGroup',
     'department',
     'admissionNo',
+    'category',
+    'state',
+    'buddyNo',
+    'dob',
     'emergencyContact',
   ];
 

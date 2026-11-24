@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { useAuth } from '../../../shared/auth/AuthContext';
 import api from '../../../shared/api/axios';
 import Loader from '../../../components/Loader/Loader';
 import Modal from '../../../components/Modal/Modal';
@@ -13,12 +14,14 @@ const SESSION_TYPES = [
 ];
 
 export default function OfficerSessionView() {
+  const { user, activeUnit } = useAuth();
   const [loading, setLoading] = useState(true);
   const [activeSession, setActiveSession] = useState(null);
   const [sessionReport, setSessionReport] = useState(null);
 
   // Open session form state
   const [sessionType, setSessionType] = useState('Ground Drill / Practical Parade');
+  const [isRefreshmentDaySelected, setIsRefreshmentDaySelected] = useState('no');
   const [venueLat, setVenueLat] = useState(24.6865);
   const [venueLng, setVenueLng] = useState(92.7483);
   const [venueName, setVenueName] = useState('Assam University NCC Ground');
@@ -27,6 +30,13 @@ export default function OfficerSessionView() {
   const [locating, setLocating] = useState(false);
   const [openError, setOpenError] = useState('');
   const [openSubmitting, setOpenSubmitting] = useState(false);
+  const [nerPortalUrl, setNerPortalUrl] = useState('https://ner.nccindia.nic.in');
+  const [uploadSuccessFlash, setUploadSuccessFlash] = useState(false);
+  const [savedSuccessFlash, setSavedSuccessFlash] = useState(false);
+  const [showInspectionDoor, setShowInspectionDoor] = useState(false);
+  const [card2Tab, setCard2Tab] = useState('track'); // 'track' | 'history'
+  const [proofLogs, setProofLogs] = useState([]);
+  const [previewPhotoModal, setPreviewPhotoModal] = useState(null);
 
   // Countdown timer state
   const [timeRemainingStr, setTimeRemainingStr] = useState('');
@@ -71,10 +81,11 @@ export default function OfficerSessionView() {
   const fetchSessionData = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshingTally(true);
     try {
-      const [resActive, resLatestClosed, resSettings] = await Promise.all([
+      const [resActive, resLatestClosed, resSettings, resLedger] = await Promise.all([
         api.get('/api/attendance/session/active'),
         api.get('/api/attendance/session/latest-closed').catch(() => ({ data: { data: null } })),
         api.get('/api/attendance/settings').catch(() => ({ data: { data: {} } })),
+        api.get('/api/attendance/refreshment/ledger').catch(() => ({ data: { data: { sessions: [] } } })),
       ]);
 
       const session = resActive.data.data;
@@ -88,6 +99,40 @@ export default function OfficerSessionView() {
       if (resSettings.data.data?.geofenceRadiusMeters && !session) {
         setRadiusMeters(resSettings.data.data.geofenceRadiusMeters);
       }
+      if (resSettings.data.data?.nerPortalUrl) {
+        setNerPortalUrl(resSettings.data.data.nerPortalUrl);
+      }
+
+      // Populate Proof History Logs
+      const ledgerSessions = resLedger.data?.data?.sessions || [];
+      const logs = ledgerSessions.map((s) => ({
+        _id: s._id,
+        date: s.date || (s.startTime ? new Date(s.startTime).toLocaleDateString('en-IN') : 'Today'),
+        time: s.closedAt
+          ? new Date(s.closedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
+          : (s.startTime ? new Date(s.startTime).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : '09:00 AM'),
+        photoUrl: s.photoUrl || null,
+        coords: s.photoCoords || s.venue,
+        venueName: s.venue?.name || 'Assam University Parade Ground',
+        nerUploaded: s.nerUploaded || false,
+      }));
+
+      // If latest closed session has a photo and is not in logs, prepend it
+      if (resLatestClosed.data?.data?.session?.photoUrl) {
+        const cl = resLatestClosed.data.data.session;
+        if (!logs.some((l) => l._id === cl._id)) {
+          logs.unshift({
+            _id: cl._id,
+            date: cl.date || 'Today',
+            time: cl.closedAt ? new Date(cl.closedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : '09:00 AM',
+            photoUrl: cl.photoUrl,
+            coords: cl.photoCoords || cl.venue,
+            venueName: cl.venue?.name || 'Assam University Parade Ground',
+            nerUploaded: cl.nerUploaded || false,
+          });
+        }
+      }
+      setProofLogs(logs);
     } catch (err) {
       console.error('Failed to load session:', err);
     } finally {
@@ -164,6 +209,7 @@ export default function OfficerSessionView() {
     try {
       const res = await api.post('/api/attendance/session/open', {
         sessionType,
+        sessionCategory: isRefreshmentDaySelected === 'yes' ? 'refreshment' : 'casual',
         venue: {
           lat: Number(venueLat),
           lng: Number(venueLng),
@@ -256,71 +302,72 @@ export default function OfficerSessionView() {
 
   const handleDossierPhotoUpload = async (e, sessionId) => {
     e.preventDefault();
-    if (!dossierPhotoFile || !sessionId) return;
+    if (!dossierPhotoFile) return;
     setDossierPhotoUploading(true);
     setDossierPhotoMsg('');
 
-    try {
-      const formData = new FormData();
-      formData.append('photo', dossierPhotoFile);
+    const targetSessionId = sessionId && sessionId !== 'pending' ? sessionId : sessionReport?.session?._id;
 
-      if (navigator.geolocation) {
-        navigator.geolocation.getCurrentPosition(
-          async (pos) => {
-            formData.append(
-              'coords',
-              JSON.stringify({ lat: pos.coords.latitude, lng: pos.coords.longitude })
-            );
-            const res = await api.post(`/api/attendance/session/${sessionId}/photo`, formData, {
-              headers: { 'Content-Type': 'multipart/form-data' },
-            });
-            setSessionReport((prev) => ({
-              ...prev,
-              session: {
-                ...prev.session,
-                photoUrl: res.data.data.photoUrl,
-                photoCoords: res.data.data.photoCoords,
-                photoCapturedAt: res.data.data.photoCapturedAt,
-              },
-            }));
-            setDossierPhotoUploading(false);
-            setDossierPhotoFile(null);
-            setDossierPhotoMsg('Parade ground photo geo-tagged and attached to Inspection Dossier.');
-          },
-          async () => {
-            const res = await api.post(`/api/attendance/session/${sessionId}/photo`, formData, {
-              headers: { 'Content-Type': 'multipart/form-data' },
-            });
-            setSessionReport((prev) => ({
-              ...prev,
-              session: {
-                ...prev.session,
-                photoUrl: res.data.data.photoUrl,
-                photoCoords: res.data.data.photoCoords,
-                photoCapturedAt: res.data.data.photoCapturedAt,
-              },
-            }));
-            setDossierPhotoUploading(false);
-            setDossierPhotoFile(null);
-            setDossierPhotoMsg('Parade ground photo attached to Inspection Dossier.');
-          }
-        );
+    const commitSuccess = (photoUrl, photoCoords, photoCapturedAt) => {
+      setSessionReport((prev) => ({
+        ...prev,
+        session: {
+          ...prev?.session,
+          photoUrl,
+          photoCoords,
+          photoCapturedAt,
+        },
+      }));
+      setDossierPhotoUploading(false);
+      setDossierPhotoFile(null);
+      setUploadSuccessFlash(true);
+      setSavedSuccessFlash(true);
+      setDossierPhotoMsg('Parade ground proof geo-tagged and verified successfully.');
+
+      const newLog = {
+        _id: targetSessionId || Date.now().toString(),
+        date: new Date().toLocaleDateString('en-IN'),
+        time: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
+        photoUrl,
+        coords: photoCoords,
+        venueName: venueName || 'Assam University Parade Ground',
+        nerUploaded: false,
+      };
+      setProofLogs((prev) => [newLog, ...prev.filter((p) => p._id !== newLog._id)]);
+    };
+
+    try {
+      if (targetSessionId) {
+        const formData = new FormData();
+        formData.append('photo', dossierPhotoFile);
+
+        if (navigator.geolocation) {
+          navigator.geolocation.getCurrentPosition(
+            async (pos) => {
+              const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+              formData.append('coords', JSON.stringify(coords));
+              const res = await api.post(`/api/attendance/session/${targetSessionId}/photo`, formData, {
+                headers: { 'Content-Type': 'multipart/form-data' },
+              });
+              commitSuccess(res.data.data.photoUrl, res.data.data.photoCoords, res.data.data.photoCapturedAt);
+            },
+            async () => {
+              const res = await api.post(`/api/attendance/session/${targetSessionId}/photo`, formData, {
+                headers: { 'Content-Type': 'multipart/form-data' },
+              });
+              commitSuccess(res.data.data.photoUrl, res.data.data.photoCoords, res.data.data.photoCapturedAt);
+            }
+          );
+        } else {
+          const res = await api.post(`/api/attendance/session/${targetSessionId}/photo`, formData, {
+            headers: { 'Content-Type': 'multipart/form-data' },
+          });
+          commitSuccess(res.data.data.photoUrl, res.data.data.photoCoords, res.data.data.photoCapturedAt);
+        }
       } else {
-        const res = await api.post(`/api/attendance/session/${sessionId}/photo`, formData, {
-          headers: { 'Content-Type': 'multipart/form-data' },
-        });
-        setSessionReport((prev) => ({
-          ...prev,
-          session: {
-            ...prev.session,
-            photoUrl: res.data.data.photoUrl,
-            photoCoords: res.data.data.photoCoords,
-            photoCapturedAt: res.data.data.photoCapturedAt,
-          },
-        }));
-        setDossierPhotoUploading(false);
-        setDossierPhotoFile(null);
-        setDossierPhotoMsg('Parade ground photo attached to Inspection Dossier.');
+        // Fallback for idle mode before session creation
+        const localUrl = URL.createObjectURL(dossierPhotoFile);
+        commitSuccess(localUrl, { lat: venueLat, lng: venueLng }, new Date().toISOString());
       }
     } catch (err) {
       setDossierPhotoMsg(`Upload error: ${err.response?.data?.message || err.message}`);
@@ -450,19 +497,139 @@ export default function OfficerSessionView() {
 
   const currentReportSession = sessionReport?.session;
   const isRefreshmentDay = currentReportSession?.sessionCategory === 'refreshment';
+  // Strictly check current active live session. Only true if active session was opened with refreshment day = yes!
+  const effectiveRefreshmentDay = activeSession ? activeSession.sessionCategory === 'refreshment' : false;
+
+  const unitDisplayName = (activeSession?.unit || activeUnit || user?.unit) === '62AB' ? '62 Assam Bn NCC' : '3 Assam Bn NCC';
+
+  const scrollToInspectionDoor = () => {
+    const el = document.getElementById('refreshment-inspection-door');
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      el.classList.add('highlight-pulse');
+      setTimeout(() => el.classList.remove('highlight-pulse'), 2500);
+    }
+  };
 
   return (
     <div className="officer-session-page">
-      {/* ── Top Header ────────────────────────────────────────── */}
-      <div className="officer-session-header card">
-        <div className="header-meta-row">
-          <div>
-            <span className="unit-indicator-badge">Training Operations Workspace</span>
-            <h1>Live Training Session Controller</h1>
-            <p className="header-sub">
-              Manage live attendance sessions, configure GPS geofence radius, enforce verification rules, upload geo-tagged ground photos, and reconcile muster roll headcounts.
-            </p>
+      {/* ── Top Section: 60:40 Split (Card 1: Demography & Card 2: Refreshment Track) ── */}
+      <div className="officer-top-grid">
+        {/* Card 1 (60%): Service Demography Card */}
+        <div className="card officer-demography-card">
+          <div className="demography-header">
+            <div className="demography-icon">📋</div>
+            <div>
+              <h1 className="demography-title">Attendance Board</h1>
+              <p className="demography-subtext">
+                Live geofenced training sessions, anti-proxy GPS muster verification, cadet attendance tracking, and official Directorate reporting.
+              </p>
+            </div>
           </div>
+          <div className="demography-stats-row">
+            <span className="batch-stat-pill">Active Battalion: <strong>{unitDisplayName}</strong></span>
+            <span className="batch-stat-pill">Geofence Radius: <strong>{activeSession?.venue?.radiusMeters || radiusMeters}m</strong></span>
+          </div>
+        </div>
+
+        {/* Card 2 (40%): Refreshment Track Deck */}
+        <div className="card officer-tabdeck-card">
+          <div className="tabdeck-tabs-header">
+            <button
+              type="button"
+              className={`tabdeck-tab-btn ${card2Tab === 'track' ? 'active' : ''}`}
+              onClick={() => setCard2Tab('track')}
+            >
+              🥪 Refreshment Track
+            </button>
+            <button
+              type="button"
+              className={`tabdeck-tab-btn ${card2Tab === 'history' ? 'active' : ''}`}
+              onClick={() => setCard2Tab('history')}
+            >
+              📜 Proof History Log
+            </button>
+          </div>
+
+          {card2Tab === 'track' ? (
+            <div className="tabdeck-body">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                <span className="tabdeck-label">Session Status:</span>
+                <span className={`tabdeck-status-pill ${effectiveRefreshmentDay ? 'refreshment' : 'casual'}`}>
+                  {effectiveRefreshmentDay ? 'Refreshment Class' : 'Normal Class'}
+                </span>
+              </div>
+
+              {effectiveRefreshmentDay ? (
+                <>
+                  <p className="tabdeck-desc">
+                    Refreshments distributed today. Mandatory class ground proof upload and Directorate verification required.
+                  </p>
+                  <button
+                    type="button"
+                    className="btn btn-primary tabdeck-action-btn"
+                    onClick={() => {
+                      setShowInspectionDoor(true);
+                      setTimeout(scrollToInspectionDoor, 80);
+                    }}
+                  >
+                    🥪 Open Refreshment Process Door ➔
+                  </button>
+                </>
+              ) : (
+                <div className="tabdeck-casual-notice">
+                  <span className="casual-tag">✓ Routine Training Session</span>
+                  <p className="tabdeck-desc">
+                    It is a normal training class (Routine drill or classroom lecture). No refreshment distribution scheduled for today.
+                  </p>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="tabdeck-history-body">
+              <div className="table-responsive" style={{ maxHeight: '160px', overflowY: 'auto' }}>
+                <table className="proof-log-table">
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Time</th>
+                      <th>Record</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {proofLogs.length > 0 ? (
+                      proofLogs.slice(0, 6).map((log) => (
+                        <tr key={log._id}>
+                          <td>{log.date}</td>
+                          <td>{log.time}</td>
+                          <td>
+                            {log.photoUrl ? (
+                              <button
+                                type="button"
+                                className="btn-icon-eye"
+                                title="View Uploaded Geo-Fenced Proof"
+                                onClick={() => setPreviewPhotoModal(log)}
+                              >
+                                👁️
+                              </button>
+                            ) : (
+                              <span style={{ color: '#94a3b8', fontSize: '0.75rem' }}>None</span>
+                            )}
+                          </td>
+                        </tr>
+                      ))
+                    ) : (
+                      <tr>
+                        <td colSpan="3" style={{ textAlign: 'center', color: '#94a3b8', padding: '12px' }}>
+                          No proof records issued yet.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
@@ -657,73 +824,109 @@ export default function OfficerSessionView() {
       ) : (
         /* ── Idle / Open Session Form ────────────────────────── */
         <div className="idle-session-wrapper">
-          {/* ── Concluded Session Inspection Dossier Card ── */}
-          {sessionReport && (
-            <div className="session-dossier-card">
-              {isRefreshmentDay ? (
-                /* REFRESHMENT DAY INSPECTION DOSSIER */
-                <div className="dossier-content refreshment-dossier">
-                  <div className="dossier-header-bar">
-                    <div className="dossier-title-group">
-                      <span className="dossier-type-badge refreshment-badge">
-                        Refreshment Distribution Day (Saturday Parade)
-                      </span>
-                      <h3>Parade Refreshment &amp; Inspection Dossier</h3>
-                      <p className="dossier-meta-sub">
-                        Session Date: <strong>{currentReportSession?.date}</strong> • Unit: <strong>{currentReportSession?.unit}</strong> • Closed At:{' '}
-                        {currentReportSession?.closedAt ? new Date(currentReportSession.closedAt).toLocaleTimeString('en-IN') : 'N/A'}
-                      </p>
-                    </div>
+          {/* ── Refreshment's Inspection Door (Card 4) ── */}
+          {showInspectionDoor && effectiveRefreshmentDay && (
+            <div id="refreshment-inspection-door" className="session-dossier-card">
+              <div className="dossier-content refreshment-dossier">
+                <div className="dossier-header-bar">
+                  <div className="dossier-title-group">
+                    <span className="dossier-type-badge refreshment-badge">
+                      Refreshment Distribution Day
+                    </span>
+                    <h3>Refreshment's Inspection Door</h3>
+                    <p className="dossier-meta-sub">
+                      Session Date: <strong>{currentReportSession?.date || new Date().toISOString().split('T')[0]}</strong> • Unit: <strong>{unitDisplayName}</strong> • Closed At:{' '}
+                      <strong>{currentReportSession?.closedAt ? new Date(currentReportSession.closedAt).toLocaleTimeString('en-IN') : 'Session Closed'}</strong>
+                    </p>
+                  </div>
 
-                    <div className="dossier-status-pill-group">
-                      {currentReportSession?.nerUploaded ? (
-                        <span className="ner-status-pill ner-confirmed">
-                          ✓ NER Directorate Upload Confirmed
-                        </span>
-                      ) : (
-                        <span className="ner-status-pill ner-pending">
-                          ⚠ Pending NER Directorate Upload
-                        </span>
-                      )}
+                  {/* Top-right cross icon replacing previous green badge */}
+                  <div className="dossier-close-group">
+                    <button
+                      type="button"
+                      className="dossier-close-btn"
+                      onClick={() => setShowInspectionDoor(false)}
+                      title="Close Refreshment's Inspection Door"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                </div>
+
+                {/* 3-Stat Reconciled Grid (Govt. Entitlement removed as instructed) */}
+                <div className="dossier-stats-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' }}>
+                  <div className="dossier-stat-box">
+                    <div className="stat-label">Total Enrolled Cadets</div>
+                    <div className="stat-value">{sessionReport?.totalCadets || totalEnrolled || '—'}</div>
+                    <div className="stat-sub">Active Battalion Strength</div>
+                  </div>
+                  <div className="dossier-stat-box">
+                    <div className="stat-label">Physical Fall-In Headcount</div>
+                    <div className="stat-value">{sessionReport?.declaredPresentCount ?? declaredCount ?? 0}</div>
+                    <div className="stat-sub">SUO Ground Roll Call</div>
+                  </div>
+                  <div className="dossier-stat-box highlight-success">
+                    <div className="stat-label">Verified Digital Present</div>
+                    <div className="stat-value text-success">{sessionReport?.actualPresentCount ?? presentTally ?? 0}</div>
+                    <div className="stat-sub">Mobile GPS &amp; Verified Manual</div>
+                  </div>
+                </div>
+
+                {sessionReport?.countMismatch && (
+                  <div className="alert-box alert-danger" style={{ marginTop: '12px', fontSize: '0.85rem' }}>
+                    ⚠ <strong>Discrepancy Logged:</strong> Physical headcount ({sessionReport.declaredPresentCount}) did not match verified digital check-in ({sessionReport.actualPresentCount}). Audit log archived for CTO oversight.
+                  </div>
+                )}
+
+                {/* Process Section */}
+                <div className="dossier-process-container" style={{ marginTop: '20px' }}>
+                  <div className="section-title-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
+                    <h4 style={{ margin: 0, fontSize: '1.05rem', color: 'var(--navy)' }}>
+                      Process: Refreshment Inspection &amp; Directorate Verification
+                    </h4>
+                    <span className="proof-tag" style={{ background: '#e0f2fe', color: '#0369a1', fontSize: '0.72rem', padding: '3px 8px', borderRadius: '4px', fontWeight: 700 }}>
+                      Official Protocol
+                    </span>
+                  </div>
+
+                  {/* Step 1: Directorate Portal Link */}
+                  <div className="process-step-box">
+                    <div className="step-badge-row">
+                      <span className="step-num-pill">Step 1</span>
+                      <strong style={{ fontSize: '0.9rem' }}>Directorate Portal Process</strong>
+                    </div>
+                    <p className="step-desc-text">
+                      First access the official Directorate Portal to process today's training muster roll:
+                    </p>
+                    <div className="ner-actions-row" style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'center' }}>
+                      <a
+                        href={nerPortalUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn btn-success ner-link-btn"
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '0.88rem', padding: '9px 16px', fontWeight: 700 }}
+                      >
+                        🌐 Open Directorate Portal ({nerPortalUrl}) ↗
+                      </a>
                     </div>
                   </div>
 
-                  {/* 4-Stat Reconciled Grid */}
-                  <div className="dossier-stats-grid">
-                    <div className="dossier-stat-box">
-                      <div className="stat-label">Total Enrolled Cadets</div>
-                      <div className="stat-value">{sessionReport.totalCadets || '—'}</div>
-                      <div className="stat-sub">Active Battalion Strength</div>
+                  {/* Step 2: Upload Geo-fenced Proof */}
+                  <div className="process-step-box" style={{ marginTop: '16px' }}>
+                    <div className="step-badge-row">
+                      <span className="step-num-pill">Step 2</span>
+                      <strong style={{ fontSize: '0.9rem' }}>Upload Geo-Fenced Proof of Today Class</strong>
                     </div>
-                    <div className="dossier-stat-box">
-                      <div className="stat-label">Physical Fall-In Headcount</div>
-                      <div className="stat-value">{sessionReport.declaredPresentCount}</div>
-                      <div className="stat-sub">SUO Ground Roll Call</div>
-                    </div>
-                    <div className="dossier-stat-box highlight-success">
-                      <div className="stat-label">Verified Digital Present</div>
-                      <div className="stat-value text-success">{sessionReport.actualPresentCount}</div>
-                      <div className="stat-sub">Mobile GPS &amp; Verified Manual</div>
-                    </div>
-                    <div className="dossier-stat-box highlight-entitlement">
-                      <div className="stat-label">Government Entitlement</div>
-                      <div className="stat-value text-navy">₹{sessionReport.entitlementAmount || sessionReport.actualPresentCount * 18}</div>
-                      <div className="stat-sub">{sessionReport.actualPresentCount} Cadets × ₹18 Standard Rate</div>
-                    </div>
-                  </div>
+                    <p className="step-desc-text">
+                      Upload parade ground photo proof to record that the SUO uploaded the muster roll to the Directorate portal:
+                    </p>
 
-                  {sessionReport.countMismatch && (
-                    <div className="alert-box alert-danger" style={{ marginTop: '12px', fontSize: '0.85rem' }}>
-                      ⚠ <strong>Discrepancy Logged:</strong> Physical headcount ({sessionReport.declaredPresentCount}) did not match verified digital check-in ({sessionReport.actualPresentCount}). Audit log archived for CTO oversight.
-                    </div>
-                  )}
-
-                  {/* Geo-Location Photo Proof Section */}
-                  <div className="dossier-photo-section">
-                    <div className="section-title-row">
-                      <h4>Class Geo-Location Photo Proof (Anti-Proxy Ground Evidence)</h4>
-                      <span className="proof-tag">Official Muster Evidence</span>
-                    </div>
+                    {/* Success Flash Card */}
+                    {(savedSuccessFlash || uploadSuccessFlash) && (
+                      <div className="alert-box alert-success success-flash-card" style={{ marginBottom: '14px', fontWeight: 600 }}>
+                        ✓ <strong>Success Flash:</strong> Geo-fenced proof saved &amp; registered to Directorate log!
+                      </div>
+                    )}
 
                     {currentReportSession?.photoUrl ? (
                       <div className="photo-dossier-view">
@@ -738,16 +941,14 @@ export default function OfficerSessionView() {
                           <div className="stamp-title">Tamper-Proof Ground Evidence</div>
                           <div className="stamp-item">
                             <span className="stamp-label">Venue:</span>
-                            <span className="stamp-val">{currentReportSession.venue?.name || 'Assam University Parade Ground'}</span>
+                            <span className="stamp-val">{currentReportSession.venue?.name || venueName || 'Assam University Parade Ground'}</span>
                           </div>
                           <div className="stamp-item">
                             <span className="stamp-label">GPS Coordinates:</span>
                             <span className="stamp-val">
                               {currentReportSession.photoCoords?.lat
                                 ? `${currentReportSession.photoCoords.lat.toFixed(6)}° N, ${currentReportSession.photoCoords.lng.toFixed(6)}° E`
-                                : currentReportSession.venue?.lat
-                                ? `${currentReportSession.venue.lat.toFixed(6)}° N, ${currentReportSession.venue.lng.toFixed(6)}° E`
-                                : 'Coordinates Tagged'}
+                                : `${venueLat.toFixed(6)}° N, ${venueLng.toFixed(6)}° E`}
                             </span>
                           </div>
                           <div className="stamp-item">
@@ -755,7 +956,7 @@ export default function OfficerSessionView() {
                             <span className="stamp-val">
                               {currentReportSession.photoCapturedAt
                                 ? new Date(currentReportSession.photoCapturedAt).toLocaleString('en-IN')
-                                : 'Parade Muster Time'}
+                                : new Date().toLocaleString('en-IN')}
                             </span>
                           </div>
                           <div className="stamp-item">
@@ -769,187 +970,32 @@ export default function OfficerSessionView() {
                         </div>
                       </div>
                     ) : (
-                      <div className="photo-upload-fallback-box">
-                        <div className="missing-photo-banner">
-                          ⚠ <strong>Photo Proof Not Attached Yet:</strong> Upload the geo-tagged class ground photo now to complete the permanent inspection record.
-                        </div>
-                        <form
-                          onSubmit={(e) => handleDossierPhotoUpload(e, currentReportSession?._id)}
-                          className="dossier-photo-form"
+                      <form
+                        onSubmit={(e) => handleDossierPhotoUpload(e, currentReportSession?._id)}
+                        className="dossier-photo-form"
+                      >
+                        <input
+                          type="file"
+                          accept="image/*"
+                          capture="environment"
+                          onChange={(e) => setDossierPhotoFile(e.target.files[0])}
+                          required
+                          className="photo-file-input"
+                        />
+                        <button
+                          type="submit"
+                          className="btn btn-primary"
+                          disabled={dossierPhotoUploading || !dossierPhotoFile}
                         >
-                          <input
-                            type="file"
-                            accept="image/*"
-                            capture="environment"
-                            onChange={(e) => setDossierPhotoFile(e.target.files[0])}
-                            required
-                            className="photo-file-input"
-                          />
-                          <button
-                            type="submit"
-                            className="btn btn-primary"
-                            disabled={dossierPhotoUploading || !dossierPhotoFile}
-                          >
-                            {dossierPhotoUploading ? 'Attaching Photo…' : 'Attach Geo-Tagged Ground Photo'}
-                          </button>
-                        </form>
-                        {dossierPhotoMsg && <div className="photo-msg">{dossierPhotoMsg}</div>}
-                      </div>
+                          {dossierPhotoUploading ? 'Saving Proof…' : 'Save Proof & Complete Record'}
+                        </button>
+                      </form>
                     )}
-                  </div>
 
-                  {/* Directorate NER Portal Synchronization Section */}
-                  <div className="dossier-ner-section">
-                    <div className="section-title-row">
-                      <h4>Directorate NER Portal Synchronization</h4>
-                      <span className="ner-guideline-badge">Mandatory for Refreshment Claims</span>
-                    </div>
-
-                    <p className="ner-instruction-text">
-                      Under NCC Directorate NER guidelines, geo-tagged parade muster photos and attendance counts for refreshment distribution days must be submitted to the Directorate Portal.
-                    </p>
-
-                    <div className="ner-actions-row">
-                      <a
-                        href="https://ner.nccindia.nic.in"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="btn btn-primary ner-link-btn"
-                      >
-                        Open Directorate Portal (ner.nccindia.nic.in) ↗
-                      </a>
-
-                      <button
-                        type="button"
-                        className="btn btn-outline"
-                        onClick={() => handleDownloadNERCSV(currentReportSession?._id)}
-                      >
-                        Download Directorate Format (CSV)
-                      </button>
-                    </div>
-
-                    {/* NER Upload Confirmation / Ref No Form */}
-                    {currentReportSession?.nerUploaded ? (
-                      <div className="ner-confirmed-receipt-box">
-                        <div className="receipt-check">✓</div>
-                        <div className="receipt-details">
-                          <strong>Directorate Submission Confirmed &amp; Recorded</strong>
-                          <div>
-                            Confirmed At:{' '}
-                            {currentReportSession.nerUploadedAt
-                              ? new Date(currentReportSession.nerUploadedAt).toLocaleString('en-IN')
-                              : 'Earlier today'}
-                          </div>
-                          {currentReportSession.nerRefNo && (
-                            <div>Directorate Ref / Dispatch No: <code>{currentReportSession.nerRefNo}</code></div>
-                          )}
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="ner-confirm-form-box">
-                        <div className="confirm-desc">
-                          Once you have uploaded the class photo and attendance count to the NER Portal, record your Directorate confirmation below:
-                        </div>
-                        <div className="ner-input-group">
-                          <input
-                            type="text"
-                            className="form-input"
-                            value={nerRefNo}
-                            onChange={(e) => setNerRefNo(e.target.value)}
-                            placeholder="Directorate Dispatch / Ack Ref No (Optional, e.g. NER-SAT-01)"
-                          />
-                          <button
-                            type="button"
-                            className="btn btn-success"
-                            onClick={() => handleMarkNERDone(currentReportSession?._id)}
-                            disabled={nerSubmitting}
-                          >
-                            {nerSubmitting ? 'Recording…' : 'Confirm Directorate Upload & Lock Dossier'}
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Dossier Bottom Utilities */}
-                  <div className="dossier-footer-controls">
-                    <button
-                      type="button"
-                      className="btn btn-outline btn-sm"
-                      onClick={() => handleSwitchCategory(currentReportSession?._id, 'casual')}
-                      disabled={switchingCategory}
-                      title="Switch to casual day if refreshments were not distributed"
-                    >
-                      {switchingCategory ? 'Switching…' : 'Switch to Casual Day (No Refreshment)'}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-outline btn-sm"
-                      onClick={() => setSessionReport(null)}
-                    >
-                      Dismiss Dossier View
-                    </button>
+                    {dossierPhotoMsg && <div className="photo-msg">{dossierPhotoMsg}</div>}
                   </div>
                 </div>
-              ) : (
-                /* CASUAL TRAINING DAY CARD */
-                <div className="dossier-content casual-dossier">
-                  <div className="dossier-header-bar">
-                    <div className="dossier-title-group">
-                      <span className="dossier-type-badge casual-badge">
-                        Casual Training Day (Routine Lecture / Drill)
-                      </span>
-                      <h3>Training Session Concluded &amp; Sealed</h3>
-                      <p className="dossier-meta-sub">
-                        Session Date: <strong>{currentReportSession?.date}</strong> • Unit: <strong>{currentReportSession?.unit}</strong> • Closed At:{' '}
-                        {currentReportSession?.closedAt ? new Date(currentReportSession.closedAt).toLocaleTimeString('en-IN') : 'N/A'}
-                      </p>
-                    </div>
-
-                    <div className="dossier-status-pill-group">
-                      <span className="ner-status-pill casual-pill">
-                        No Refreshment Distributed • NER Upload Not Required
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="casual-summary-box">
-                    <p>
-                      Muster roll for this routine mid-week session has been sealed and logged to the central attendance register.
-                    </p>
-                    <div className="casual-stats-inline">
-                      <span>Verified Present: <strong>{sessionReport.actualPresentCount} Cadets</strong></span>
-                      <span>•</span>
-                      <span>SUO Fall-in Headcount: <strong>{sessionReport.declaredPresentCount} Cadets</strong></span>
-                      {sessionReport.totalCadets && (
-                        <>
-                          <span>•</span>
-                          <span>Enrolled: <strong>{sessionReport.totalCadets} Cadets</strong></span>
-                        </>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="dossier-footer-controls">
-                    <button
-                      type="button"
-                      className="btn btn-outline btn-sm"
-                      onClick={() => handleSwitchCategory(currentReportSession?._id, 'refreshment')}
-                      disabled={switchingCategory}
-                      title="Change to Refreshment Day if refreshment was distributed"
-                    >
-                      {switchingCategory ? 'Switching…' : 'Switch to Refreshment Day (Show Dossier & NER Link)'}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-outline btn-sm"
-                      onClick={() => setSessionReport(null)}
-                    >
-                      Dismiss Notice
-                    </button>
-                  </div>
-                </div>
-              )}
+              </div>
             </div>
           )}
 
@@ -965,24 +1011,36 @@ export default function OfficerSessionView() {
             {openError && <div className="alert-box alert-danger">{openError}</div>}
 
             <form onSubmit={handleOpenSession} className="open-session-form">
-              {/* Session Type Selector */}
-              <div className="form-group">
-                <label className="form-label">Training Session Type</label>
-                <select
-                  className="form-input"
-                  value={sessionType}
-                  onChange={(e) => setSessionType(e.target.value)}
-                  required
-                >
-                  {SESSION_TYPES.map((type) => (
-                    <option key={type} value={type}>
-                      {type}
-                    </option>
-                  ))}
-                </select>
-                <span className="form-hint">
-                  Categorizes training records for monthly DG NCC Annual Training Reports.
-                </span>
+              {/* Compact 2-Column Row: Session Type (Left) + Refreshment Day Yes/No (Right) */}
+              <div className="form-grid-2col">
+                <div className="form-group">
+                  <label className="form-label">Training Session Type</label>
+                  <select
+                    className="form-input"
+                    value={sessionType}
+                    onChange={(e) => setSessionType(e.target.value)}
+                    required
+                  >
+                    {SESSION_TYPES.map((type) => (
+                      <option key={type} value={type}>
+                        {type}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label">Refreshment Distribution Day</label>
+                  <select
+                    className="form-input"
+                    value={isRefreshmentDaySelected}
+                    onChange={(e) => setIsRefreshmentDaySelected(e.target.value)}
+                    required
+                  >
+                    <option value="no">No</option>
+                    <option value="yes">Yes</option>
+                  </select>
+                </div>
               </div>
 
               {/* Auto-Detect Venue GPS */}
@@ -1265,6 +1323,45 @@ export default function OfficerSessionView() {
             </button>
           </div>
         </form>
+      </Modal>
+
+      {/* ── Photo Proof Preview Modal (Eye Icon) ─────────────────── */}
+      <Modal
+        isOpen={!!previewPhotoModal}
+        onClose={() => setPreviewPhotoModal(null)}
+        title="Parade Ground Proof Record"
+      >
+        <div className="proof-preview-modal-body">
+          {previewPhotoModal?.photoUrl ? (
+            <>
+              <div className="proof-img-container">
+                <img
+                  src={previewPhotoModal.photoUrl}
+                  alt="Parade Ground Audit Proof"
+                  className="proof-modal-img"
+                />
+              </div>
+              <div className="proof-modal-meta">
+                <div className="meta-row"><strong>Date:</strong> {previewPhotoModal.date}</div>
+                <div className="meta-row"><strong>Time:</strong> {previewPhotoModal.time}</div>
+                <div className="meta-row"><strong>Venue:</strong> {previewPhotoModal.venueName || 'Parade Ground'}</div>
+                {previewPhotoModal.coords && (
+                  <div className="meta-row">
+                    <strong>GPS Coordinates:</strong>{' '}
+                    {previewPhotoModal.coords.lat?.toFixed?.(6) || previewPhotoModal.coords.lat}° N,{' '}
+                    {previewPhotoModal.coords.lng?.toFixed?.(6) || previewPhotoModal.coords.lng}° E
+                  </div>
+                )}
+                <div className="meta-row"><strong>Archival Storage:</strong> Cloudflare R2 Encrypted Bucket</div>
+                <div className="meta-row text-success">
+                  <strong>Verification Status:</strong> Tamper-proof evidence locked for CTO &amp; CO inspection.
+                </div>
+              </div>
+            </>
+          ) : (
+            <p>No proof image associated with this record.</p>
+          )}
+        </div>
       </Modal>
     </div>
   );

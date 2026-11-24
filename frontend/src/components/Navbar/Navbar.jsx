@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../shared/auth/AuthContext';
 import './Navbar.css';
 
@@ -12,6 +12,7 @@ export default function Navbar() {
 
   const profileRef = useRef(null);
   const navigate = useNavigate();
+  const location = useLocation();
 
   // Close profile dropdown on outside click
   useEffect(() => {
@@ -63,10 +64,10 @@ export default function Navbar() {
     return 'Cadet';
   };
 
-  // Concise Battalion Name based on active unit / user unit
+  // Concise Battalion Name based on active unit / user unit (Strictly '62 Assam Bn NCC' without 'Girls')
   const currentUnitCode = isAdmin ? activeUnit : user?.unit || '3AB';
   const getConciseUnitName = () => {
-    if (currentUnitCode === '62AB') return '62 Assam Girls Bn NCC';
+    if (currentUnitCode === '62AB') return '62 Assam Bn NCC';
     return '3 Assam Bn NCC';
   };
 
@@ -97,7 +98,7 @@ export default function Navbar() {
               </div>
             </Link>
 
-            {/* Right: NCC Crest + Concise Battalion Name (3px apart, no SD) */}
+            {/* Right: NCC Crest + Inverted Pyramid Hierarchy */}
             <div className="inst-topbar-right">
               {!nccLogoError && (
                 <img
@@ -107,7 +108,11 @@ export default function Navbar() {
                   onError={() => setNccLogoError(true)}
                 />
               )}
-              <span className="inst-unit-name">{getConciseUnitName()}</span>
+              <div className="inst-inverted-pyramid">
+                <span className="pyramid-line-1">{getConciseUnitName()}</span>
+                <span className="pyramid-line-2">Silchar Group</span>
+                <span className="pyramid-line-3">NER Directorate</span>
+              </div>
             </div>
           </div>
         </div>
@@ -120,6 +125,18 @@ export default function Navbar() {
               <div className="subbar-left">
                 {isAdmin ? (
                   <div className="subbar-left-group">
+                    {location.pathname !== '/dashboard' && (
+                      <button
+                        type="button"
+                        className="subbar-back-btn"
+                        onClick={() => navigate(-1)}
+                        title="Back to previous page"
+                        aria-label="Back to previous page"
+                      >
+                        <span aria-hidden="true">←</span>
+                        <span>Back</span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       className={`subbar-service-btn ${serviceDrawerOpen ? 'active' : ''}`}
@@ -135,11 +152,27 @@ export default function Navbar() {
                       <span className="subbar-btn-text">Services Menu</span>
                     </button>
                     <span className="subbar-divider" aria-hidden="true">|</span>
-                    <span className="subbar-title-text">Administrative Dashboard</span>
+                    <Link to="/dashboard" className="subbar-title-link" title="Go to Administrative Dashboard Home">
+                      Administrative Dashboard
+                    </Link>
                   </div>
                 ) : (
                   <div className="subbar-left-group">
-                    <span className="subbar-title-text">Cadet Dashboard</span>
+                    {location.pathname !== '/dashboard' && (
+                      <button
+                        type="button"
+                        className="subbar-back-btn"
+                        onClick={() => navigate(-1)}
+                        title="Back to previous page"
+                        aria-label="Back to previous page"
+                      >
+                        <span aria-hidden="true">←</span>
+                        <span>Back</span>
+                      </button>
+                    )}
+                    <Link to="/dashboard" className="subbar-title-link" title="Go to Cadet Dashboard Home">
+                      Cadet Dashboard
+                    </Link>
                     <span className="subbar-divider" aria-hidden="true">•</span>
                     <span className="subbar-cadet-rank">{user?.rank || 'Cadet'}</span>
                   </div>
@@ -236,7 +269,6 @@ export default function Navbar() {
             <div className="drawer-header">
               <div className="drawer-header-title">
                 <h2>Operational Services</h2>
-                <span className="drawer-unit-badge">{getConciseUnitName()}</span>
               </div>
               <button
                 type="button"
@@ -249,192 +281,84 @@ export default function Navbar() {
             </div>
 
             <div className="drawer-content">
-              {/* Master Personnel Hub: Central Cadet Directory */}
-              <div className="drawer-service-group">
-                <div className="service-group-heading">
-                  <span className="group-num">★</span>
-                  <span>Personnel Hub</span>
+              {/* 01: Cadet Directory Hub */}
+              <NavLink
+                to="/dashboard/cadets"
+                className={({ isActive }) => `drawer-primary-item ${isActive ? 'active' : ''}`}
+                onClick={closeAllMenus}
+              >
+                <div className="drawer-item-icon">👥</div>
+                <div className="drawer-item-info">
+                  <span className="drawer-item-title">Cadet Directory Hub</span>
+                  <span className="drawer-item-sub">Central Master Records &amp; Intake</span>
                 </div>
-                <div className="service-sublinks">
-                  <NavLink
-                    to="/dashboard/cadets"
-                    className={({ isActive }) => `drawer-sublink ${isActive ? 'active' : ''}`}
-                    onClick={closeAllMenus}
-                  >
-                    Central Cadet Directory (Master Records)
-                  </NavLink>
-                  <NavLink
-                    to="/dashboard/cadets?tab=upload"
-                    className={({ isActive }) => `drawer-sublink ${isActive ? 'active' : ''}`}
-                    onClick={closeAllMenus}
-                  >
-                    3-Slot CSV Batch Intake
-                  </NavLink>
-                  {(isLeadAdmin || isCTO) && (
-                    <NavLink
-                      to="/dashboard/cadets?tab=promote"
-                      className={({ isActive }) => `drawer-sublink ${isActive ? 'active' : ''}`}
-                      onClick={closeAllMenus}
-                    >
-                      1 April Annual Cadet Promotion
-                    </NavLink>
-                  )}
-                </div>
-              </div>
+              </NavLink>
 
-              {/* Service Pillar 01: Attendance Board */}
-              <div className="drawer-service-group">
-                <div className="service-group-heading">
-                  <span className="group-num">01</span>
-                  <span>Attendance Board</span>
+              {/* 02: Attendance-Board */}
+              <NavLink
+                to="/dashboard/attendance"
+                className={({ isActive }) => `drawer-primary-item ${isActive ? 'active' : ''}`}
+                onClick={closeAllMenus}
+              >
+                <div className="drawer-item-icon">📋</div>
+                <div className="drawer-item-info">
+                  <span className="drawer-item-title">Attendance-Board</span>
+                  <span className="drawer-item-sub">Live Parades, Muster &amp; Unit Policy</span>
                 </div>
-                <div className="service-sublinks">
-                  <NavLink
-                    to="/dashboard/attendance"
-                    className={({ isActive }) => `drawer-sublink ${isActive ? 'active' : ''}`}
-                    onClick={closeAllMenus}
-                  >
-                    Attendance Board Dashboard
-                  </NavLink>
-                  <NavLink
-                    to="/dashboard/attendance/session"
-                    className={({ isActive }) => `drawer-sublink ${isActive ? 'active' : ''}`}
-                    onClick={closeAllMenus}
-                  >
-                    Live Training Sessions &amp; Geo-marking
-                  </NavLink>
-                  <NavLink
-                    to="/dashboard/attendance/roster"
-                    className={({ isActive }) => `drawer-sublink ${isActive ? 'active' : ''}`}
-                    onClick={closeAllMenus}
-                  >
-                    Cadet Roster Board
-                  </NavLink>
-                  <NavLink
-                    to="/dashboard/refreshment"
-                    className={({ isActive }) => `drawer-sublink ${isActive ? 'active' : ''}`}
-                    onClick={closeAllMenus}
-                  >
-                    Refreshment Distribution &amp; Accounts
-                  </NavLink>
-                  <NavLink
-                    to="/dashboard/reports"
-                    className={({ isActive }) => `drawer-sublink ${isActive ? 'active' : ''}`}
-                    onClick={closeAllMenus}
-                  >
-                    Drill % Reports &amp; NER Sync
-                  </NavLink>
-                  {(isLeadAdmin || isCTO) && (
-                    <>
-                      <NavLink
-                        to="/dashboard/settings"
-                        className={({ isActive }) => `drawer-sublink ${isActive ? 'active' : ''}`}
-                        onClick={closeAllMenus}
-                      >
-                        Unit Policy &amp; Geofence Settings
-                      </NavLink>
-                      <NavLink
-                        to="/dashboard/attendance/audit"
-                        className={({ isActive }) => `drawer-sublink ${isActive ? 'active' : ''}`}
-                        onClick={closeAllMenus}
-                      >
-                        Training Session Audit Ledger
-                      </NavLink>
-                    </>
-                  )}
-                </div>
-              </div>
+              </NavLink>
 
-              {/* Service Pillar 02: Learning & Training */}
-              <div className="drawer-service-group">
-                <div className="service-group-heading">
-                  <span className="group-num">02</span>
-                  <span>Learning &amp; Training</span>
+              {/* 03: Cdt. Intake & Selection */}
+              <NavLink
+                to="/dashboard/selection"
+                className={({ isActive }) => `drawer-primary-item ${isActive ? 'active' : ''}`}
+                onClick={closeAllMenus}
+              >
+                <div className="drawer-item-icon">🎯</div>
+                <div className="drawer-item-info">
+                  <span className="drawer-item-title">Cdt. Intake &amp; Selection</span>
+                  <span className="drawer-item-sub">Annual Trials &amp; Rank Selection</span>
                 </div>
-                <div className="service-sublinks">
-                  <NavLink
-                    to="/dashboard/learning"
-                    className={({ isActive }) => `drawer-sublink ${isActive ? 'active' : ''}`}
-                    onClick={closeAllMenus}
-                  >
-                    Syllabus, Command Manuals &amp; Notes
-                  </NavLink>
-                  <NavLink
-                    to="/dashboard/learning"
-                    className={({ isActive }) => `drawer-sublink ${isActive ? 'active' : ''}`}
-                    onClick={closeAllMenus}
-                  >
-                    B &amp; C Certificate Question Banks
-                  </NavLink>
-                </div>
-              </div>
+              </NavLink>
 
-              {/* Service Pillar 03: Events & Camps */}
-              <div className="drawer-service-group">
-                <div className="service-group-heading">
-                  <span className="group-num">03</span>
-                  <span>Events &amp; Camps</span>
+              {/* 04: Camp & Event */}
+              <NavLink
+                to="/dashboard/events"
+                className={({ isActive }) => `drawer-primary-item ${isActive ? 'active' : ''}`}
+                onClick={closeAllMenus}
+              >
+                <div className="drawer-item-icon">🏕️</div>
+                <div className="drawer-item-info">
+                  <span className="drawer-item-title">Camp &amp; Event</span>
+                  <span className="drawer-item-sub">Camps, AI Planner &amp; Squads</span>
                 </div>
-                <div className="service-sublinks">
-                  <NavLink
-                    to="/dashboard/events"
-                    className={({ isActive }) => `drawer-sublink ${isActive ? 'active' : ''}`}
-                    onClick={closeAllMenus}
-                  >
-                    Annual Training Camps (ATC / CATC)
-                  </NavLink>
-                  <NavLink
-                    to="/dashboard/events"
-                    className={({ isActive }) => `drawer-sublink ${isActive ? 'active' : ''}`}
-                    onClick={closeAllMenus}
-                  >
-                    Social Outreach &amp; Unit Drives
-                  </NavLink>
-                </div>
-              </div>
+              </NavLink>
 
-              {/* Service Pillar 04: Cadet Selection & Intake */}
-              <div className="drawer-service-group">
-                <div className="service-group-heading">
-                  <span className="group-num">04</span>
-                  <span>Cadet Selection &amp; Intake</span>
+              {/* 05: Learning & Training */}
+              <NavLink
+                to="/dashboard/learning"
+                className={({ isActive }) => `drawer-primary-item ${isActive ? 'active' : ''}`}
+                onClick={closeAllMenus}
+              >
+                <div className="drawer-item-icon">📚</div>
+                <div className="drawer-item-info">
+                  <span className="drawer-item-title">Learning &amp; Training</span>
+                  <span className="drawer-item-sub">Syllabus, Notes &amp; Exam Prep</span>
                 </div>
-                <div className="service-sublinks">
-                  <NavLink
-                    to="/dashboard/selection"
-                    end
-                    className={({ isActive }) => `drawer-sublink ${isActive ? 'active' : ''}`}
-                    onClick={closeAllMenus}
-                  >
-                    New Enrollment Intake
-                  </NavLink>
-                  <NavLink
-                    to="/dashboard/selection/rank"
-                    className={({ isActive }) => `drawer-sublink ${isActive ? 'active' : ''}`}
-                    onClick={closeAllMenus}
-                  >
-                    Rank Selection
-                  </NavLink>
-                </div>
-              </div>
+              </NavLink>
 
-              {/* System & Access Administration */}
-              {isLeadAdmin && (
-                <div className="drawer-service-group">
-                  <div className="service-group-heading">
-                    <span className="group-num">★</span>
-                    <span>System Administration</span>
+              {/* 06: System Administrative */}
+              {(isLeadAdmin || isCTO) && (
+                <NavLink
+                  to="/dashboard/users"
+                  className={({ isActive }) => `drawer-primary-item ${isActive ? 'active' : ''}`}
+                  onClick={closeAllMenus}
+                >
+                  <div className="drawer-item-icon">⚙️</div>
+                  <div className="drawer-item-info">
+                    <span className="drawer-item-title">System Administrative</span>
+                    <span className="drawer-item-sub">Officer Accounts &amp; RBAC Control</span>
                   </div>
-                  <div className="service-sublinks">
-                    <NavLink
-                      to="/dashboard/users"
-                      className={({ isActive }) => `drawer-sublink ${isActive ? 'active' : ''}`}
-                      onClick={closeAllMenus}
-                    >
-                      Officer Accounts &amp; RBAC Control
-                    </NavLink>
-                  </div>
-                </div>
+                </NavLink>
               )}
             </div>
 

@@ -1,16 +1,68 @@
 .login-page {
   min-height: 100vh;
   display: flex;
+  flex-direction: column;
+  background: #f8fafc;
+}
+
+.login-institutional-topbar {
+  background: var(--navy);
+  border-bottom: 3px solid var(--gold);
+  padding: 10px 0;
+  width: 100%;
+}
+
+.login-topbar-inner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.login-brand-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-decoration: none;
+}
+
+.login-topbar-logo {
+  height: 44px;
+  width: 44px;
+  object-fit: contain;
+  border-radius: 4px;
+  background: #ffffff;
+  padding: 2px;
+}
+
+.login-brand-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.login-title-main {
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: #ffffff;
+  letter-spacing: 0.5px;
+}
+
+.login-title-sub {
+  font-size: 0.75rem;
+  color: #cbd5e1;
+}
+
+.login-container-body {
+  flex: 1;
+  display: flex;
   align-items: center;
   justify-content: center;
-  background: #ffffff;
-  padding: 24px;
+  padding: 40px 20px;
 }
 
 .login-card {
   background: var(--white);
   border-radius: var(--border-radius-lg);
-  border: 1px solid #e0e0e0;
+  border: 1px solid #e2e8f0;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
   width: 100%;
   max-width: 440px;
@@ -151,6 +203,79 @@
   border-radius: var(--border-radius);
   font-size: 0.85rem;
   margin-bottom: 8px;
+}
+
+/* ── Flash-Style Alert Card ────────────────────────────────── */
+.login-flash-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  background: #fff5f5;
+  border: 1px solid #fed7d7;
+  border-left: 5px solid #e53e3e;
+  border-radius: 6px;
+  padding: 12px 14px;
+  margin-bottom: 18px;
+  box-shadow: 0 4px 14px rgba(229, 62, 62, 0.12);
+  animation: flashSlideDown 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes flashSlideDown {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.flash-alert-icon {
+  font-size: 1.15rem;
+  line-height: 1.2;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.flash-alert-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.flash-alert-title {
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: #9b2c2c;
+  letter-spacing: -0.1px;
+}
+
+.flash-alert-desc {
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: #742a2a;
+  line-height: 1.45;
+  margin: 0;
+}
+
+.flash-alert-close {
+  background: transparent;
+  border: none;
+  font-size: 1.35rem;
+  font-weight: 700;
+  color: #9b2c2c;
+  cursor: pointer;
+  padding: 0 4px;
+  line-height: 0.9;
+  border-radius: 4px;
+  transition: all 0.15s ease;
+}
+
+.flash-alert-close:hover {
+  background: rgba(229, 62, 62, 0.15);
+  transform: scale(1.1);
 }
 
 .login-info-box {

@@ -1,12 +1,17 @@
-import React, { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import selectionApi from '../services/selectionApi';
-import CandidateNavbar from '../../../components/Navbar/CandidateNavbar';
+import InstitutionalTopbar from '../../../components/Navbar/InstitutionalTopbar';
 import Footer from '../../../components/Footer/Footer';
 import './CandidateRegisterView.css';
 
 export default function CandidateLoginView() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const queryUnit = searchParams.get('unit');
+  const sessionUnit = typeof window !== 'undefined' ? sessionStorage.getItem('aus_ncc_selected_unit') : null;
+  const selectedUnit = queryUnit === '62AB' || sessionUnit === '62AB' ? '62AB' : '3AB';
+
   const [form, setForm] = useState({
     identifier: '',
     password: '',
@@ -14,6 +19,14 @@ export default function CandidateLoginView() {
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem('aus_ncc_selected_unit', selectedUnit);
+    } catch {
+      // ignore
+    }
+  }, [selectedUnit]);
 
   const handleChange = (e) => {
     setForm({ ...form, [e.target.name]: e.target.value });
@@ -25,7 +38,7 @@ export default function CandidateLoginView() {
     setError('');
 
     if (!form.identifier || !form.password) {
-      setError('Please enter your Admission No / Email / Chest No and password.');
+      setError('Please enter your Admission No / Email and password.');
       return;
     }
 
@@ -34,7 +47,7 @@ export default function CandidateLoginView() {
       const res = await selectionApi.candidateLogin({
         identifier: form.identifier,
         password: form.password,
-        unit: '3AB',
+        unit: selectedUnit,
         cycleYear: '2026-2027',
       });
 
@@ -43,9 +56,9 @@ export default function CandidateLoginView() {
         localStorage.setItem('aus_ncc_candidate', JSON.stringify(res.data.applicant));
 
         if (res.data.applicant.status === 'registered') {
-          navigate('/selection/onboarding');
+          navigate(`/selection/onboarding?unit=${selectedUnit}`);
         } else {
-          navigate('/selection/dashboard');
+          navigate(`/selection/dashboard?unit=${selectedUnit}`);
         }
       }
     } catch (err) {
@@ -59,19 +72,13 @@ export default function CandidateLoginView() {
 
   return (
     <div className="candidate-page-wrapper">
-      <CandidateNavbar />
+      <InstitutionalTopbar unit={selectedUnit} />
 
       <main className="candidate-page-main">
         <div className="candidate-auth-card">
           <div className="candidate-auth-header">
-            <div className="ncc-badge-ring">
-              <span className="ncc-badge-text">3 AB</span>
-            </div>
             <h2>Candidate Login</h2>
-            <p className="subtitle">
-              AUS-NCC Selection &amp; Enrollment Portal • 2026–2027 Intake
-            </p>
-            <div className="stage-pill">Track Selection Status &amp; Chest Number</div>
+            <div className="stage-pill">Track Selection Status</div>
           </div>
 
           {error && <div className="alert-banner error">{error}</div>}
@@ -87,9 +94,6 @@ export default function CandidateLoginView() {
                 onChange={handleChange}
                 required
               />
-              <span className="field-hint">
-                Enter the student ID or email used during registration, or your assigned Chest Number.
-              </span>
             </div>
 
             <div className="form-group">
@@ -102,6 +106,11 @@ export default function CandidateLoginView() {
                 onChange={handleChange}
                 required
               />
+              <div className="field-action-row">
+                <Link to={`/selection/forgot-password?unit=${selectedUnit}`} className="forgot-password-link">
+                  Forgot Password?
+                </Link>
+              </div>
             </div>
 
             <button type="submit" className="btn-military-primary" disabled={loading}>
@@ -112,7 +121,7 @@ export default function CandidateLoginView() {
           <div className="candidate-auth-footer">
             <p>
               New applicant?{' '}
-              <Link to="/selection/register" className="auth-link">
+              <Link to={`/selection/register?unit=${selectedUnit}`} className="auth-link">
                 Register for Enrollment Here
               </Link>
             </p>

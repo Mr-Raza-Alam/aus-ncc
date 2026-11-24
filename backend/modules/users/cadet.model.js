@@ -18,6 +18,9 @@ const cadetSchema = new mongoose.Schema(
     },
     dob: { type: Date },
     phone: { type: String, trim: true },
+    category: { type: String, trim: true }, // GEN, OBC, SC, ST, MOBC
+    state: { type: String, trim: true },    // e.g. Assam
+    buddyNo: { type: String, trim: true },  // Optional peer buddy roll/number
     email: {
       type: String,
       lowercase: true,

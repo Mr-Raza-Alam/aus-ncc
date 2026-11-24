@@ -4,63 +4,164 @@
   gap: 20px;
 }
 
-.central-header {
+/* ── Top Section: 60:40 Split Grid ──────────────────────── */
+.central-top-grid {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr; /* 60:40 ratio */
+  gap: 18px;
+  align-items: stretch;
+}
+
+@media (max-width: 900px) {
+  .central-top-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Card 1: Service Demography Card (60%) */
+.central-demography-card {
   border-top: 4px solid var(--navy);
-}
-
-.central-title-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  flex-wrap: wrap;
-  gap: 16px;
-}
-
-.central-header h1 {
-  font-size: 1.5rem;
-  color: var(--navy);
-  margin-bottom: 4px;
-}
-
-.central-subtext {
-  font-size: 0.88rem;
-  color: var(--text-secondary);
-  max-width: 680px;
-}
-
-.central-unit-card {
-  background: #f8fafc;
-  border: 1px solid #cbd5e1;
-  border-radius: 6px;
-  padding: 10px 16px;
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
+  justify-content: space-between;
+  padding: 20px 22px;
 }
 
-.central-unit-label {
-  font-size: 0.72rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  color: var(--text-secondary);
+.demography-header {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
 }
 
-.central-unit-val {
-  font-size: 0.95rem;
+.demography-icon {
+  font-size: 1.8rem;
+  background: rgba(26, 35, 126, 0.08);
+  border-radius: 8px;
+  padding: 8px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.demography-title {
+  font-size: 1.45rem;
   font-weight: 800;
   color: var(--navy);
+  margin: 0 0 6px 0;
 }
 
-/* ── Subnav Card ────────────────────────────────────────── */
-.central-subnav-card {
-  padding: 10px 16px;
+.demography-subtext {
+  font-size: 0.84rem;
+  color: var(--text-secondary, #64748b);
+  line-height: 1.5;
+  margin: 0;
 }
 
-.central-subnav-inner {
+.demography-stats-row {
   display: flex;
   gap: 10px;
-  overflow-x: auto;
-  white-space: nowrap;
+  margin-top: 14px;
+  flex-wrap: wrap;
+  padding-top: 12px;
+  border-top: 1px solid #e2e8f0;
+}
+
+/* Card 2: Tab Navigation Deck (40%) */
+.central-tabdeck-card {
+  border-top: 4px solid var(--gold, #d4af37);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 16px 18px;
+}
+
+.tabdeck-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.tabdeck-label {
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: var(--navy);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+.tabdeck-hint {
+  font-size: 0.72rem;
+  color: #94a3b8;
+  font-weight: 600;
+}
+
+.tabdeck-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tabdeck-btn {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  padding: 10px 14px;
+  background: #f8fafc;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 6px;
+  color: #334155;
+  cursor: pointer;
+  font-size: 0.82rem;
+  font-weight: 700;
+  transition: all 0.15s ease;
+  text-align: left;
+}
+
+.tabdeck-btn:hover {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  color: var(--navy);
+  transform: translateX(2px);
+}
+
+.tabdeck-btn.active {
+  background: #eff6ff;
+  border-color: #3b82f6;
+  border-left: 4px solid #1d4ed8;
+  color: #1d4ed8;
+  font-weight: 800;
+  box-shadow: 0 1px 3px rgba(37, 99, 235, 0.1);
+}
+
+.tabdeck-btn-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tabdeck-icon {
+  font-size: 1.1rem;
+}
+
+.tabdeck-badge {
+  font-size: 0.72rem;
+  font-weight: 800;
+  background: rgba(29, 78, 216, 0.12);
+  color: #1d4ed8;
+  padding: 2px 8px;
+  border-radius: 12px;
+}
+
+.tabdeck-arrow {
+  font-size: 0.88rem;
+  color: #94a3b8;
+  transition: transform 0.15s ease;
+}
+
+.tabdeck-btn:hover .tabdeck-arrow {
+  transform: translateX(3px);
+  color: var(--navy);
 }
 
 /* ── Batch Stats Pill Row ───────────────────────────────── */

@@ -92,51 +92,50 @@ export default function CadetRosterView() {
 
   return (
     <div className="cadet-roster-page">
-      {/* ── Header ─────────────────────────────────────────── */}
-      <div className="roster-header card">
-        <div className="roster-title-row">
-          <div>
-            <span className="unit-indicator-badge">Attendance Board • Enrolled Cadets</span>
-            <h1>Cadet Roster Board</h1>
-            <p className="roster-subtext">
-              View, search, and verify the muster roll of enrolled cadets in {unitDisplayName}. Records are centrally synchronized from the Central Cadet Directory.
-            </p>
-          </div>
-          <div className="roster-active-unit-card">
-            <span className="roster-unit-label">Assigned Battalion:</span>
-            <span className="roster-unit-val">{unitDisplayName}</span>
-          </div>
-        </div>
-      </div>
-
-      {/* ── Central Hub Sync & Intake Status Banner ─────────── */}
-      <div className="card roster-sync-banner">
-        <div className="sync-banner-info">
-          <div>
-            <strong>Battalion Intake Status:</strong>
-            <div className="batch-status-indicators">
-              <span className={`batch-indicator-pill ${year1Count > 0 ? 'pill-loaded' : 'pill-empty'}`}>
-                1st Year: {year1Count > 0 ? `${year1Count} Enrolled` : 'Empty'}
-              </span>
-              <span className={`batch-indicator-pill ${year2Count > 0 ? 'pill-loaded' : 'pill-empty'}`}>
-                2nd Year: {year2Count > 0 ? `${year2Count} Enrolled` : 'Empty'}
-              </span>
-              <span className={`batch-indicator-pill ${year3Count > 0 ? 'pill-loaded' : 'pill-empty'}`}>
-                3rd Year: {year3Count > 0 ? `${year3Count} Enrolled` : 'Empty'}
-              </span>
-              <span className="batch-indicator-pill pill-total">
-                Total: {cadets.length} Cadets
-              </span>
+      {/* ── Top Section: 60:40 Split (Card 1: Demography & Card 2: Central Intake Deck) ── */}
+      <div className="roster-top-grid">
+        {/* Card 1 (60%): Service Demography Card */}
+        <div className="card roster-demography-card">
+          <div className="demography-header">
+            <div className="demography-icon">👥</div>
+            <div>
+              <h1 className="demography-title">Cadet Roster Board</h1>
+              <p className="demography-subtext">
+                Central muster roll and enrollment verification for {unitDisplayName}. Records are centrally synchronized from the Central Cadet Directory.
+              </p>
             </div>
           </div>
-          <p className="sync-hint">
-            To upload new CSV batches or perform annual promotions, visit the dedicated Central Directory.
-          </p>
+          <div className="demography-stats-row">
+            <span className={`batch-stat-pill ${year1Count > 0 ? 'pill-loaded' : ''}`}>
+              1st Year: <strong>{year1Count}</strong>
+            </span>
+            <span className={`batch-stat-pill ${year2Count > 0 ? 'pill-loaded' : ''}`}>
+              2nd Year: <strong>{year2Count}</strong>
+            </span>
+            <span className={`batch-stat-pill ${year3Count > 0 ? 'pill-loaded' : ''}`}>
+              3rd Year: <strong>{year3Count}</strong>
+            </span>
+            <span className="batch-stat-pill total">
+              Total Enrolled: <strong>{cadets.length} Cadets</strong>
+            </span>
+          </div>
         </div>
 
-        <Link to="/dashboard/cadets?tab=upload" className="btn btn-primary btn-goto-central">
-          Manage &amp; Upload CSV in Central Directory →
-        </Link>
+        {/* Card 2 (40%): Central Intake & Sync Deck */}
+        <div className="card roster-tabdeck-card">
+          <div className="tabdeck-header">
+            <span className="tabdeck-label">🔄 Central Intake &amp; Sync Deck</span>
+            <span className="tabdeck-status-pill sync-active">Central Sync Active</span>
+          </div>
+          <div className="tabdeck-body">
+            <p className="tabdeck-desc">
+              Cadet muster records are centrally managed. To import fresh batch CSVs or update annual ranks:
+            </p>
+            <Link to="/dashboard/cadets?tab=upload" className="btn btn-primary tabdeck-action-btn">
+              Manage &amp; Upload CSV in Central Hub →
+            </Link>
+          </div>
+        </div>
       </div>
 
       {/* ── Cadet Roster Table with Search & Filters ───────── */}

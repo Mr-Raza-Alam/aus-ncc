@@ -227,47 +227,71 @@ export default function CentralCadetDirectory() {
 
   return (
     <div className="central-directory-page">
-      {/* ── Main Institutional Header ───────────────────────── */}
-      <div className="central-header card">
-        <div className="central-title-row">
-          <div>
-            <span className="unit-indicator-badge">Central Personnel Hub</span>
-            <h1>Central Cadet Directory</h1>
-            <p className="central-subtext">
-              The single source of truth for all cadet records across {unitDisplayName}. Information maintained here automatically powers Attendance, Camps, Refreshments, and Academics.
-            </p>
+      {/* ── Top Section: 60:40 Split (Demography Card & Tab Operations Card) ── */}
+      <div className="central-top-grid">
+        {/* Card 1 (60%): Service Demography Card */}
+        <div className="card central-demography-card">
+          <div className="demography-header">
+            <div className="demography-icon">👥</div>
+            <div>
+              <h1 className="demography-title">Cadet Directory Hub</h1>
+              <p className="demography-subtext">
+                Authoritative institutional master registry of all enrolled SD &amp; SW cadets for {unitDisplayName}.
+                Information maintained here dynamically powers Parade Attendance, Camp Nominals, Refreshment Allowances, and Promotion Rosters.
+              </p>
+            </div>
           </div>
-          <div className="central-unit-card">
-            <span className="central-unit-label">Active Battalion:</span>
-            <span className="central-unit-val">{unitDisplayName}</span>
+          <div className="demography-stats-row">
+            <span className="batch-stat-pill">1st Year: <strong>{year1Count}</strong></span>
+            <span className="batch-stat-pill">2nd Year: <strong>{year2Count}</strong></span>
+            <span className="batch-stat-pill">3rd Year: <strong>{year3Count}</strong></span>
+            <span className="batch-stat-pill total">Total Enrolled: <strong>{cadets.length}</strong></span>
           </div>
         </div>
-      </div>
 
-      {/* ── Directory Sub-Navigation Tabs ───────────────────── */}
-      <div className="card central-subnav-card">
-        <div className="central-subnav-inner">
-          <button
-            type="button"
-            className={`btn ${activeTab === 'directory' ? 'btn-primary' : 'btn-outline'}`}
-            onClick={() => handleTabChange('directory')}
-          >
-            Master Cadet Directory ({cadets.length})
-          </button>
-          <button
-            type="button"
-            className={`btn ${activeTab === 'upload' ? 'btn-primary' : 'btn-outline'}`}
-            onClick={() => handleTabChange('upload')}
-          >
-            3-Slot CSV Batch Intake
-          </button>
-          <button
-            type="button"
-            className={`btn ${activeTab === 'promote' ? 'btn-primary' : 'btn-outline'}`}
-            onClick={() => handleTabChange('promote')}
-          >
-            1 April Annual Promotion
-          </button>
+        {/* Card 2 (40%): Tab Navigation & Operations Deck */}
+        <div className="card central-tabdeck-card">
+          <div className="tabdeck-header">
+            <span className="tabdeck-label">⚙️ Directory Operations</span>
+            <span className="tabdeck-hint">Select a module to view</span>
+          </div>
+          <div className="tabdeck-buttons">
+            <button
+              type="button"
+              className={`tabdeck-btn ${activeTab === 'directory' ? 'active' : ''}`}
+              onClick={() => handleTabChange('directory')}
+            >
+              <div className="tabdeck-btn-left">
+                <span className="tabdeck-icon">👥</span>
+                <span className="tabdeck-btn-title">Master Cadet Directory</span>
+              </div>
+              <span className="tabdeck-badge">{cadets.length}</span>
+            </button>
+
+            <button
+              type="button"
+              className={`tabdeck-btn ${activeTab === 'upload' ? 'active' : ''}`}
+              onClick={() => handleTabChange('upload')}
+            >
+              <div className="tabdeck-btn-left">
+                <span className="tabdeck-icon">📥</span>
+                <span className="tabdeck-btn-title">3-Slot CSV Batch Intake</span>
+              </div>
+              <span className="tabdeck-arrow">→</span>
+            </button>
+
+            <button
+              type="button"
+              className={`tabdeck-btn ${activeTab === 'promote' ? 'active' : ''}`}
+              onClick={() => handleTabChange('promote')}
+            >
+              <div className="tabdeck-btn-left">
+                <span className="tabdeck-icon">🎖️</span>
+                <span className="tabdeck-btn-title">1 April Annual Promotion</span>
+              </div>
+              <span className="tabdeck-arrow">→</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -277,12 +301,6 @@ export default function CentralCadetDirectory() {
           <div className="card-header roster-table-header">
             <div>
               <h2>Master Personnel Registry</h2>
-              <div className="batch-pill-row">
-                <span className="batch-stat-pill">1st Year: {year1Count}</span>
-                <span className="batch-stat-pill">2nd Year: {year2Count}</span>
-                <span className="batch-stat-pill">3rd Year: {year3Count}</span>
-                <span className="batch-stat-pill total">Total: {cadets.length}</span>
-              </div>
             </div>
 
             <div className="roster-filter-bar">

@@ -111,6 +111,211 @@
   color: var(--navy, #1a237e);
 }
 
+/* ── Top Section: 60:40 Split Grid ──────────────────────── */
+.selection-top-grid {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr; /* 60:40 ratio */
+  gap: 18px;
+  margin-bottom: 24px;
+}
+
+@media (max-width: 900px) {
+  .selection-top-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Card 1: Selection Demography Card (60%) */
+.selection-demography-card {
+  border-top: 4px solid var(--navy, #002147);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 20px 22px;
+}
+
+.demography-header {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  margin-bottom: 16px;
+}
+
+.demography-icon {
+  font-size: 2.2rem;
+  line-height: 1;
+  background: rgba(26, 35, 126, 0.06);
+  padding: 8px;
+  border-radius: 8px;
+}
+
+.demography-title {
+  font-size: 1.45rem;
+  color: var(--navy, #002147);
+  font-weight: 800;
+  margin: 0 0 6px 0;
+  letter-spacing: -0.3px;
+}
+
+.demography-subtext {
+  font-size: 0.86rem;
+  color: #64748b;
+  margin: 0;
+  line-height: 1.45;
+}
+
+.demography-stats-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: 10px;
+}
+
+.batch-stat-pill {
+  font-size: 0.74rem;
+  background: #f1f5f9;
+  color: #334155;
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+}
+
+.batch-stat-pill.pill-active {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border-color: #bfdbfe;
+}
+
+/* Card 2: Sub-Service Switcher Card (40%) */
+.selection-subservice-card {
+  border-top: 4px solid var(--gold, #d4af37);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 20px 22px;
+}
+
+.subservice-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.subservice-label {
+  font-size: 0.74rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: #475569;
+}
+
+.subservice-buttons-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.btn-subservice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  background: #f8fafc;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 6px;
+  color: var(--navy, #002147);
+  font-weight: 700;
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  text-align: left;
+}
+
+.btn-subservice:hover {
+  background: #ffffff;
+  border-color: var(--navy, #002147);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(0, 33, 71, 0.08);
+}
+
+.btn-subservice.active {
+  background: var(--navy, #002147);
+  color: #ffffff;
+  border-color: var(--navy, #002147);
+  box-shadow: 0 4px 14px rgba(0, 33, 71, 0.2);
+}
+
+.subservice-icon {
+  font-size: 1.15rem;
+}
+
+.subservice-title {
+  flex: 1;
+}
+
+/* ── Tabs Navigation & Quick Document Export Row ────────── */
+.selection-tabs-header-wrapper {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 2px solid #e2e8f0;
+  margin-bottom: 20px;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.table-quick-export-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.btn-quick-export {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 14px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  border-radius: 4px;
+  text-decoration: none;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  line-height: 1.2;
+}
+
+.btn-quick-export.btn-pdf {
+  background: #ffffff;
+  color: #c53030;
+  border: 1.5px solid #feb2b2;
+}
+
+.btn-quick-export.btn-pdf:hover {
+  background: #c53030;
+  color: #ffffff;
+  border-color: #c53030;
+  transform: translateY(-1px);
+  box-shadow: 0 2px 8px rgba(197, 48, 48, 0.2);
+}
+
+.btn-quick-export.btn-csv {
+  background: #ffffff;
+  color: #2b6cb0;
+  border: 1.5px solid #bee3f8;
+}
+
+.btn-quick-export.btn-csv:hover {
+  background: #2b6cb0;
+  color: #ffffff;
+  border-color: #2b6cb0;
+  transform: translateY(-1px);
+  box-shadow: 0 2px 8px rgba(43, 108, 176, 0.2);
+}
+
 /* Header Row & Action Toolbar */
 .admin-header-row {
   display: flex;
@@ -939,25 +1144,133 @@
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
 }
 
+/* ── 2nd Year Rank Quota Card (Pipeline 2) ─────────────────── */
+.rank-quota-clean-card {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-left: 4px solid var(--navy, #002147);
+  border-radius: 8px;
+  padding: 14px 20px;
+  margin-bottom: 20px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+
+.quota-clean-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+
+.quota-info-block {
+  display: flex;
+  flex-direction: column;
+}
+
+.quota-clean-title {
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: var(--navy, #002147);
+  margin: 0 0 8px 0;
+  letter-spacing: -0.2px;
+}
+
+.quota-details-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.quota-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.88rem;
+}
+
+.quota-label {
+  font-weight: 700;
+  color: #475569;
+  min-width: 65px;
+}
+
+.quota-val {
+  font-weight: 700;
+  color: var(--navy, #002147);
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  padding: 2px 10px;
+  border-radius: 4px;
+  font-size: 0.82rem;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+}
+
+.quota-total-line {
+  margin-top: 4px;
+  font-size: 0.88rem;
+  color: #475569;
+}
+
+.quota-total-text strong {
+  color: var(--navy, #002147);
+  font-size: 1.05rem;
+  font-weight: 800;
+}
+
+.btn-sync-directory-clean {
+  background: #ffffff;
+  color: var(--navy, #002147);
+  border: 1.5px solid var(--navy, #002147);
+  padding: 8px 18px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  white-space: nowrap;
+}
+
+.btn-sync-directory-clean:hover:not(:disabled) {
+  background: var(--navy, #002147);
+  color: #ffffff;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(0, 33, 71, 0.15);
+}
+
+.btn-quick-export.btn-draft {
+  background: #ffffff;
+  color: #334155;
+  border: 1.5px solid #cbd5e1;
+}
+
+.btn-quick-export.btn-draft:hover:not(:disabled) {
+  background: #f1f5f9;
+  border-color: #94a3b8;
+  color: var(--navy, #002147);
+  transform: translateY(-1px);
+}
+
 /* ── Military Promulgation Action Button ───────────────────────── */
 .btn-promulgate-gazette {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: #15803d;
+  background: var(--navy, #002147);
   color: #ffffff;
-  padding: 8px 16px;
-  border-radius: var(--border-radius, 8px);
+  padding: 6px 16px;
+  border-radius: 4px;
   font-weight: 700;
-  font-size: 0.875rem;
-  border: 1.5px solid #166534;
+  font-size: 0.82rem;
+  border: 1.5px solid var(--gold, #ffc107);
   cursor: pointer;
   transition: all 0.2s ease;
-  box-shadow: 0 1px 3px rgba(21, 128, 61, 0.2);
+  box-shadow: 0 2px 8px rgba(0, 33, 71, 0.18);
 }
 
 .btn-promulgate-gazette:hover:not(:disabled) {
-  background: #166534;
+  background: #0d3b66;
+  border-color: #ffd700;
   transform: translateY(-1px);
 }
 
