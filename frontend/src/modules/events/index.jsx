@@ -13,17 +13,20 @@ export default function EventsModule() {
   const location = useLocation();
   const navigate = useNavigate();
 
-  // Determine initial sub-service from path or default to camps
-  const isEventsPath = location.pathname.includes('/events') && !location.pathname.includes('/camps');
-  const [activeSubService, setActiveSubService] = useState(isEventsPath ? 'events' : 'camps');
+  // Default to Camp Management first in workflow order
+  const isExplicitEvents = location.pathname.includes('/events') && !location.pathname.includes('/camps') && location.search.includes('tab=events');
+  const [activeSubService, setActiveSubService] = useState(isExplicitEvents ? 'events' : 'camps');
 
   useEffect(() => {
     if (location.pathname.includes('/camps')) {
       setActiveSubService('camps');
-    } else if (location.pathname.includes('/events') && !location.pathname.includes('/camps')) {
+    } else if (location.pathname.includes('/events') && location.search.includes('tab=events')) {
       setActiveSubService('events');
+    } else if (location.pathname.includes('/events')) {
+      // Default to camps unless explicit
+      setActiveSubService('camps');
     }
-  }, [location.pathname]);
+  }, [location.pathname, location.search]);
 
   const handleSubServiceChange = (sub) => {
     setActiveSubService(sub);
@@ -121,7 +124,6 @@ export default function EventsModule() {
             }}
             onClick={() => handleSubServiceChange('camps')}
           >
-            <span>⛺</span>
             <span>Camp Management</span>
           </button>
 
@@ -144,7 +146,6 @@ export default function EventsModule() {
             }}
             onClick={() => handleSubServiceChange('events')}
           >
-            <span>🎪</span>
             <span>Event Management</span>
           </button>
         </div>

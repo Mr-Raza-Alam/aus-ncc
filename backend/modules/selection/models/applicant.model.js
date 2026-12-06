@@ -21,6 +21,10 @@ const applicantSchema = new mongoose.Schema(
       trim: true,
       lowercase: true,
     },
+    emailVerified: {
+      type: Boolean,
+      default: false,
+    },
     department: {
       type: String,
       required: [true, 'Academic Department is required.'],

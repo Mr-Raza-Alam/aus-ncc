@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import selectionApi from '../services/selectionApi';
 
-export default function RankSelectionTab({ unit = '3AB', cycleYear = '2026-2027' }) {
+export default function RankSelectionTab({ unit = '3AB', cycleYear = '2026-2027', refreshTrigger = 0 }) {
   const [activeTab, setActiveTab] = useState('master'); // 'master' | 'r1' | 'r2' | 'settings'
   const [candidates, setCandidates] = useState([]);
   const [stats, setStats] = useState(null);
@@ -58,7 +58,6 @@ export default function RankSelectionTab({ unit = '3AB', cycleYear = '2026-2027'
             key={idx}
             className={type === 'camp' ? 'badge-camp-item' : 'badge-achieve-item'}
           >
-            {type === 'achieve' && '🏆 '}
             {item}
           </span>
         ))}
@@ -144,7 +143,7 @@ export default function RankSelectionTab({ unit = '3AB', cycleYear = '2026-2027'
 
   useEffect(() => {
     loadData();
-  }, [loadData]);
+  }, [loadData, refreshTrigger]);
 
   // Sync Cadets from Directory
   const handleSyncCadets = async () => {
@@ -297,7 +296,7 @@ export default function RankSelectionTab({ unit = '3AB', cycleYear = '2026-2027'
       const res = await selectionApi.promulgateRanks({ unit, cycleYear });
       if (res.success) {
         setActionMessage(
-          `🎖️ Official Promulgation Complete! ${res.data.promulgatedCount} cadet rank records updated in Central Directory.`
+          `Official Promulgation Complete! ${res.data.promulgatedCount} cadet rank records updated in Central Directory.`
         );
         await loadData();
       }
@@ -359,40 +358,6 @@ export default function RankSelectionTab({ unit = '3AB', cycleYear = '2026-2027'
       {/* ── Action Alerts ─────────────────────────────────────── */}
       {actionMessage && <div className="admin-alert success">{actionMessage}</div>}
       {error && <div className="admin-alert error">{error}</div>}
-
-      {/* ── 2nd Year Rank Quota Card ───────────────────────────── */}
-      <div className="card rank-quota-clean-card no-print">
-        <div className="quota-clean-inner">
-          <div className="quota-info-block">
-            <h3 className="quota-clean-title">2nd Year Rank Quota</h3>
-            <div className="quota-details-grid">
-              <div className="quota-line">
-                <span className="quota-label">SD / SW:</span>
-                <span className="quota-val">0 / 1 CPL</span>
-              </div>
-              <div className="quota-line">
-                <span className="quota-label quota-indent"></span>
-                <span className="quota-val">0 / 2 LCPL</span>
-              </div>
-              <div className="quota-total-line">
-                <span className="quota-total-text">Total Rank: <strong>06</strong></span>
-              </div>
-            </div>
-          </div>
-
-          <div className="quota-action-block">
-            <button
-              type="button"
-              onClick={handleSyncCadets}
-              disabled={syncing}
-              className="btn-sync-directory-clean"
-              title="Synchronize 2nd-year cadets from Central Directory"
-            >
-              {syncing ? 'Syncing...' : 'Sync Cadet Directory'}
-            </button>
-          </div>
-        </div>
-      </div>
 
       {/* ── Standard Sub-Tabs Navigation (Clean Text, No Emojis) ─ */}
       <div className="selection-tabs-nav no-print" style={{ marginBottom: '20px' }}>
@@ -860,29 +825,28 @@ export default function RankSelectionTab({ unit = '3AB', cycleYear = '2026-2027'
             <table className="modern-table">
               <thead>
                 <tr>
-                  <th style={{ width: '140px' }}>Regimental No</th>
+                  <th style={{ width: '160px' }}>Regimental No</th>
                   <th>Cadet Name</th>
-                  <th style={{ width: '80px', textAlign: 'center' }}>Wing</th>
-                  <th style={{ width: '65px', textAlign: 'center' }}>Attd</th>
-                  <th style={{ textAlign: 'center', width: '140px' }}>
+                  <th style={{ width: '100px', textAlign: 'center' }}>Wing</th>
+                  <th style={{ width: '80px', textAlign: 'center' }}>Attd</th>
+                  <th style={{ textAlign: 'center', width: '160px' }}>
                     Interview Marks <br />
                     <span style={{ fontSize: '0.75rem', fontWeight: '400', color: '#64748b' }}>
                       (Max {settings?.p2R2MaxMarks || 50})
                     </span>
                   </th>
-                  <th>Officer Observation Notes</th>
                 </tr>
               </thead>
               <tbody>
                 {candidates.length === 0 ? (
                   <tr>
-                    <td colSpan="6" className="empty-table-state">
+                    <td colSpan="5" className="empty-table-state">
                       No 2nd-year cadets found.
                     </td>
                   </tr>
                 ) : (
                   candidates.map((c) => {
-                    const draft = r2Drafts[c._id] || { attended: false, marks: 0, notes: '' };
+                    const draft = r2Drafts[c._id] || { attended: false, marks: 0 };
                     const maxMarks = settings?.p2R2MaxMarks || 50;
 
                     return (
@@ -928,32 +892,11 @@ export default function RankSelectionTab({ unit = '3AB', cycleYear = '2026-2027'
                               });
                             }}
                             style={{
-                              width: '75px',
+                              width: '80px',
                               padding: '6px',
                               textAlign: 'center',
                               fontSize: '0.9rem',
                               fontWeight: '700',
-                              border: '1px solid #cbd5e1',
-                              borderRadius: '4px',
-                            }}
-                          />
-                        </td>
-                        <td>
-                          <input
-                            type="text"
-                            disabled={!draft.attended}
-                            placeholder="e.g. Good command voice, disciplined bearing, RDC aspirant..."
-                            value={draft.notes}
-                            onChange={(e) =>
-                              setR2Drafts({
-                                ...r2Drafts,
-                                [c._id]: { ...draft, notes: e.target.value },
-                              })
-                            }
-                            style={{
-                              width: '100%',
-                              padding: '6px 10px',
-                              fontSize: '0.85rem',
                               border: '1px solid #cbd5e1',
                               borderRadius: '4px',
                             }}
@@ -1126,14 +1069,21 @@ export default function RankSelectionTab({ unit = '3AB', cycleYear = '2026-2027'
               </div>
             </div>
 
-            <div style={{ marginTop: '20px' }}>
+            <div style={{ marginTop: '24px', display: 'flex', justifyContent: 'center' }}>
               <button
                 type="submit"
                 disabled={savingBatch}
-                className="btn-primary-action"
-                style={{ padding: '10px 22px', fontSize: '0.95rem' }}
+                className="btn-batch-save-primary"
+                style={{
+                  minWidth: '160px',
+                  padding: '10px 28px',
+                  fontSize: '0.92rem',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
               >
-                {savingBatch ? 'Saving...' : '💾 Save Activities Configuration'}
+                {savingBatch ? 'Saving...' : 'Save'}
               </button>
             </div>
           </form>
@@ -1179,7 +1129,7 @@ export default function RankSelectionTab({ unit = '3AB', cycleYear = '2026-2027'
                 className="btn-primary-action"
                 style={{ background: 'var(--navy, #1a237e)' }}
               >
-                🖨️ Send to Printer (PDF)
+                Send to Printer (PDF)
               </button>
               <button
                 type="button"

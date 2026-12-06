@@ -4,9 +4,29 @@ const selectionService = require('./selection.service');
 // CANDIDATE CONTROLLER HANDLERS
 // -------------------------------------------------------------
 
+async function sendCandidateRegisterOtp(req, res, next) {
+  try {
+    const { name, admissionNo, email, unit, cycleYear } = req.body;
+    const result = await selectionService.sendCandidateRegistrationOtp({
+      name,
+      admissionNo,
+      email,
+      unit: unit || '3AB',
+      cycleYear: cycleYear || '2026-2027',
+    });
+    res.status(200).json({
+      success: true,
+      message: result.message,
+      data: result,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
 async function registerCandidate(req, res, next) {
   try {
-    const { name, admissionNo, email, dob, department, password, confirmPassword, unit, cycleYear } =
+    const { name, admissionNo, email, dob, department, password, confirmPassword, otp, unit, cycleYear } =
       req.body;
 
     const result = await selectionService.registerApplicant({
@@ -17,6 +37,7 @@ async function registerCandidate(req, res, next) {
       department,
       password,
       confirmPassword,
+      otp,
       unit: unit || '3AB',
       cycleYear: cycleYear || '2026-2027',
     });
@@ -520,6 +541,7 @@ async function updatePipeline2Settings(req, res, next) {
 
 module.exports = {
   // Candidate
+  sendCandidateRegisterOtp,
   registerCandidate,
   loginCandidate,
   resetCandidatePassword,

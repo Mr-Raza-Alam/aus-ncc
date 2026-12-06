@@ -1502,16 +1502,19 @@ const CLUSTER_PRESETS = [
 ];
 
 const EMPTY_TEST_FORM = {
-  title: 'B-Certificate Assessment Test: Foot Drill, Weapon Training (WT) & FC/BC',
+  title: 'B-Certificate Assessment Test: Weapon Training (WT)',
   type: 'unit_test', // 'mock' (self-paced) | 'unit_test' (scheduled official)
   targetBatch: '2', // 'all' | '1' | '2' | '3'
   targetYear: '2',
   targetCert: 'B',
-  scopeMode: 'cluster', // 'full' | 'cluster' | 'single'
-  selectedSubjects: ['DRILL', 'WEAPON', 'FC_BC'], // default multi-subject cluster
-  subjectScope: 'cluster', // 'all' | 'cluster' | single subjectCode
+  scopeMode: 'single', // 'single' | 'cluster' | 'full'
+  selectedSubjects: ['WEAPON'], // selected subjects
+  subjectScope: 'WEAPON', // 'all' | 'cluster' | single subjectCode
   duration: 45,
   passPercent: 50,
+  examDate: new Date().toISOString().slice(0, 10),
+  startTime: '10:00',
+  endTime: '11:00',
   startDate: '',
   endDate: '',
   status: 'draft', // 'draft' by default (prevents accidental premature publishing)
@@ -1595,10 +1598,16 @@ function TestsTab({ onBanner }) {
     const yr = t.targetYear || '2';
     const isCluster = (t.subjectCodes && t.subjectCodes.length > 1) || t.scopeMode === 'cluster';
     const isSingle = (t.subjectCodes && t.subjectCodes.length === 1) || (t.subjectCode && t.subjectCode !== 'all' && t.subjectCode !== 'cluster');
-    const scopeMode = isCluster ? 'cluster' : (isSingle ? 'single' : 'full');
+    const scopeMode = isSingle ? 'single' : (isCluster ? 'cluster' : 'full');
     const selectedSubjects = t.subjectCodes && t.subjectCodes.length > 0
       ? t.subjectCodes
-      : (isSingle ? [t.subjectCode] : ['DRILL', 'WEAPON', 'FC_BC']);
+      : (isSingle ? [t.subjectCode || 'WEAPON'] : ['DRILL', 'WEAPON', 'FC_BC']);
+
+    const startISO = t.schedule?.startDate ? new Date(t.schedule.startDate).toISOString() : (t.startDate || '');
+    const endISO = t.schedule?.endDate ? new Date(t.schedule.endDate).toISOString() : (t.endDate || '');
+    const examDate = startISO ? startISO.slice(0, 10) : new Date().toISOString().slice(0, 10);
+    const startTime = startISO && startISO.length >= 16 ? startISO.slice(11, 16) : '10:00';
+    const endTime = endISO && endISO.length >= 16 ? endISO.slice(11, 16) : '11:00';
 
     setForm({
       title: t.title || '',
@@ -1611,8 +1620,11 @@ function TestsTab({ onBanner }) {
       subjectScope: isSingle ? (t.subjectCode || selectedSubjects[0]) : (isCluster ? 'cluster' : 'all'),
       duration: t.durationMinutes || t.duration || 45,
       passPercent: t.passPercentage || t.passPercent || 50,
-      startDate: t.schedule?.startDate ? new Date(t.schedule.startDate).toISOString().slice(0, 16) : (t.startDate?.slice(0, 16) || ''),
-      endDate: t.schedule?.endDate ? new Date(t.schedule.endDate).toISOString().slice(0, 16) : (t.endDate?.slice(0, 16) || ''),
+      examDate,
+      startTime,
+      endTime,
+      startDate: startISO ? startISO.slice(0, 16) : '',
+      endDate: endISO ? endISO.slice(0, 16) : '',
       status: t.status || 'published',
       questionSource: t.questionIds?.length ? 'manual_select' : 'bank_auto',
       autoCount: t.questions?.length || 20,
@@ -1725,6 +1737,19 @@ function TestsTab({ onBanner }) {
         finalSubjectName = s ? s.name : form.subjectScope;
       }
 
+      // Compute dates for unit_test
+      let calculatedStartDate = undefined;
+      let calculatedEndDate = undefined;
+      if (form.type === 'unit_test') {
+        if (form.examDate) {
+          calculatedStartDate = `${form.examDate}T${form.startTime || '10:00'}:00`;
+          calculatedEndDate = `${form.examDate}T${form.endTime || '11:00'}:00`;
+        } else if (form.startDate && form.endDate) {
+          calculatedStartDate = form.startDate;
+          calculatedEndDate = form.endDate;
+        }
+      }
+
       const payload = {
         title: form.title.trim(),
         type: form.type === 'mock' ? 'mock' : 'unit_test',
@@ -1736,8 +1761,8 @@ function TestsTab({ onBanner }) {
         subjectName: finalSubjectName,
         durationMinutes: Number(form.duration),
         passPercentage: Number(form.passPercent),
-        startDate: form.type === 'unit_test' && form.startDate ? form.startDate : undefined,
-        endDate: form.type === 'unit_test' && form.endDate ? form.endDate : undefined,
+        startDate: calculatedStartDate,
+        endDate: calculatedEndDate,
         status: form.status,
         antiCheat: {
           shuffleQuestions: form.shuffleQuestions,
@@ -1909,11 +1934,11 @@ function TestsTab({ onBanner }) {
                 </select>
               </div>
 
-              {/* Subject Scope Architecture (3 Modes: Modular Cluster, Full Syllabus, Single Subject) */}
+              {/* Test Syllabus Architecture (3 Modes in order: Single Subject, Cluster-Subjects, Full-Syllabus) */}
               <div className="form-group full-width" style={{ marginTop: 6, marginBottom: 14 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 6 }}>
                   <label className="form-label" style={{ margin: 0, fontWeight: 700 }}>
-                    Syllabus Scope &amp; Subject Selection *
+                    Test Syllabus *
                   </label>
                   {form.scopeMode === 'cluster' && (
                     <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--navy, #1a237e)', background: '#eef2ff', padding: '3px 10px', borderRadius: 4 }}>
@@ -1922,14 +1947,30 @@ function TestsTab({ onBanner }) {
                   )}
                 </div>
 
-                {/* 3 Scope Mode Tabs */}
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 8, marginBottom: 12 }}>
+                {/* 3 Modes in exact order: Single Subject | Cluster-Subjects | Full-Syllabus */}
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 8, marginBottom: 12 }}>
+                  <button
+                    type="button"
+                    className={`category-pill${form.scopeMode === 'single' ? ' active' : ''}`}
+                    style={{ textAlign: 'center', padding: '9px 12px', fontSize: '0.82rem', borderRadius: 8, border: '1.5px solid', fontWeight: 600 }}
+                    onClick={() => {
+                      const singleCode = form.selectedSubjects?.[0] || 'WEAPON';
+                      setForm(prev => ({
+                        ...prev,
+                        scopeMode: 'single',
+                        subjectScope: singleCode,
+                        title: generateTestSuggestedTitle(prev.type, prev.targetBatch, 'single', [], singleCode),
+                      }));
+                    }}>
+                    Single Subject
+                  </button>
+
                   <button
                     type="button"
                     className={`category-pill${form.scopeMode === 'cluster' ? ' active' : ''}`}
                     style={{ textAlign: 'center', padding: '9px 12px', fontSize: '0.82rem', borderRadius: 8, border: '1.5px solid', fontWeight: 600 }}
                     onClick={() => {
-                      const curSelected = form.selectedSubjects?.length ? form.selectedSubjects : ['DRILL', 'WEAPON', 'FC_BC'];
+                      const curSelected = form.selectedSubjects?.length ? form.selectedSubjects : ['WEAPON', 'DRILL'];
                       setForm(prev => ({
                         ...prev,
                         scopeMode: 'cluster',
@@ -1938,7 +1979,7 @@ function TestsTab({ onBanner }) {
                         title: generateTestSuggestedTitle(prev.type, prev.targetBatch, 'cluster', curSelected),
                       }));
                     }}>
-                    🎯 Modular Cluster (Multi-Select)
+                    Cluster-Subjects
                   </button>
 
                   <button
@@ -1953,236 +1994,11 @@ function TestsTab({ onBanner }) {
                         title: generateTestSuggestedTitle(prev.type, prev.targetBatch, 'full', []),
                       }));
                     }}>
-                    🌐 Full Syllabus (All 15 Subjects)
-                  </button>
-
-                  <button
-                    type="button"
-                    className={`category-pill${form.scopeMode === 'single' ? ' active' : ''}`}
-                    style={{ textAlign: 'center', padding: '9px 12px', fontSize: '0.82rem', borderRadius: 8, border: '1.5px solid', fontWeight: 600 }}
-                    onClick={() => {
-                      const singleCode = form.selectedSubjects?.[0] || 'WEAPON';
-                      setForm(prev => ({
-                        ...prev,
-                        scopeMode: 'single',
-                        subjectScope: singleCode,
-                        title: generateTestSuggestedTitle(prev.type, prev.targetBatch, 'single', [], singleCode),
-                      }));
-                    }}>
-                    📖 Single Subject Focus
+                    Full-Syllabus
                   </button>
                 </div>
 
-                {/* Mode 1: Modular Cluster (CTO Sir's Feature) */}
-                {form.scopeMode === 'cluster' && (
-                  <div style={{ background: '#f8fafc', border: '1.5px solid #cbd5e1', borderRadius: 8, padding: '10px 14px' }}>
-                    {/* Compact Summary Header Bar */}
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                        <span style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--navy, #1a237e)' }}>
-                          🎯 Active Cluster ({form.selectedSubjects.length} Subjects):
-                        </span>
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-                          {form.selectedSubjects.length === 0 ? (
-                            <span style={{ fontSize: '0.78rem', color: '#b91c1c', fontWeight: 600 }}>
-                              ⚠️ None selected — click button to choose subjects
-                            </span>
-                          ) : (
-                            form.selectedSubjects.map(code => {
-                              const s = ALL_NCC_SUBJECTS.find(sub => sub.code === code);
-                              const isCommon = NCC_COMMON_SUBJECTS.some(sub => sub.code === code);
-                              return (
-                                <span
-                                  key={code}
-                                  className={isCommon ? 'badge badge-blue' : 'badge badge-purple'}
-                                  style={{ fontSize: '0.72rem', padding: '2px 8px' }}>
-                                  {s ? s.name.split(' (')[0] : code}
-                                </span>
-                              );
-                            })
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Toggle / Hit Button */}
-                      <button
-                        type="button"
-                        className={showClusterPicker ? 'btn-secondary' : 'btn-primary'}
-                        style={{ fontSize: '0.78rem', padding: '5px 12px', borderRadius: 6 }}
-                        onClick={() => setShowClusterPicker(prev => !prev)}>
-                        {showClusterPicker ? '▲ Hide Subject Options' : '▼ Choose / Edit Subjects ▾'}
-                      </button>
-                    </div>
-
-                    {/* Expandable Subject Selection Drawer (Only appears when Admin hits the button!) */}
-                    {showClusterPicker && (
-                      <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid #e2e8f0' }}>
-                        {/* Quick Presets Strip */}
-                        <div style={{ marginBottom: 12 }}>
-                          <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 6 }}>
-                            ⚡ 1-Click Fast Presets:
-                          </div>
-                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
-                            {CLUSTER_PRESETS.map((p, pIdx) => (
-                              <button
-                                key={pIdx}
-                                type="button"
-                                className="btn-icon"
-                                style={{ fontSize: '0.74rem', padding: '4px 10px', background: '#fff', borderRadius: 6 }}
-                                onClick={() => {
-                                  setForm(prev => ({
-                                    ...prev,
-                                    selectedSubjects: p.codes,
-                                    title: generateTestSuggestedTitle(prev.type, prev.targetBatch, 'cluster', p.codes),
-                                  }));
-                                }}>
-                                {p.label}
-                              </button>
-                            ))}
-                            <button
-                              type="button"
-                              className="btn-icon"
-                              style={{ fontSize: '0.74rem', padding: '4px 10px', color: '#c62828', borderColor: '#fca5a5' }}
-                              onClick={() => {
-                                setForm(prev => ({
-                                  ...prev,
-                                  selectedSubjects: [],
-                                  title: generateTestSuggestedTitle(prev.type, prev.targetBatch, 'cluster', []),
-                                }));
-                              }}>
-                              🧹 Clear Selection
-                            </button>
-                          </div>
-                        </div>
-
-                        {/* Part I: Common Subjects */}
-                        <div style={{ marginBottom: 12 }}>
-                          <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--navy, #1a237e)', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
-                            <span>📘 Part I: Common Subjects (10)</span>
-                            <span style={{ fontSize: '0.7rem', color: '#64748b', fontWeight: 500 }}>
-                              ({form.selectedSubjects.filter(code => NCC_COMMON_SUBJECTS.some(s => s.code === code)).length} selected)
-                            </span>
-                          </div>
-                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 6 }}>
-                            {NCC_COMMON_SUBJECTS.map(subj => {
-                              const isChecked = form.selectedSubjects.includes(subj.code);
-                              return (
-                                <label
-                                  key={subj.code}
-                                  style={{
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    gap: 7,
-                                    padding: '5px 8px',
-                                    borderRadius: 6,
-                                    border: isChecked ? '1.5px solid #2563eb' : '1px solid #e2e8f0',
-                                    background: isChecked ? '#eff6ff' : '#ffffff',
-                                    cursor: 'pointer',
-                                    fontSize: '0.76rem',
-                                    color: isChecked ? '#1e40af' : '#334155',
-                                    fontWeight: isChecked ? 600 : 400,
-                                    transition: 'all 0.15s ease',
-                                  }}>
-                                  <input
-                                    type="checkbox"
-                                    checked={isChecked}
-                                    onChange={() => {
-                                      const updated = isChecked
-                                        ? form.selectedSubjects.filter(c => c !== subj.code)
-                                        : [...form.selectedSubjects, subj.code];
-                                      setForm(prev => ({
-                                        ...prev,
-                                        selectedSubjects: updated,
-                                        title: generateTestSuggestedTitle(prev.type, prev.targetBatch, 'cluster', updated),
-                                      }));
-                                    }}
-                                  />
-                                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                    {subj.name}
-                                  </span>
-                                </label>
-                              );
-                            })}
-                          </div>
-                        </div>
-
-                        {/* Part II: Specialised Army Wing */}
-                        <div style={{ marginBottom: 12 }}>
-                          <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#9d174d', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
-                            <span>🎖️ Part II: Specialised Army Wing (5)</span>
-                            <span style={{ fontSize: '0.7rem', color: '#64748b', fontWeight: 500 }}>
-                              ({form.selectedSubjects.filter(code => NCC_SPECIALISED_SUBJECTS.some(s => s.code === code)).length} selected)
-                            </span>
-                          </div>
-                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 6 }}>
-                            {NCC_SPECIALISED_SUBJECTS.map(subj => {
-                              const isChecked = form.selectedSubjects.includes(subj.code);
-                              return (
-                                <label
-                                  key={subj.code}
-                                  style={{
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    gap: 7,
-                                    padding: '5px 8px',
-                                    borderRadius: 6,
-                                    border: isChecked ? '1.5px solid #db2777' : '1px solid #e2e8f0',
-                                    background: isChecked ? '#fdf2f8' : '#ffffff',
-                                    cursor: 'pointer',
-                                    fontSize: '0.76rem',
-                                    color: isChecked ? '#9d174d' : '#334155',
-                                    fontWeight: isChecked ? 600 : 400,
-                                    transition: 'all 0.15s ease',
-                                  }}>
-                                  <input
-                                    type="checkbox"
-                                    checked={isChecked}
-                                    onChange={() => {
-                                      const updated = isChecked
-                                        ? form.selectedSubjects.filter(c => c !== subj.code)
-                                        : [...form.selectedSubjects, subj.code];
-                                      setForm(prev => ({
-                                        ...prev,
-                                        selectedSubjects: updated,
-                                        title: generateTestSuggestedTitle(prev.type, prev.targetBatch, 'cluster', updated),
-                                      }));
-                                    }}
-                                  />
-                                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                    {subj.name}
-                                  </span>
-                                </label>
-                              );
-                            })}
-                          </div>
-                        </div>
-
-                        {/* Close / Done Bar */}
-                        <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: 6 }}>
-                          <button
-                            type="button"
-                            className="btn-secondary"
-                            style={{ fontSize: '0.76rem', padding: '4px 14px' }}
-                            onClick={() => setShowClusterPicker(false)}>
-                            ✓ Done Selecting ({form.selectedSubjects.length} Chosen)
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* Mode 2: Full Syllabus */}
-                {form.scopeMode === 'full' && (
-                  <div style={{ background: '#f0fdf4', border: '1.5px solid #bbf7d0', borderRadius: 8, padding: '12px 16px', fontSize: '0.82rem', color: '#166534', display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <span style={{ fontSize: '1.3rem' }}>🌐</span>
-                    <span>
-                      <strong>Comprehensive Directorate Mock:</strong> Questions will be selected evenly across all 15 Common &amp; Specialised subjects, replicating the official B/C Certificate Directorate Board Examination paper.
-                    </span>
-                  </div>
-                )}
-
-                {/* Mode 3: Single Subject Focus */}
+                {/* Mode 1: Single Subject Focus */}
                 {form.scopeMode === 'single' && (
                   <div style={{ background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: 8, padding: '12px 14px' }}>
                     <label className="form-label">Select Target NCC Subject *</label>
@@ -2194,6 +2010,7 @@ function TestsTab({ onBanner }) {
                         setForm(prev => ({
                           ...prev,
                           subjectScope: subj,
+                          selectedSubjects: [subj],
                           title: generateTestSuggestedTitle(prev.type, prev.targetBatch, 'single', [], subj),
                         }));
                       }}>
@@ -2208,6 +2025,155 @@ function TestsTab({ onBanner }) {
                         ))}
                       </optgroup>
                     </select>
+                  </div>
+                )}
+
+                {/* Mode 2: Cluster-Subjects (Same subjects dropdown list with checkbox prepended against each option) */}
+                {form.scopeMode === 'cluster' && (
+                  <div style={{ background: '#f8fafc', border: '1.5px solid #cbd5e1', borderRadius: 8, padding: '12px 14px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, flexWrap: 'wrap', gap: 6 }}>
+                      <span style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--navy, #1a237e)' }}>
+                        Select Multiple Subjects for Test Syllabus:
+                      </span>
+                      <div style={{ display: 'flex', gap: 6 }}>
+                        <button
+                          type="button"
+                          className="btn-icon"
+                          style={{ fontSize: '0.74rem', padding: '3px 8px', background: '#fff', borderRadius: 5 }}
+                          onClick={() => {
+                            const allCodes = ALL_NCC_SUBJECTS.map(s => s.code);
+                            setForm(prev => ({
+                              ...prev,
+                              selectedSubjects: allCodes,
+                              title: generateTestSuggestedTitle(prev.type, prev.targetBatch, 'cluster', allCodes),
+                            }));
+                          }}>
+                          Select All
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-icon"
+                          style={{ fontSize: '0.74rem', padding: '3px 8px', color: '#c62828', borderColor: '#fca5a5', background: '#fff', borderRadius: 5 }}
+                          onClick={() => {
+                            setForm(prev => ({
+                              ...prev,
+                              selectedSubjects: [],
+                              title: generateTestSuggestedTitle(prev.type, prev.targetBatch, 'cluster', []),
+                            }));
+                          }}>
+                          Clear
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Part I: Common Subjects */}
+                    <div style={{ marginBottom: 12 }}>
+                      <div style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--navy, #1a237e)', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <span>Part I: Common Subjects ({NCC_COMMON_SUBJECTS.length})</span>
+                        <span style={{ fontSize: '0.7rem', color: '#64748b', fontWeight: 500 }}>
+                          ({form.selectedSubjects.filter(code => NCC_COMMON_SUBJECTS.some(s => s.code === code)).length} selected)
+                        </span>
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 6 }}>
+                        {NCC_COMMON_SUBJECTS.map(subj => {
+                          const isChecked = form.selectedSubjects.includes(subj.code);
+                          return (
+                            <label
+                              key={subj.code}
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: 8,
+                                padding: '6px 10px',
+                                borderRadius: 6,
+                                border: isChecked ? '1.5px solid #2563eb' : '1px solid #cbd5e1',
+                                background: isChecked ? '#eff6ff' : '#ffffff',
+                                cursor: 'pointer',
+                                fontSize: '0.78rem',
+                                color: isChecked ? '#1e40af' : '#334155',
+                                fontWeight: isChecked ? 600 : 400,
+                              }}>
+                              <input
+                                type="checkbox"
+                                checked={isChecked}
+                                onChange={() => {
+                                  const updated = isChecked
+                                    ? form.selectedSubjects.filter(c => c !== subj.code)
+                                    : [...form.selectedSubjects, subj.code];
+                                  setForm(prev => ({
+                                    ...prev,
+                                    selectedSubjects: updated,
+                                    title: generateTestSuggestedTitle(prev.type, prev.targetBatch, 'cluster', updated),
+                                  }));
+                                }}
+                              />
+                              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                {subj.name}
+                              </span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Part II: Specialised Army Wing */}
+                    <div>
+                      <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#9d174d', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <span>Part II: Specialised Army Wing ({NCC_SPECIALISED_SUBJECTS.length})</span>
+                        <span style={{ fontSize: '0.7rem', color: '#64748b', fontWeight: 500 }}>
+                          ({form.selectedSubjects.filter(code => NCC_SPECIALISED_SUBJECTS.some(s => s.code === code)).length} selected)
+                        </span>
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 6 }}>
+                        {NCC_SPECIALISED_SUBJECTS.map(subj => {
+                          const isChecked = form.selectedSubjects.includes(subj.code);
+                          return (
+                            <label
+                              key={subj.code}
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: 8,
+                                padding: '6px 10px',
+                                borderRadius: 6,
+                                border: isChecked ? '1.5px solid #db2777' : '1px solid #cbd5e1',
+                                background: isChecked ? '#fdf2f8' : '#ffffff',
+                                cursor: 'pointer',
+                                fontSize: '0.78rem',
+                                color: isChecked ? '#9d174d' : '#334155',
+                                fontWeight: isChecked ? 600 : 400,
+                              }}>
+                              <input
+                                type="checkbox"
+                                checked={isChecked}
+                                onChange={() => {
+                                  const updated = isChecked
+                                    ? form.selectedSubjects.filter(c => c !== subj.code)
+                                    : [...form.selectedSubjects, subj.code];
+                                  setForm(prev => ({
+                                    ...prev,
+                                    selectedSubjects: updated,
+                                    title: generateTestSuggestedTitle(prev.type, prev.targetBatch, 'cluster', updated),
+                                  }));
+                                }}
+                              />
+                              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                {subj.name}
+                              </span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Mode 3: Full-Syllabus */}
+                {form.scopeMode === 'full' && (
+                  <div style={{ background: '#f0fdf4', border: '1.5px solid #bbf7d0', borderRadius: 8, padding: '12px 16px', fontSize: '0.82rem', color: '#166534', display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <span>
+                      <strong>Full Syllabus Board Examination:</strong> Questions will be selected evenly across all 15 Common &amp; Specialised subjects, replicating the official B/C Certificate Directorate Board Examination paper.
+                    </span>
                   </div>
                 )}
               </div>
@@ -2227,28 +2193,52 @@ function TestsTab({ onBanner }) {
               {/* Conditional Schedule Window */}
               {form.type === 'unit_test' ? (
                 <>
-                  <div className="form-group">
-                    <label className="form-label">Exam Window Start Date & Time *</label>
-                    <input
-                      className="form-input"
-                      type="datetime-local"
-                      required={form.type === 'unit_test'}
-                      value={form.startDate}
-                      onChange={e => setF('startDate', e.target.value)}
-                    />
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 12, gridColumn: '1 / -1' }}>
+                    <div className="form-group" style={{ margin: 0 }}>
+                      <label className="form-label">Date *</label>
+                      <input
+                        className="form-input"
+                        type="date"
+                        required={form.type === 'unit_test'}
+                        value={form.examDate || ''}
+                        onChange={e => setF('examDate', e.target.value)}
+                      />
+                    </div>
+                    <div className="form-group" style={{ margin: 0 }}>
+                      <label className="form-label">Start Time *</label>
+                      <input
+                        className="form-input"
+                        type="time"
+                        required={form.type === 'unit_test'}
+                        value={form.startTime || '10:00'}
+                        onChange={e => setF('startTime', e.target.value)}
+                      />
+                    </div>
+                    <div className="form-group" style={{ margin: 0 }}>
+                      <label className="form-label">End Time *</label>
+                      <input
+                        className="form-input"
+                        type="time"
+                        required={form.type === 'unit_test'}
+                        value={form.endTime || '11:00'}
+                        onChange={e => setF('endTime', e.target.value)}
+                      />
+                    </div>
                   </div>
-                  <div className="form-group">
-                    <label className="form-label">Exam Window End Date & Time *</label>
-                    <input
-                      className="form-input"
-                      type="datetime-local"
-                      required={form.type === 'unit_test'}
-                      value={form.endDate}
-                      onChange={e => setF('endDate', e.target.value)}
-                    />
-                  </div>
-                  <div className="form-group full-width" style={{ margin: '-6px 0 10px', fontSize: '0.78rem', color: '#1a237e' }}>
-                    🕒 Cadets can only attempt this unit test between the Start and End dates specified above.
+                  <div className="form-group full-width" style={{ marginTop: 6, marginBottom: 10 }}>
+                    <div style={{
+                      background: '#f8fafc',
+                      border: '1px solid #cbd5e1',
+                      borderRadius: '6px',
+                      padding: '8px 12px',
+                      fontSize: '0.8rem',
+                      color: 'var(--navy, #1a237e)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '8px'
+                    }}>
+                      <span>Cadets will be notified of the scheduled Unit Test on the specified date and time window.</span>
+                    </div>
                   </div>
                 </>
               ) : (

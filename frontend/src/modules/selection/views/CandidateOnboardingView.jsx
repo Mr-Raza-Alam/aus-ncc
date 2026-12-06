@@ -70,7 +70,11 @@ export default function CandidateOnboardingView() {
   };
 
   const handleProceedToDashboard = () => {
-    navigate('/selection/dashboard');
+    navigate('/selection/dashboard', {
+      state: {
+        flashMessage: 'Profile completed! Check your email for your Chest Number.',
+      },
+    });
   };
 
   const displayGender = form.gender === 'M' ? 'Male' : 'Female';
@@ -279,7 +283,7 @@ export default function CandidateOnboardingView() {
                 className="btn-military-primary"
                 style={{ maxWidth: '320px', margin: '0 auto', display: 'block' }}
               >
-                Go to Candidate Dashboard →
+                Proceed to Dashboard →
               </button>
             </div>
           )}

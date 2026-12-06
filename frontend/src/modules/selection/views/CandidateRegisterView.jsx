@@ -15,7 +15,10 @@ export default function CandidateRegisterView() {
   const [checkingStatus, setCheckingStatus] = useState(true);
   const [isRegistrationOpen, setIsRegistrationOpen] = useState(true);
   const [cadetBatch, setCadetBatch] = useState('2026-2029');
-  const [showStagesModal, setShowStagesModal] = useState(false);
+  const [otpStep, setOtpStep] = useState(false);
+  const [otp, setOtp] = useState('');
+  const [otpInfo, setOtpInfo] = useState('');
+  const [resendTimer, setResendTimer] = useState(0);
 
   const [form, setForm] = useState({
     name: '',
@@ -78,14 +81,21 @@ export default function CandidateRegisterView() {
     'Other Undergraduate Department',
   ];
 
+  useEffect(() => {
+    if (resendTimer <= 0) return undefined;
+    const t = setTimeout(() => setResendTimer((prev) => prev - 1), 1000);
+    return () => clearTimeout(t);
+  }, [resendTimer]);
+
   const handleChange = (e) => {
     setForm({ ...form, [e.target.name]: e.target.value });
     if (error) setError('');
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const handleSendOtp = async (e) => {
+    if (e) e.preventDefault();
     setError('');
+    setOtpInfo('');
 
     if (
       !form.name ||
@@ -112,7 +122,41 @@ export default function CandidateRegisterView() {
 
     try {
       setLoading(true);
-      const res = await selectionApi.candidateRegister({ ...form, unit: selectedUnit });
+      const res = await selectionApi.sendCandidateRegisterOtp({
+        name: form.name.trim(),
+        admissionNo: form.admissionNo.trim(),
+        email: form.email.trim(),
+        unit: selectedUnit,
+      });
+      setOtpStep(true);
+      setOtp('');
+      setOtpInfo(res.message || `4-digit OTP sent to ${form.email.trim()}.`);
+      setResendTimer(60);
+    } catch (err) {
+      setError(
+        err.response?.data?.message || 'Could not send verification OTP. Please check your details.'
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleVerifyAndRegister = async (e) => {
+    e.preventDefault();
+    setError('');
+
+    if (!/^\d{4}$/.test(otp.trim())) {
+      setError('Please enter the 4-digit OTP sent to your email.');
+      return;
+    }
+
+    try {
+      setLoading(true);
+      const res = await selectionApi.candidateRegister({
+        ...form,
+        otp: otp.trim(),
+        unit: selectedUnit,
+      });
       if (res.success && res.data) {
         localStorage.setItem('aus_ncc_candidate_token', res.data.token);
         localStorage.setItem('aus_ncc_candidate', JSON.stringify(res.data.applicant));
@@ -120,7 +164,7 @@ export default function CandidateRegisterView() {
       }
     } catch (err) {
       setError(
-        err.response?.data?.message || 'Registration failed. Please check your details and try again.'
+        err.response?.data?.message || 'OTP verification failed. Please check the code and try again.'
       );
     } finally {
       setLoading(false);
@@ -137,14 +181,9 @@ export default function CandidateRegisterView() {
         <div className="candidate-auth-card">
           <div className="candidate-auth-header">
             <h2>New Cadet Enrollment Registration</h2>
-            <button
-              type="button"
-              className="stage-pill-btn"
-              onClick={() => setShowStagesModal(true)}
-              title="Click to view the 5-stage selection lifecycle"
-            >
-              Stage 1 of 5: Candidate Registration ℹ️
-            </button>
+            <p className="subtitle" style={{ margin: '4px 0 0', fontSize: '0.88rem', color: '#64748b' }}>
+              {unitDisplayName} • {cadetBatch} Intake
+            </p>
           </div>
 
           {error && <div className="alert-banner error">{error}</div>}
@@ -200,105 +239,158 @@ export default function CandidateRegisterView() {
             </div>
           ) : (
             <>
-              <form onSubmit={handleSubmit} className="candidate-form">
-                <div className="form-group">
-                  <label>Full Name (as per University Records) *</label>
-                  <input
-                    type="text"
-                    name="name"
-                    placeholder="e.g. Rahul Sharma"
-                    value={form.name}
-                    onChange={handleChange}
-                    required
-                  />
-                </div>
-
-                <div className="form-row">
+              {!otpStep ? (
+                <form onSubmit={handleSendOtp} className="candidate-form">
                   <div className="form-group">
-                    <label>University Admission / Student ID *</label>
+                    <label>Full Name (as per University Records) *</label>
                     <input
                       type="text"
-                      name="admissionNo"
-                      placeholder="e.g. 2026010482"
-                      value={form.admissionNo}
+                      name="name"
+                      placeholder="e.g. Rahul Sharma"
+                      value={form.name}
                       onChange={handleChange}
                       required
                     />
                   </div>
 
+                  <div className="form-row">
+                    <div className="form-group">
+                      <label>University Admission / Student ID *</label>
+                      <input
+                        type="text"
+                        name="admissionNo"
+                        placeholder="e.g. 2026010482"
+                        value={form.admissionNo}
+                        onChange={handleChange}
+                        required
+                      />
+                    </div>
+
+                    <div className="form-group">
+                      <label>Date of Birth *</label>
+                      <input
+                        type="date"
+                        name="dob"
+                        value={form.dob}
+                        onChange={handleChange}
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <div className="form-row">
+                    <div className="form-group">
+                      <label>Email Address * (legitimate email)</label>
+                      <input
+                        type="email"
+                        name="email"
+                        placeholder="e.g. name@aus.ac.in or gmail.com"
+                        value={form.email}
+                        onChange={handleChange}
+                        required
+                      />
+                    </div>
+
+                    <div className="form-group">
+                      <label>Academic Department *</label>
+                      <select
+                        name="department"
+                        value={form.department}
+                        onChange={handleChange}
+                        required
+                      >
+                        <option value="">-- Select Your Department --</option>
+                        {departments.map((dept) => (
+                          <option key={dept} value={dept}>
+                            {dept}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="form-row">
+                    <div className="form-group">
+                      <label>Create Password *</label>
+                      <input
+                        type="password"
+                        name="password"
+                        placeholder="Minimum 6 characters"
+                        value={form.password}
+                        onChange={handleChange}
+                        required
+                      />
+                    </div>
+
+                    <div className="form-group">
+                      <label>Confirm Password *</label>
+                      <input
+                        type="password"
+                        name="confirmPassword"
+                        placeholder="Re-type password"
+                        value={form.confirmPassword}
+                        onChange={handleChange}
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <button type="submit" className="btn-military-primary" disabled={loading}>
+                    {loading ? 'Sending Verification OTP...' : 'Verify Email & Proceed →'}
+                  </button>
+                </form>
+              ) : (
+                <form onSubmit={handleVerifyAndRegister} className="candidate-form">
+                  {otpInfo && <div className="alert-banner success">{otpInfo}</div>}
+
                   <div className="form-group">
-                    <label>Date of Birth *</label>
+                    <label>Enter 4-Digit Email OTP *</label>
                     <input
-                      type="date"
-                      name="dob"
-                      value={form.dob}
-                      onChange={handleChange}
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={4}
+                      placeholder="Enter 4-digit OTP"
+                      value={otp}
+                      onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                      style={{ fontSize: '1.25rem', letterSpacing: '0.45em', textAlign: 'center', fontWeight: 700 }}
                       required
+                      autoFocus
                     />
-                  </div>
-                </div>
-
-                <div className="form-row">
-                  <div className="form-group">
-                    <label>Email Address * (legitimate email)</label>
-                    <input
-                      type="email"
-                      name="email"
-                      placeholder="e.g. name@aus.ac.in or gmail.com"
-                      value={form.email}
-                      onChange={handleChange}
-                      required
-                    />
+                    <span className="field-hint">
+                      Code sent to <strong>{form.email}</strong> (valid for 5 minutes).
+                    </span>
                   </div>
 
-                  <div className="form-group">
-                    <label>Academic Department *</label>
-                    <select
-                      name="department"
-                      value={form.department}
-                      onChange={handleChange}
-                      required
+                  <button type="submit" className="btn-military-primary" disabled={loading}>
+                    {loading ? 'Verifying & Creating Profile...' : 'Verify OTP & Continue →'}
+                  </button>
+
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '12px', fontSize: '0.88rem' }}>
+                    <button
+                      type="button"
+                      className="auth-link"
+                      style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
+                      onClick={() => {
+                        setOtpStep(false);
+                        setError('');
+                        setOtpInfo('');
+                      }}
                     >
-                      <option value="">-- Select Your Department --</option>
-                      {departments.map((dept) => (
-                        <option key={dept} value={dept}>
-                          {dept}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
+                      ← Edit Details
+                    </button>
 
-                <div className="form-row">
-                  <div className="form-group">
-                    <label>Create Password *</label>
-                    <input
-                      type="password"
-                      name="password"
-                      placeholder="Minimum 6 characters"
-                      value={form.password}
-                      onChange={handleChange}
-                      required
-                    />
+                    <button
+                      type="button"
+                      className="auth-link"
+                      style={{ background: 'none', border: 'none', cursor: resendTimer > 0 ? 'not-allowed' : 'pointer', padding: 0, opacity: resendTimer > 0 ? 0.6 : 1 }}
+                      disabled={resendTimer > 0 || loading}
+                      onClick={() => handleSendOtp(null)}
+                    >
+                      {resendTimer > 0 ? `Resend OTP in ${resendTimer}s` : 'Resend OTP'}
+                    </button>
                   </div>
-
-                  <div className="form-group">
-                    <label>Confirm Password *</label>
-                    <input
-                      type="password"
-                      name="confirmPassword"
-                      placeholder="Re-type password"
-                      value={form.confirmPassword}
-                      onChange={handleChange}
-                      required
-                    />
-                  </div>
-                </div>
-
-                <button type="submit" className="btn-military-primary" disabled={loading}>
-                  {loading ? 'Creating Your Profile...' : 'Register & Proceed to Onboarding →'}
-                </button>
-              </form>
+                </form>
+              )}
 
               <div className="candidate-auth-footer">
                 <p>
@@ -315,82 +407,6 @@ export default function CandidateRegisterView() {
           )}
         </div>
       </main>
-
-      {/* ── 5 Stages Modal Popup ─────────────────────────── */}
-      {showStagesModal && (
-        <div className="stages-modal-backdrop" onClick={() => setShowStagesModal(false)}>
-          <div className="stages-modal-card" onClick={(e) => e.stopPropagation()}>
-            <div className="stages-modal-header">
-              <div className="stages-modal-title-row">
-                <h3>5 Stage Selection Process</h3>
-                <button
-                  type="button"
-                  className="stages-modal-close"
-                  onClick={() => setShowStagesModal(false)}
-                  aria-label="Close"
-                >
-                  ✕
-                </button>
-              </div>
-            </div>
-
-            <div className="stages-timeline">
-              <div className="stage-step-row active">
-                <div className="stage-number-badge">1</div>
-                <div className="stage-step-content">
-                  <div className="stage-step-title-wrap">
-                    <span className="stage-step-title">Stage 1: Candidate Online Registration</span>
-                    <span className="stage-active-badge">Current Stage</span>
-                  </div>
-                  <p className="stage-step-desc">
-                    Initial profile setup, university admission number verification, academic department selection, and applicant credentials creation.
-                  </p>
-                </div>
-              </div>
-
-              <div className="stage-step-row">
-                <div className="stage-number-badge">2</div>
-                <div className="stage-step-content">
-                  <span className="stage-step-title">Stage 2: Detailed Candidate Onboarding</span>
-                  <p className="stage-step-desc">
-                    Physical measurements (height, weight, chest), medical fitness declaration, sports/extracurricular credentials, and automated Chest Number bib allocation.
-                  </p>
-                </div>
-              </div>
-
-              <div className="stage-step-row">
-                <div className="stage-number-badge">3</div>
-                <div className="stage-step-content">
-                  <span className="stage-step-title">Stage 3: Selection Day Ground Trials</span>
-                  <p className="stage-step-desc">
-                    Physical trials (Round 1: Endurance Run, Pushups, Shuttle), General Knowledge/Aptitude written test (Round 2), and Officer interview (Round 3) on Assam University Ground.
-                  </p>
-                </div>
-              </div>
-
-              <div className="stage-step-row">
-                <div className="stage-number-badge">4</div>
-                <div className="stage-step-content">
-                  <span className="stage-step-title">Stage 4: Composite Merit Assessment</span>
-                  <p className="stage-step-desc">
-                    Automated compilation of weighted scores, wing-wise merit rank calculation, and publication of the provisional selection merit list on the digital notice board.
-                  </p>
-                </div>
-              </div>
-
-              <div className="stage-step-row">
-                <div className="stage-number-badge">5</div>
-                <div className="stage-step-content">
-                  <span className="stage-step-title">Stage 5: Central Directory Induction</span>
-                  <p className="stage-step-desc">
-                    Physical document verification, DG NCC national portal record synchronisation, and official commissioning into the Central Cadet Directory as an enrolled 1st-Year NCC Cadet.
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
 
       <Footer />
     </div>

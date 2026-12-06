@@ -61,6 +61,24 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
   const [uploadingPdf, setUploadingPdf] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
   const [savingBatch, setSavingBatch] = useState(false);
+  const [syncingRank, setSyncingRank] = useState(false);
+  const [rankRefreshKey, setRankRefreshKey] = useState(0);
+
+  // Sync 2nd-Year Cadets from Directory
+  const handleSyncRankCadets = async () => {
+    try {
+      setSyncingRank(true);
+      const res = await selectionApi.syncRankCandidates({ unit: '3AB', cycleYear: '2026-2027' });
+      if (res.success) {
+        showFeedback('2nd-Year Cadets successfully synchronized from Central Directory.');
+        setRankRefreshKey((k) => k + 1);
+      }
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to sync 2nd-year cadets.');
+    } finally {
+      setSyncingRank(false);
+    }
+  };
 
   // Score editing local drafts
   const [r1Drafts, setR1Drafts] = useState({});
@@ -476,20 +494,39 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
               </p>
             </div>
           </div>
-          <div className="demography-stats-row">
-            <span className="batch-stat-pill">
-              Batch: <strong>2026–2027</strong>
-            </span>
-            {mainTab === 'intake' ? (
+          {mainTab === 'rank' ? (
+            <div className="demography-rank-quota-strip">
+              <div className="rank-quota-chips">
+                <span className="batch-stat-pill">
+                  Batch: <strong>2026–2027</strong>
+                </span>
+                <span className="quota-chip">
+                  SD / SW: <strong>1 CPL, 2 LCPL</strong>
+                </span>
+                <span className="quota-chip highlight-total">
+                  Total Rank: <strong>06</strong>
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleSyncRankCadets}
+                disabled={syncingRank}
+                className="btn-sync-cadet-record"
+                title="Synchronize 2nd-year cadets from Central Directory"
+              >
+                {syncingRank ? 'Syncing...' : 'Sync Cadet Record'}
+              </button>
+            </div>
+          ) : (
+            <div className="demography-stats-row">
+              <span className="batch-stat-pill">
+                Batch: <strong>2026–2027</strong>
+              </span>
               <span className="batch-stat-pill">
                 Total Vacancies: <strong>50</strong>
               </span>
-            ) : (
-              <span className="batch-stat-pill">
-                Total Quota: <strong>06</strong>
-              </span>
-            )}
-          </div>
+            </div>
+          )}
         </div>
 
         {/* Card 2 (40%): Sub-Service Switcher Card */}
@@ -517,7 +554,7 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
       </div>
 
       {mainTab === 'rank' ? (
-        <RankSelectionTab unit="3AB" cycleYear="2026-2027" />
+        <RankSelectionTab unit="3AB" cycleYear="2026-2027" refreshTrigger={rankRefreshKey} />
       ) : (
         <>
           {actionMessage && <div className="admin-alert success no-print">{actionMessage}</div>}

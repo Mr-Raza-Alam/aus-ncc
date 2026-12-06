@@ -4,6 +4,8 @@ import { PrivateRoute, RoleRoute } from './shared/auth/RouteGuard';
 import Layout from './components/Layout/Layout';
 
 import LandingPage from './pages/LandingPage/LandingPage';
+import QuickLinksPage from './pages/QuickLinksPage/QuickLinksPage';
+import UnitDetailPage from './pages/UnitDetailPage/UnitDetailPage';
 import SelectUnitPage from './pages/SelectUnitPage/SelectUnitPage';
 import LoginPage from './pages/LoginPage/LoginPage';
 import CadetAuthPage from './pages/CadetAuthPage/CadetAuthPage';
@@ -12,6 +14,7 @@ import ChangePasswordPage from './pages/ChangePasswordPage/ChangePasswordPage';
 import OnboardingPage from './pages/OnboardingPage/OnboardingPage';
 import DashboardPage from './pages/DashboardPage/DashboardPage';
 import CentralCadetDirectory from './pages/CentralCadetDirectory/CentralCadetDirectory';
+import AdminVendorManagementView from './pages/AdminVendorManagement/AdminVendorManagementView';
 
 import AttendanceModule from './modules/attendance';
 import OfficerSessionView from './modules/attendance/views/OfficerSessionView';
@@ -30,6 +33,11 @@ import CandidateLoginView from './modules/selection/views/CandidateLoginView';
 import CandidateForgotPasswordView from './modules/selection/views/CandidateForgotPasswordView';
 import CandidateOnboardingView from './modules/selection/views/CandidateOnboardingView';
 import CandidateDashboardView from './modules/selection/views/CandidateDashboardView';
+import VendorRegisterView from './modules/vendor/views/VendorRegisterView';
+import VendorLoginView from './modules/vendor/views/VendorLoginView';
+import VendorForgotPasswordView from './modules/vendor/views/VendorForgotPasswordView';
+import VendorOnboardingView from './modules/vendor/views/VendorOnboardingView';
+import VendorDashboardView from './modules/vendor/views/VendorDashboardView';
 
 function NotFound() {
   return (
@@ -67,6 +75,8 @@ export default function App() {
           {/* Public Routes */}
           <Route path="/" element={<LandingPage />} />
           <Route path="/entry-gate" element={<SelectUnitPage />} />
+          <Route path="/quick-links" element={<QuickLinksPage />} />
+          <Route path="/unit/:unitId" element={<UnitDetailPage />} />
           <Route path="/login/select-unit" element={<SelectUnitPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/login/cadet" element={<CadetAuthPage />} />
@@ -79,6 +89,13 @@ export default function App() {
           <Route path="/selection/forgot-password" element={<CandidateForgotPasswordView />} />
           <Route path="/selection/onboarding" element={<CandidateOnboardingView />} />
           <Route path="/selection/dashboard" element={<CandidateDashboardView />} />
+
+          {/* Vendor Refreshment & Billing Portal Routes */}
+          <Route path="/vendor/register" element={<VendorRegisterView />} />
+          <Route path="/vendor/login" element={<VendorLoginView />} />
+          <Route path="/vendor/forgot-password" element={<VendorForgotPasswordView />} />
+          <Route path="/vendor/onboarding" element={<VendorOnboardingView />} />
+          <Route path="/vendor/dashboard" element={<VendorDashboardView />} />
 
           {/* Forced Security & Onboarding Routes */}
           <Route
@@ -253,12 +270,9 @@ export default function App() {
           <Route
             path="/dashboard/users"
             element={
-              <RoleRoute roles={['lead_admin']}>
+              <RoleRoute roles={['lead_admin', 'cto']}>
                 <Layout>
-                  <PlaceholderPage
-                    title="Admin Accounts & Permissions"
-                    description="Configure officer roles, delegate module permissions, and oversee units."
-                  />
+                  <AdminVendorManagementView />
                 </Layout>
               </RoleRoute>
             }

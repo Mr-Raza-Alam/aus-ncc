@@ -1,0 +1,370 @@
+.cadet-home-container {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  padding-bottom: 40px;
+}
+
+/* ── 1. Welcome Salutation Card ───────────────────────────── */
+.cadet-salutation-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-left: 4px solid var(--navy, #1a237e);
+  border-radius: 8px;
+  padding: 20px 24px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+}
+
+.cadet-salutation-title {
+  font-size: 1.5rem;
+  font-weight: 800;
+  margin: 0 0 4px;
+  color: var(--navy, #1a237e);
+}
+
+.highlight-rank {
+  color: #b45309; /* Deep institutional amber */
+}
+
+.cadet-salutation-motto {
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: #64748b;
+  margin: 0;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+/* ── Common Section Structure ─────────────────────────────── */
+.cadet-home-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.section-title {
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--navy, #1a237e);
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ── 2. Upcoming Class ────────────────────────────────────── */
+.upcoming-class-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 20px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+}
+
+.upcoming-class-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.upcoming-info-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.info-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #64748b;
+}
+
+.info-value {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #1e293b;
+}
+
+.highlight-gold {
+  color: #b45309;
+}
+
+.upcoming-class-notice {
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  padding: 10px 14px;
+  font-size: 0.82rem;
+  color: #334155;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.notice-badge {
+  background: #b45309;
+  color: #ffffff;
+  font-size: 0.7rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  padding: 2px 6px;
+  border-radius: 4px;
+  letter-spacing: 0.04em;
+}
+
+/* ── 3. Class Routine ─────────────────────────────────────── */
+.routine-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+}
+
+.routine-table-responsive {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.routine-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 0.85rem;
+}
+
+.routine-table th {
+  background: #f8fafc;
+  color: var(--navy, #1a237e);
+  font-weight: 700;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 12px 16px;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.routine-table td {
+  padding: 14px 16px;
+  border-bottom: 1px solid #f1f5f9;
+  color: #334155;
+  vertical-align: middle;
+}
+
+.routine-table tr:last-child td {
+  border-bottom: none;
+}
+
+.time-cell {
+  font-weight: 700;
+  color: var(--navy, #1a237e);
+  white-space: nowrap;
+}
+
+/* ── 4. NCC Song (A-4 Sheet Format) ───────────────────────── */
+.ncc-song-sheet-wrapper {
+  display: flex;
+  justify-content: center;
+}
+
+.ncc-song-a4-sheet {
+  background: #ffffff;
+  border: 2px solid #cbd5e1;
+  border-radius: 6px;
+  width: 100%;
+  max-width: 680px;
+  padding: 36px 40px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.04);
+  position: relative;
+  text-align: center;
+}
+
+.a4-header-top {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: #64748b;
+  display: block;
+  margin-bottom: 6px;
+}
+
+.a4-header-title {
+  font-size: 1.55rem;
+  font-weight: 800;
+  color: var(--navy, #1a237e);
+  margin: 0 0 6px;
+}
+
+.a4-header-sub {
+  font-size: 0.78rem;
+  color: #64748b;
+  display: block;
+}
+
+.a4-header-divider {
+  width: 60px;
+  height: 2px;
+  background: #b45309;
+  margin: 14px auto 22px;
+}
+
+.a4-lyrics-content {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.lyrics-stanza p {
+  font-size: 0.95rem;
+  line-height: 1.7;
+  color: #1e293b;
+  margin: 2px 0;
+  font-family: inherit;
+}
+
+.lyrics-stanza.chorus p {
+  font-weight: 700;
+  color: var(--navy, #1a237e);
+}
+
+.a4-sheet-footer {
+  border-top: 1px solid #e2e8f0;
+  padding-top: 14px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #94a3b8;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+/* ── 5. Dress & Turnout ───────────────────────────────────── */
+.turnout-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 16px;
+}
+
+.turnout-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+  display: flex;
+  flex-direction: column;
+}
+
+.turnout-card-header {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.turnout-card-header h3 {
+  font-size: 1rem;
+  font-weight: 800;
+  margin: 0;
+}
+
+.pt-header {
+  background: #f0fdf4;
+  color: #166534;
+  border-top: 3px solid #16a34a;
+}
+
+.drill-header {
+  background: #f8fafc;
+  color: var(--navy, #1a237e);
+  border-top: 3px solid var(--navy, #1a237e);
+}
+
+.ceremonial-header {
+  background: #fffbeb;
+  color: #92400e;
+  border-top: 3px solid #d97706;
+}
+
+.turnout-tag {
+  font-size: 0.72rem;
+  font-weight: 600;
+  opacity: 0.85;
+}
+
+.turnout-card-body {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1;
+}
+
+.turnout-items-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.turnout-items-list li {
+  font-size: 0.82rem;
+  color: #334155;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.turnout-items-list li::before {
+  content: '✓';
+  color: #16a34a;
+  font-weight: 800;
+  font-size: 0.75rem;
+}
+
+.turnout-occasion {
+  font-size: 0.78rem;
+  color: #64748b;
+  line-height: 1.45;
+  margin: auto 0 0;
+  padding-top: 10px;
+  border-top: 1px dashed #e2e8f0;
+}
+
+.turnout-inspection-box {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-left: 4px solid #dc2626;
+  border-radius: 6px;
+  padding: 12px 16px;
+  font-size: 0.82rem;
+  color: #334155;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.inspection-title {
+  font-weight: 800;
+  color: #dc2626;
+  text-transform: uppercase;
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+}
+
+/* ── Responsive Mobile Styling ────────────────────────────── */
+@media (max-width: 640px) {
+  .ncc-song-a4-sheet {
+    padding: 24px 20px;
+  }
+  .lyrics-stanza p {
+    font-size: 0.88rem;
+  }
+}

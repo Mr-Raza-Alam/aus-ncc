@@ -1,9 +1,13 @@
-import { Link } from 'react-router-dom';
+import { useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../shared/auth/AuthContext';
+import CadetPortalView from '../../modules/cadet/views/CadetPortalView';
 import './DashboardPage.css';
 
 export default function DashboardPage() {
   const { user, isAdmin, isLeadAdmin, isCTO, isCadet } = useAuth();
+  const location = useLocation();
+  const [flashMessage, setFlashMessage] = useState(location.state?.flashMessage || '');
 
   // Official Role Title — Admins & CTOs hold official appointments, NOT cadet ranks!
   const getRoleLabel = () => {
@@ -24,31 +28,52 @@ export default function DashboardPage() {
 
   return (
     <div className="dashboard-wrapper">
-      {/* ── Header / Welcome Card ──────────────────────────── */}
-      <div className="dashboard-header">
-        <div className="dashboard-greeting">
-          <div className="greeting-top-row">
-            <span className="greeting-salutation">Jai Hind,</span>
-            <h1>{isAdmin ? getRoleLabel() : (user?.name || 'Cadet')}</h1>
-          </div>
-          <div className="greeting-motto">
-            Unity and Discipline — एकता और अनुशासन
-          </div>
-          {isCadet && (
-            <div className="dashboard-user-badges">
-              {user?.rank && (
-                <span className="dashboard-meta-pill">Rank: {user.rank}</span>
-              )}
-              {user?.regimentalNo && (
-                <span className="dashboard-meta-pill">Regt: {user.regimentalNo}</span>
-              )}
-              {user?.year && (
-                <span className="dashboard-meta-pill">{getYearLabel(user.year)}</span>
-              )}
-            </div>
-          )}
+      {flashMessage && (
+        <div
+          className="badge badge-success"
+          style={{
+            width: '100%',
+            padding: '12px 16px',
+            marginBottom: '16px',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            fontSize: '0.92rem',
+            borderRadius: '8px',
+          }}
+        >
+          <span>{flashMessage}</span>
+          <button
+            type="button"
+            onClick={() => setFlashMessage('')}
+            style={{
+              background: 'none',
+              border: 'none',
+              fontSize: '1.15rem',
+              fontWeight: 700,
+              cursor: 'pointer',
+              color: 'inherit',
+            }}
+            aria-label="Dismiss"
+          >
+            ×
+          </button>
         </div>
-      </div>
+      )}
+      {/* ── Admin Greeting Header (Only shown for Admin views) ──────── */}
+      {isAdmin && (
+        <div className="dashboard-header">
+          <div className="dashboard-greeting">
+            <div className="greeting-top-row">
+              <span className="greeting-salutation">Jai Hind,</span>
+              <h1>{getRoleLabel()}</h1>
+            </div>
+            <div className="greeting-motto">
+              Unity and Discipline — एकता और अनुशासन
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── Admin View ─────────────────────────────────────── */}
       {isAdmin && (
@@ -101,7 +126,7 @@ export default function DashboardPage() {
               </Link>
 
               {/* Service 04 */}
-              <Link to="/dashboard/events" className="module-card">
+              <Link to="/dashboard/camps" className="module-card">
                 <div>
                   <div className="module-card-pill">Service 04</div>
                   <h3 className="module-card-title">Camp &amp; Event</h3>
@@ -135,13 +160,13 @@ export default function DashboardPage() {
                 <Link to="/dashboard/users" className="module-card">
                   <div>
                     <div className="module-card-pill">System Administration</div>
-                    <h3 className="module-card-title">Officer Accounts &amp; RBAC</h3>
+                    <h3 className="module-card-title">System Administration</h3>
                     <p className="module-card-desc">
-                      Manage CTO accounts, battalion assignments, permissions, and institutional role-based access control policies.
+                      Officer accounts, role-based access control (RBAC), vendor establishments, and institutional policies.
                     </p>
                   </div>
                   <div className="module-card-footer">
-                    <span>Manage Accounts</span>
+                    <span>Manage Administration</span>
                     <span>→</span>
                   </div>
                 </Link>
@@ -151,51 +176,9 @@ export default function DashboardPage() {
         )
       }
 
-      {/* ── Cadet View ─────────────────────────────────────── */}
+      {/* ── Cadet View (Renovated Cockpit Experience) ─────── */}
       {isCadet && (
-        <div className="cadet-quick-actions">
-          <h2 className="admin-section-heading">My NCC Services</h2>
-          <div className="cards-grid">
-            <Link to="/dashboard/attendance" className="module-card">
-              <div>
-                <h3 className="module-card-title">Mark Attendance</h3>
-                <p className="module-card-desc">
-                  Verify your GPS location and mark attendance during an active class session.
-                </p>
-              </div>
-              <div className="module-card-footer">
-                <span>Go to Attendance</span>
-                <span>→</span>
-              </div>
-            </Link>
-
-            <Link to="/dashboard/learning" className="module-card">
-              <div>
-                <h3 className="module-card-title">Study Materials &amp; Syllabus</h3>
-                <p className="module-card-desc">
-                  Access NCC Common and Specialised subjects, drill manuals, and question banks.
-                </p>
-              </div>
-              <div className="module-card-footer">
-                <span>Open Library</span>
-                <span>→</span>
-              </div>
-            </Link>
-
-            <Link to="/dashboard/events" className="module-card">
-              <div>
-                <h3 className="module-card-title">Camps &amp; Activities</h3>
-                <p className="module-card-desc">
-                  View upcoming ATC, CATC, and national camps. Track nomination status and schedules.
-                </p>
-              </div>
-              <div className="module-card-footer">
-                <span>View Camps</span>
-                <span>→</span>
-              </div>
-            </Link>
-          </div>
-        </div>
+        <CadetPortalView />
       )}
     </div>
   );

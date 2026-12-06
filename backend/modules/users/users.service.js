@@ -1,6 +1,7 @@
 const Cadet = require('./cadet.model');
 const Admin = require('./admin.model');
 const { parse } = require('csv-parse/sync');
+const { sendCadetWelcomeEmail } = require('../../shared/mailer');
 
 /**
  * Generates a default password from the cadet's date of birth (DDMMYYYY).
@@ -293,6 +294,9 @@ async function updateMyProfile(userId, profileData) {
     }
   }
 
+  const existingCadet = await Cadet.findById(userId).select('profileCompleted');
+  const wasProfileCompleted = Boolean(existingCadet?.profileCompleted);
+
   update.profileCompleted = true;
 
   let user = await Cadet.findByIdAndUpdate(userId, update, {
@@ -311,6 +315,19 @@ async function updateMyProfile(userId, profileData) {
     const error = new Error('User not found.');
     error.statusCode = 404;
     throw error;
+  }
+
+  // Non-blocking welcome email on first-time cadet onboarding completion
+  if (existingCadet && !wasProfileCompleted && user.email) {
+    sendCadetWelcomeEmail({
+      to: user.email,
+      name: user.name,
+      regimentalNo: user.regimentalNo,
+      unit: user.unit,
+      department: user.department,
+    }).catch((mailErr) => {
+      console.error('[MAILER] Cadet welcome email failed (non-blocking):', mailErr.message);
+    });
   }
 
   return user;

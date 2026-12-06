@@ -1,12 +1,14 @@
 import { useState, useRef, useEffect } from 'react';
 import { Link, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../shared/auth/AuthContext';
+import CadetIdCardModal from '../CadetIdCardModal/CadetIdCardModal';
 import './Navbar.css';
 
 export default function Navbar() {
   const { user, logout, isAdmin, isLeadAdmin, isCTO, activeUnit, setActiveUnit } = useAuth();
   const [serviceDrawerOpen, setServiceDrawerOpen] = useState(false);
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
+  const [showCdtCard, setShowCdtCard] = useState(false);
   const [ausLogoError, setAusLogoError] = useState(false);
   const [nccLogoError, setNccLogoError] = useState(false);
 
@@ -214,7 +216,7 @@ export default function Navbar() {
                         </div>
                         <div className="dropdown-submeta">
                           {getConciseUnitName()}
-                          {user?.regimentalNo && ` • ${user.regimentalNo}`}
+                          {user?.regimentalNo && ` • ${user.regimentalNo.replace(/\//g, '')}`}
                         </div>
                       </div>
                     </div>
@@ -225,16 +227,27 @@ export default function Navbar() {
                         className="dropdown-item"
                         onClick={() => setProfileDropdownOpen(false)}
                       >
-                        <span className="dropdown-item-icon">🏠</span>
+                        <span className="dropdown-item-icon">🧭</span>
                         <span>Dashboard Home</span>
                       </Link>
+                      <button
+                        type="button"
+                        className="dropdown-item"
+                        onClick={() => {
+                          setShowCdtCard(true);
+                          setProfileDropdownOpen(false);
+                        }}
+                      >
+                        <span className="dropdown-item-icon">🪪</span>
+                        <span>Cdt. ID-Card</span>
+                      </button>
                       <Link
                         to="/change-password"
                         className="dropdown-item"
                         onClick={() => setProfileDropdownOpen(false)}
                       >
-                        <span className="dropdown-item-icon">🔑</span>
-                        <span>Change Password</span>
+                        <span className="dropdown-item-icon">⚙️</span>
+                        <span>Account &amp; Setting</span>
                       </Link>
                       <button
                         type="button"
@@ -252,6 +265,11 @@ export default function Navbar() {
           </nav>
         )}
       </header>
+
+      {/* ── Cadet 3D Flip ID Card Modal ──────────────────────────── */}
+      {showCdtCard && (
+        <CadetIdCardModal user={user} onClose={() => setShowCdtCard(false)} />
+      )}
 
       {/* ── Left Slide-Over Drawer: Operational Services ─────────── */}
       {isAdmin && (

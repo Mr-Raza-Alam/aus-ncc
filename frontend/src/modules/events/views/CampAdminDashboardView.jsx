@@ -881,7 +881,7 @@ export default function CampAdminDashboardView({ onBanner = () => {} }) {
         <div className="modal-overlay" onClick={(e) => e.target === e.currentTarget && setShowCreateModal(false)}>
           <div className="modal-box modal-lg">
             <div className="modal-header">
-              <h3 className="modal-title">📢 Publish Official Camp Circular</h3>
+              <h3 className="modal-title">Publish Official Camp Circular</h3>
               <button className="modal-close-btn" onClick={() => setShowCreateModal(false)}>✕</button>
             </div>
 
@@ -910,7 +910,7 @@ export default function CampAdminDashboardView({ onBanner = () => {} }) {
                     }}
                     onClick={() => setPublishMode('manual')}
                   >
-                    ✍️ Option 1: Standard Manual Entry
+                    Option 1: Standard Manual Entry
                   </button>
                   <button
                     type="button"
@@ -928,7 +928,7 @@ export default function CampAdminDashboardView({ onBanner = () => {} }) {
                     }}
                     onClick={() => setPublishMode('fastfill')}
                   >
-                    ⚡ Option 2: Fast-Fill from WhatsApp Forward
+                    Option 2: Fast-Fill from WhatsApp Forward
                   </button>
                 </div>
 
@@ -941,9 +941,9 @@ export default function CampAdminDashboardView({ onBanner = () => {} }) {
                     borderRadius: 8,
                     marginBottom: 18,
                   }}>
-                    <div style={{ marginBottom: 6 }}>
-                      <strong style={{ fontSize: '0.84rem', color: '#166534' }}>
-                        Paste Forwarded WhatsApp Circular Text
+                    <div style={{ marginBottom: 8 }}>
+                      <strong style={{ fontSize: '0.88rem', color: '#166534' }}>
+                        Paste forwarded whatsapp circular notice
                       </strong>
                       <p style={{ margin: '2px 0 8px', fontSize: '0.76rem', color: '#15803d' }}>
                         Paste the circular forwarded by Training JCO / CTO on WhatsApp. The system will auto-detect title, venue, dates, and vacancies.
@@ -952,25 +952,38 @@ export default function CampAdminDashboardView({ onBanner = () => {} }) {
                     <textarea
                       rows="3"
                       className="form-textarea"
-                      style={{ fontSize: '0.82rem', background: '#ffffff', marginBottom: 10 }}
+                      style={{
+                        fontSize: '0.82rem',
+                        background: '#ffffff',
+                        marginBottom: 12,
+                        border: '2px solid #25D366',
+                        borderRadius: 6,
+                        outline: 'none',
+                        width: '100%',
+                      }}
                       placeholder="e.g. COMBINED ANNUAL TRAINING CAMP (CATC-II) 2026. Dates: 15-12-2026 to 24-12-2026 at Srikona Silchar. Vacancies: SD 4, SW 2. Apply before 28-11-2026…"
                       value={rawWhatsAppText}
                       onChange={(e) => setRawWhatsAppText(e.target.value)}
                     />
-                    <button
-                      type="button"
-                      className="btn-primary"
-                      style={{
-                        width: '100%',
-                        justifyContent: 'center',
-                        padding: '9px 16px',
-                        fontSize: '0.84rem',
-                        background: '#15803d',
-                      }}
-                      onClick={handleAutoExtractWhatsApp}
-                    >
-                      ⚡ Parse &amp; Auto-Populate Form Fields
-                    </button>
+                    <div style={{ display: 'flex', justifyContent: 'center' }}>
+                      <button
+                        type="button"
+                        className="btn-primary"
+                        style={{
+                          padding: '9px 24px',
+                          fontSize: '0.84rem',
+                          background: '#25D366',
+                          color: '#ffffff',
+                          border: 'none',
+                          borderRadius: 6,
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                        }}
+                        onClick={handleAutoExtractWhatsApp}
+                      >
+                        Parse &amp; Auto-Populate the form fields
+                      </button>
+                    </div>
                   </div>
                 )}
 
@@ -1092,12 +1105,9 @@ export default function CampAdminDashboardView({ onBanner = () => {} }) {
                 </div>
               </div>
 
-              <div className="modal-footer">
-                <button type="button" className="btn-secondary" onClick={() => setShowCreateModal(false)}>
-                  Cancel
-                </button>
-                <button type="submit" className="btn-primary" disabled={savingNotice}>
-                  {savingNotice ? 'Publishing…' : '📢 Publish Circular to Cadets'}
+              <div className="modal-footer" style={{ justifyContent: 'center' }}>
+                <button type="submit" className="btn-primary" disabled={savingNotice} style={{ minWidth: 220, justifyContent: 'center' }}>
+                  {savingNotice ? 'Publishing…' : 'Publish Circular to Cadets'}
                 </button>
               </div>
             </form>

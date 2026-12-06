@@ -9,8 +9,10 @@ export default function CadetAuthPage() {
   const [authMode, setAuthMode] = useState('register'); // 'register' or 'login'
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [ausLogoError, setAusLogoError] = useState(false);
-  const [nccLogoError, setNccLogoError] = useState(false);
+  const [otpStep, setOtpStep] = useState(false);
+  const [otp, setOtp] = useState('');
+  const [otpInfo, setOtpInfo] = useState('');
+  const [resendTimer, setResendTimer] = useState(0);
 
   // Registration form fields
   const [regimentalNo, setRegimentalNo] = useState('');
@@ -24,12 +26,13 @@ export default function CadetAuthPage() {
   const [loginIdentifier, setLoginIdentifier] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
 
-  const { login, registerCadet } = useAuth();
+  const { login, sendCadetRegisterOtp, registerCadet } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
   const searchParams = new URLSearchParams(location.search);
-  const preferredUnit = searchParams.get('unit');
+  const sessionUnit = typeof window !== 'undefined' ? sessionStorage.getItem('aus_ncc_selected_unit') : null;
+  const preferredUnit = searchParams.get('unit') || sessionUnit || '3AB';
   const initialMode = searchParams.get('mode');
 
   useEffect(() => {
@@ -38,21 +41,32 @@ export default function CadetAuthPage() {
     }
   }, [initialMode]);
 
-  // If user visits without selecting battalion, redirect to gateway
+  // Save selected unit to session so it persists across refreshes/re-renders
   useEffect(() => {
-    if (!preferredUnit) {
-      navigate('/entry-gate', { replace: true });
+    if (preferredUnit) {
+      try {
+        sessionStorage.setItem('aus_ncc_selected_unit', preferredUnit);
+      } catch {
+        // ignore
+      }
     }
-  }, [preferredUnit, navigate]);
+  }, [preferredUnit]);
+
+  useEffect(() => {
+    if (resendTimer <= 0) return undefined;
+    const t = setTimeout(() => setResendTimer((prev) => prev - 1), 1000);
+    return () => clearTimeout(t);
+  }, [resendTimer]);
 
   const unitDisplayName = preferredUnit === '62AB' ? '62 Assam Bn NCC' : '3 Assam Bn NCC';
 
-  const handleRegisterSubmit = async (e) => {
-    e.preventDefault();
+  const handleSendOtp = async (e) => {
+    if (e) e.preventDefault();
     setError('');
+    setOtpInfo('');
 
-    if (!regimentalNo.trim() || !name.trim() || !password || !confirmPassword) {
-      setError('Please fill in all mandatory fields.');
+    if (!regimentalNo.trim() || !name.trim() || !email.trim() || !password || !confirmPassword) {
+      setError('Please fill in all mandatory fields including Email-ID.');
       return;
     }
 
@@ -68,20 +82,49 @@ export default function CadetAuthPage() {
 
     setLoading(true);
     try {
-      const res = await registerCadet({
+      const res = await sendCadetRegisterOtp({
+        regimentalNo: regimentalNo.trim(),
+        name: name.trim(),
+        email: email.trim(),
+        unit: preferredUnit || '3AB',
+      });
+      setOtpStep(true);
+      setOtp('');
+      setOtpInfo(res.message || `4-digit OTP sent to ${email.trim()}.`);
+      setResendTimer(60);
+    } catch (err) {
+      setError(err.response?.data?.message || err.message || 'Could not send verification OTP.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleRegisterSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+
+    if (!/^\d{4}$/.test(otp.trim())) {
+      setError('Please enter the 4-digit OTP sent to your email.');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      await registerCadet({
         regimentalNo: regimentalNo.trim(),
         name: name.trim(),
         department: department.trim(),
         email: email.trim(),
         password,
         confirmPassword,
+        otp: otp.trim(),
         unit: preferredUnit || '3AB',
       });
 
-      // After successful registration, proceed immediately to Onboarding
+      // After successful OTP verification & registration, proceed immediately to Onboarding
       navigate('/onboarding', { replace: true });
     } catch (err) {
-      setError(err.response?.data?.message || err.message || 'Cadet registration failed.');
+      setError(err.response?.data?.message || err.message || 'OTP verification failed.');
     } finally {
       setLoading(false);
     }
@@ -197,97 +240,160 @@ export default function CadetAuthPage() {
             </div>
           )}
 
-          {/* ── Form: Mode A (Registration) ──────────────────── */}
+          {/* ── Form: Mode A (Registration with 4-Digit Email OTP) ── */}
           {authMode === 'register' ? (
-            <form onSubmit={handleRegisterSubmit} className="cadet-auth-form">
-              <FormInput
-                label="Regimental No. *"
-                name="regimentalNo"
-                type="text"
-                value={regimentalNo}
-                onChange={(e) => setRegimentalNo(e.target.value.toUpperCase())}
-                placeholder="AS2023SDA010586"
-                required
-                disabled={loading}
-              />
-
-              <FormInput
-                label="Cadet Name *"
-                name="name"
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="e.g. Rahul Sharma"
-                required
-                disabled={loading}
-              />
-
-              <FormInput
-                label="Department"
-                name="department"
-                type="text"
-                value={department}
-                onChange={(e) => setDepartment(e.target.value)}
-                placeholder="e.g. Computer Science"
-                disabled={loading}
-              />
-
-              <FormInput
-                label="Email-ID"
-                name="email"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="e.g. cadet@gmail.com"
-                disabled={loading}
-              />
-
-              <div className="cadet-form-grid-2">
+            !otpStep ? (
+              <form onSubmit={handleSendOtp} className="cadet-auth-form">
                 <FormInput
-                  label="Password *"
-                  name="password"
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Create password"
+                  label="Regimental No. *"
+                  name="regimentalNo"
+                  type="text"
+                  value={regimentalNo}
+                  onChange={(e) => setRegimentalNo(e.target.value.toUpperCase())}
+                  placeholder="AS2023SDA010586"
                   required
                   disabled={loading}
                 />
 
                 <FormInput
-                  label="Confirm Password *"
-                  name="confirmPassword"
-                  type="password"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="Re-enter password"
+                  label="Cadet Name *"
+                  name="name"
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="e.g. Rahul Sharma"
                   required
                   disabled={loading}
                 />
-              </div>
 
-              <button
-                type="submit"
-                className="btn btn-primary btn-block btn-lg"
-                disabled={loading}
-              >
-                {loading ? 'Activating Cadet Profile…' : 'Enter Cadet Door'}
-              </button>
+                <FormInput
+                  label="Department"
+                  name="department"
+                  type="text"
+                  value={department}
+                  onChange={(e) => setDepartment(e.target.value)}
+                  placeholder="e.g. Computer Science"
+                  disabled={loading}
+                />
 
-              <div className="cadet-switch-hint">
-                Already registered your profile?{' '}
+                <FormInput
+                  label="Email-ID *"
+                  name="email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="e.g. cadet@gmail.com"
+                  required
+                  disabled={loading}
+                />
+
+                <div className="cadet-form-grid-2">
+                  <FormInput
+                    label="Password *"
+                    name="password"
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Create password"
+                    required
+                    disabled={loading}
+                  />
+
+                  <FormInput
+                    label="Confirm Password *"
+                    name="confirmPassword"
+                    type="password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="Re-enter password"
+                    required
+                    disabled={loading}
+                  />
+                </div>
+
                 <button
-                  type="button"
-                  className="switch-link-btn"
-                  onClick={() => {
-                    setAuthMode('login');
-                    setError('');
-                  }}
+                  type="submit"
+                  className="btn btn-primary btn-block btn-lg"
+                  disabled={loading}
                 >
-                  Sign In via Cadet Door →
+                  {loading ? 'Sending Verification OTP…' : 'Verify Email & Proceed →'}
                 </button>
-              </div>
-            </form>
+
+                <div className="cadet-switch-hint">
+                  Already registered your profile?{' '}
+                  <button
+                    type="button"
+                    className="switch-link-btn"
+                    onClick={() => {
+                      setAuthMode('login');
+                      setError('');
+                    }}
+                  >
+                    Sign In via Cadet Door →
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <form onSubmit={handleRegisterSubmit} className="cadet-auth-form">
+                {otpInfo && (
+                  <div
+                    className="badge badge-success"
+                    style={{ width: '100%', padding: '10px 14px', marginBottom: '12px', textAlign: 'left' }}
+                  >
+                    {otpInfo}
+                  </div>
+                )}
+
+                <FormInput
+                  label="Enter 4-Digit Email OTP *"
+                  name="otp"
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={4}
+                  value={otp}
+                  onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                  placeholder="4-digit code"
+                  required
+                  disabled={loading}
+                />
+
+                <p style={{ fontSize: '0.82rem', color: '#64748b', marginTop: '-6px', marginBottom: '14px' }}>
+                  Verification code sent to <strong>{email}</strong> (valid for 5 minutes).
+                </p>
+
+                <button
+                  type="submit"
+                  className="btn btn-primary btn-block btn-lg"
+                  disabled={loading}
+                >
+                  {loading ? 'Verifying & Activating…' : 'Verify OTP & Continue →'}
+                </button>
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '14px', fontSize: '0.86rem' }}>
+                  <button
+                    type="button"
+                    className="switch-link-btn"
+                    onClick={() => {
+                      setOtpStep(false);
+                      setError('');
+                      setOtpInfo('');
+                    }}
+                  >
+                    ← Edit Details
+                  </button>
+
+                  <button
+                    type="button"
+                    className="switch-link-btn"
+                    disabled={resendTimer > 0 || loading}
+                    style={{ opacity: resendTimer > 0 ? 0.6 : 1, cursor: resendTimer > 0 ? 'not-allowed' : 'pointer' }}
+                    onClick={() => handleSendOtp(null)}
+                  >
+                    {resendTimer > 0 ? `Resend OTP in ${resendTimer}s` : 'Resend OTP'}
+                  </button>
+                </div>
+              </form>
+            )
           ) : (
             /* ── Form: Mode B (Login) ────────────────────────── */
             <form onSubmit={handleLoginSubmit} className="cadet-auth-form">
@@ -324,7 +430,7 @@ export default function CadetAuthPage() {
                 className="btn btn-primary btn-block btn-lg"
                 disabled={loading}
               >
-                {loading ? 'Accessing Cadet Profile…' : 'Enter Cadet Door'}
+                {loading ? 'Accessing Cadet Profile…' : 'Enter Cadet Room'}
               </button>
 
               <div className="cadet-switch-hint">

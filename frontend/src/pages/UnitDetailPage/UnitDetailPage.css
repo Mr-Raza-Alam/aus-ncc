@@ -1,0 +1,140 @@
+.unit-detail-page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background-color: #f8fafc;
+}
+
+.unit-detail-container {
+  padding: 36px 20px 60px;
+  max-width: 1020px;
+  margin: 0 auto;
+  flex: 1;
+}
+
+.unit-nav-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.unit-switch-tabs {
+  display: flex;
+  gap: 8px;
+}
+
+.unit-tab-pill {
+  padding: 7px 16px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-decoration: none;
+  border-radius: 20px;
+  border: 1px solid #cbd5e1;
+  color: var(--navy);
+  background: #ffffff;
+  transition: all 0.2s ease;
+}
+
+.unit-tab-pill.active {
+  background: var(--navy);
+  color: #ffffff;
+  border-color: var(--navy);
+}
+
+.unit-hero-banner {
+  background: linear-gradient(135deg, #1a237e 0%, #0d47a1 100%);
+  color: #ffffff;
+  padding: 36px 32px;
+  border-radius: 10px;
+  border-bottom: 4px solid var(--gold);
+  margin-bottom: 32px;
+  box-shadow: 0 4px 14px rgba(26, 35, 126, 0.15);
+}
+
+.unit-hero-badge {
+  display: inline-block;
+  background: var(--gold);
+  color: #000000;
+  font-size: 0.75rem;
+  font-weight: 800;
+  padding: 4px 12px;
+  border-radius: 4px;
+  margin-bottom: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.unit-hero-banner h1 {
+  font-size: 2rem;
+  font-weight: 800;
+  margin-bottom: 12px;
+  color: #ffffff;
+}
+
+.unit-hero-sub {
+  font-size: 0.95rem;
+  line-height: 1.6;
+  color: rgba(255, 255, 255, 0.9);
+  max-width: 820px;
+}
+
+.unit-info-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  gap: 24px;
+}
+
+.unit-info-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 26px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+}
+
+.unit-info-card h2 {
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: var(--navy);
+  margin-bottom: 20px;
+  padding-bottom: 10px;
+  border-bottom: 2px solid #f1f5f9;
+}
+
+.info-entry {
+  margin-bottom: 18px;
+}
+
+.entry-label {
+  display: block;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  margin-bottom: 3px;
+}
+
+.entry-value {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--navy);
+}
+
+.entry-sub {
+  font-size: 0.82rem;
+  color: #64748b;
+  margin-top: 2px;
+  line-height: 1.4;
+}
+
+.unit-highlights-list {
+  padding-left: 18px;
+  margin-top: 6px;
+  font-size: 0.86rem;
+  color: #475569;
+  line-height: 1.55;
+}

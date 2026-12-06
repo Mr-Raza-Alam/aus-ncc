@@ -1,6 +1,8 @@
 const jwt = require('jsonwebtoken');
 const Admin = require('../users/admin.model');
 const Cadet = require('../users/cadet.model');
+const { issueOtp, verifyOtp } = require('../../shared/otp');
+const { sendOtpEmail } = require('../../shared/mailer');
 
 /**
  * Generates a signed JWT for the given user (Admin or Cadet).
@@ -136,17 +138,88 @@ async function changePassword({ userId, currentPassword, newPassword }) {
 }
 
 /**
- * Registers or activates a pre-enrolled cadet account.
+ * Sends a 4-digit Email OTP for first-time Cadet registration / pre-record activation.
  */
-async function registerCadet({ regimentalNo, name, department, email, password, unit }) {
-  if (!regimentalNo || !name || !password) {
-    const err = new Error('Regimental No., Cadet Name, and Password are required.');
+async function sendCadetRegistrationOtp({ regimentalNo, name, email, unit }) {
+  if (!regimentalNo || !name || !email) {
+    const err = new Error('Regimental No., Cadet Name, and Email-ID are required.');
     err.statusCode = 400;
     throw err;
   }
 
   const rawRegt = regimentalNo.trim();
-  const rawEmail = email ? email.trim().toLowerCase() : undefined;
+  const cleanEmail = email.trim().toLowerCase();
+  const targetUnit = unit === '62AB' ? '62AB' : '3AB';
+
+  // Check if pre-enrolled or already registered in this unit
+  const cadet = await Cadet.findOne({
+    unit: targetUnit,
+    regimentalNo: { $regex: new RegExp(`^${escapeRegex(rawRegt)}$`, 'i') },
+  });
+
+  if (cadet) {
+    if (cadet.emailVerified || cadet.profileCompleted) {
+      const err = new Error(
+        `Regimental No. ${rawRegt} is already activated. Please sign in via Registered Cadet Login.`
+      );
+      err.statusCode = 409;
+      throw err;
+    }
+
+    // Verify pre-record name matches (if pre-enrolled by CTO)
+    if (cadet.name && cadet.name.trim().toLowerCase() !== name.trim().toLowerCase()) {
+      const err = new Error(
+        'Cadet Name does not match our unit pre-record for this Regimental No. Please verify or contact your CTO.'
+      );
+      err.statusCode = 403;
+      throw err;
+    }
+  }
+
+  // Ensure email isn't already taken by a different cadet
+  const existingEmailCadet = await Cadet.findOne({ email: cleanEmail });
+  if (existingEmailCadet && (!cadet || existingEmailCadet._id.toString() !== cadet._id.toString())) {
+    const err = new Error('This Email-ID is already linked to another cadet account.');
+    err.statusCode = 409;
+    throw err;
+  }
+
+  const { otp, expiresInMinutes } = await issueOtp({
+    email: cleanEmail,
+    purpose: 'cadet_register',
+  });
+
+  await sendOtpEmail({
+    to: cleanEmail,
+    name: name.trim(),
+    otp,
+    purposeLabel: 'NCC Cadet Portal Registration',
+  });
+
+  return {
+    message: `A 4-digit verification code has been sent to ${cleanEmail}.`,
+    expiresInMinutes,
+  };
+}
+
+/**
+ * Registers or activates a pre-enrolled cadet account (requires 4-digit Email OTP).
+ */
+async function registerCadet({ regimentalNo, name, department, email, password, otp, unit }) {
+  if (!regimentalNo || !name || !email || !password) {
+    const err = new Error('Regimental No., Cadet Name, Email-ID, and Password are required.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  if (!otp) {
+    const err = new Error('4-digit Email OTP is required to activate your cadet account.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const rawRegt = regimentalNo.trim();
+  const rawEmail = email.trim().toLowerCase();
   const targetUnit = unit === '62AB' ? '62AB' : '3AB';
 
   // Find if already exists in Cadet database (e.g. pre-recorded in nominal roll)
@@ -156,9 +229,43 @@ async function registerCadet({ regimentalNo, name, department, email, password, 
   }).select('+password');
 
   if (cadet) {
+    if (cadet.emailVerified || cadet.profileCompleted) {
+      const err = new Error(
+        `Regimental No. ${rawRegt} is already activated. Please sign in via Registered Cadet Login.`
+      );
+      err.statusCode = 409;
+      throw err;
+    }
+
+    if (cadet.name && cadet.name.trim().toLowerCase() !== name.trim().toLowerCase()) {
+      const err = new Error(
+        'Cadet Name does not match our unit pre-record for this Regimental No. Please verify or contact your CTO.'
+      );
+      err.statusCode = 403;
+      throw err;
+    }
+  }
+
+  // Ensure email isn't already taken by a different cadet
+  const existingEmailCadet = await Cadet.findOne({ email: rawEmail });
+  if (existingEmailCadet && (!cadet || existingEmailCadet._id.toString() !== cadet._id.toString())) {
+    const err = new Error('This Email-ID is already linked to another cadet account.');
+    err.statusCode = 409;
+    throw err;
+  }
+
+  // Verify 4-digit Email OTP
+  await verifyOtp({
+    email: rawEmail,
+    purpose: 'cadet_register',
+    otp,
+  });
+
+  if (cadet) {
     cadet.name = name.trim();
     if (department) cadet.department = department.trim();
-    if (rawEmail) cadet.email = rawEmail;
+    cadet.email = rawEmail;
+    cadet.emailVerified = true;
     cadet.password = password; // pre-save hook will hash
     cadet.mustChangePassword = false;
     cadet.status = 'active';
@@ -170,6 +277,7 @@ async function registerCadet({ regimentalNo, name, department, email, password, 
       regimentalNo: rawRegt,
       department: department ? department.trim() : '',
       email: rawEmail,
+      emailVerified: true,
       password,
       unit: targetUnit,
       gender: targetUnit === '62AB' ? 'SW' : 'SD',
@@ -197,4 +305,4 @@ function escapeRegex(str) {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-module.exports = { loginUser, registerCadet, changePassword, generateToken };
+module.exports = { loginUser, sendCadetRegistrationOtp, registerCadet, changePassword, generateToken };

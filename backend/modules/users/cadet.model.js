@@ -26,6 +26,10 @@ const cadetSchema = new mongoose.Schema(
       lowercase: true,
       trim: true,
     },
+    emailVerified: {
+      type: Boolean,
+      default: false,
+    },
     password: { type: String, required: true, select: false },
     roles: {
       type: [String],

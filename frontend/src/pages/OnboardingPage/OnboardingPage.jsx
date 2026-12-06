@@ -79,7 +79,13 @@ export default function OnboardingPage() {
 
       if (response.data.success) {
         updateUser(response.data.data);
-        navigate('/dashboard', { replace: true });
+        navigate('/dashboard', {
+          replace: true,
+          state: {
+            flashMessage:
+              'Profile completed! Check your email for your official AUS-NCC Welcome Note & Login Details.',
+          },
+        });
       } else {
         setError(response.data.message || 'Failed to update profile.');
       }
@@ -236,7 +242,7 @@ export default function OnboardingPage() {
               className="btn btn-primary onboarding-submit-btn"
               disabled={loading}
             >
-              {loading ? 'Unlocking Your Room…' : 'Unlock Your Room'}
+              {loading ? 'Saving Profile…' : 'Proceed to Dashboard →'}
             </button>
           </form>
         </div>

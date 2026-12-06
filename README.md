@@ -19,6 +19,7 @@ Built for **3 Assam Bn NCC (3AB - SD)** and **62 Assam Bn NCC (62AB - SW)** acro
 - [Database Schema](#database-schema)
 - [Roles & Permissions](#roles--permissions)
 - [Operational Services (Services 01–05)](#operational-services-services-0105)
+- [Vendor Refreshment & Billing Station](#vendor-refreshment--billing-station)
 - [Gateway & Candidate Selection Lifecycle](#gateway--candidate-selection-lifecycle)
 - [API Reference](#api-reference)
 - [Deployment](#deployment)
@@ -110,7 +111,8 @@ Every collection carries an indexed `unit` field (`'3AB'` or `'62AB'`). Battalio
 | Styling | CSS3 + CSS Custom Properties | Custom institutional theme (Deep Navy `#1a237e`, Gold `#ffc107`, Sky Blue) |
 | Backend | Node.js + Express | Modular REST API service handlers |
 | Database | MongoDB Atlas (Mongoose) | Document store with unit-scoped indexes |
-| Authentication | JWT + bcrypt | Stateless auth, forced password change, DOB password resets |
+| Authentication | JWT + bcrypt + Email OTP | Stateless auth, 4-digit SHA-256 Email OTP verification, DOB password resets |
+| Email Service | Nodemailer (Gmail SMTP) | Registration OTPs, Chest Number & 5-Stage Selection emails, Cadet welcome emails |
 | File Storage | Cloudflare R2 (`@aws-sdk/client-s3`) | Geo-tagged parade photos, bill receipts, study PDFs, answer keys |
 | Reporting | csv-writer, jsPDF, window.print | Server-side CSV exports and official Battalion military order sheets |
 
@@ -134,7 +136,10 @@ aus-ncc/
 │   │   ├── db.js                       # Cached MongoDB connection
 │   │   ├── rbac.js                     # RBAC middleware & permission enforcement
 │   │   ├── audit.js                    # Audit logging helper
-│   │   └── storage.js                  # Cloudflare R2 bucket interface
+│   │   ├── storage.js                  # Cloudflare R2 bucket interface
+│   │   ├── mailer.js                   # Nodemailer Gmail SMTP transactional templates
+│   │   ├── otp.js                      # 4-digit crypto OTP generator & verifier
+│   │   └── otpToken.model.js           # MongoDB TTL schema for hashed OTP tokens
 │   ├── seeds/
 │   │   └── seed-units.js               # Unit and initial admin seeding
 │   ├── app.js                          # Express application entry
@@ -233,6 +238,9 @@ Open `http://localhost:5173` in your browser.
 | `R2_SECRET_ACCESS_KEY` | Cloudflare R2 secret key |
 | `R2_BUCKET_NAME` | Cloudflare R2 bucket name |
 | `R2_PUBLIC_URL` | Public base URL for R2 bucket |
+| `EMAIL_USER` | Gmail address for Nodemailer SMTP authentication & `From` header |
+| `EMAIL_PASS` | 16-character Gmail App Password for SMTP |
+| `FRONTEND_URL` | Frontend portal base URL for email links (e.g. `http://localhost:5173`) |
 | `PORT` | Local dev port (`5000`) |
 
 ### Frontend (`frontend/.env`)
@@ -304,6 +312,32 @@ Open `http://localhost:5173` in your browser.
 
 ---
 
+## Vendor Refreshment & Billing Station
+
+A dedicated portal for authorized university canteen vendors (e.g. *Annapurna Hotel & Refreshments* for 3AB and *Maa Kali Canteen & Bakery* for 62AB) accessible directly through the **Vendor Door** at `/entry-gate`:
+
+1. **Authentication & Identity Recovery:**
+   - **Vendor Door Login (`/vendor/login`):** Single-word identifier (`Identifier` / `Password`) with contextual battalion scoping (`3AB` vs `62AB`).
+   - **Aadhaar-Verified Password Reset (`/vendor/forgot-password`):** Secure credential recovery verified against the canteen proprietor's registered 12-digit Aadhaar number.
+   - **Back Door Navigation:** Accessible `← Return to Entry Gate` navigation row on all authentication cards.
+   - **Clean Architecture:** Distraction-free authentication cards without redundant footers or intrusive badges.
+
+2. **Vendor Onboarding Lifecycle (`/vendor/onboarding`):**
+   - Single-word configuration fields: **`Canteen`**, **`Registration`**, **`Address`**, **`Aadhaar`** (number + compressed document scan), **`Account`**, **`IFSC`**, and **`Bank`**.
+   - Action: **`[ Enter Vendor Room → ]`**.
+
+3. **Two-Tier Vendor Dashboard (`/vendor/dashboard`):**
+   - **Header:** Institutional Topbar with official **Vendor Profile Menu** (avatar, canteen affiliation, and clean sign-out).
+   - **Section 1 (Strict 50:50 Top Layout):**
+     - **Left Card:** Vendor Demography Card (Canteen Name, Reg No., Proprietor, Mobile, Battalion, Campus Address).
+     - **Right Card:** Disbursement Ledger with matching institutional badge styling, minimum-brightness green Recent Credit strip, and **`[ + Record Payment ]`** modal with separate **`Date`** and **`Time`** inputs (no file upload required).
+   - **Section 2 (Split Sub-Tables):**
+     - **Refreshment Record:** Sourced directly from Admin Vendor Management (`S No.` | `Date` | `Time` | `Bill Amount` | `Bill-Proof` preview modal | `Status`).
+     - **Billing Ledger:** Sourced live from vendor payment submissions (`S No.` | `Date` | `Time` | `Credit Amount` | `Reference / UTR`).
+   - **Bottom Spacing:** Generous spacing before the institutional footer for an uncluttered visual presentation.
+
+---
+
 ## Gateway & Candidate Selection Lifecycle
 
 ```
@@ -323,11 +357,11 @@ Open `http://localhost:5173` in your browser.
                                    └────────────────┬────────────────┘
                                                     ▼
                                    [ Candidate Registration ]
-                                   (5-Stage Lifecycle Modal)
+                                   (4-Digit Email OTP + Cross-Unit Lock)
                                                     │
                                                     ▼
                                    [ Candidate Onboarding ]
-                                   (Chest No: SD-001 / SW-001)
+                                   (Chest No + Selection Process Email)
                                                     │
                                                     ▼
                                    [ Single-Day Induction Trials ]
@@ -338,8 +372,9 @@ Open `http://localhost:5173` in your browser.
 ```
 
 1. **Standardized Institutional Topbar:** Clean institutional header anchored by the official NCC crest and dynamic battalion label (`3 & 62 Assam Bn NCC`).
-2. **5-Stage Selection Modal:** Direct view explaining the entire lifecycle (Registration &rarr; Chest No Onboarding &rarr; Single-Day Selection Trials &rarr; Master Merit List & Physical Verification &rarr; Directorate Enrollment & Regimental No Allocation).
-3. **Candidate Auth & Recovery:** Dedicated candidate login and password reset verified securely through **Admission No OR Chest No + Date of Birth**.
+2. **4-Digit Email OTP Verification & Cross-Unit Lock:** Both 1st-year candidates (`/selection/register`) and active/enrolled cadets (`/login/cadet`) verify their email via a SHA-256 hashed 4-digit OTP (5-minute expiry, max 4 attempts, 60s resend cooldown) before onboarding. Candidate `admissionNo` and `email` are checked across both units in the active cycle to prevent cross-unit duplicate registration.
+3. **Post-Onboarding Welcome & Selection Emails:** Completing onboarding triggers non-blocking transactional emails — Chest Number & 5-Stage Selection Process guide for 1st-year candidates, and Official Welcome Note & Login Details for active cadets.
+4. **Candidate Auth & Recovery:** Dedicated candidate login and manual password reset verified securely through **Admission No OR Chest No + Date of Birth**.
 
 ---
 
@@ -388,7 +423,7 @@ Base URL: `/api`
 | **Phase 2** | Service 03: Cadet Intake & Selection Console (1st-Yr Trials & 2nd-Yr Rank Board) | ✅ Completed & Verified |
 | **Phase 3** | Service 04: Camp & Event (Camp Notices, Merit Engine, AI Studio, Squads) | ✅ Completed & Verified |
 | **Phase 4** | Service 05: Learning & Training Management (Syllabus, Question Bank, Tests, PYQ) | ✅ Completed & Verified |
-| **Phase 5** | Production Hardening — Admin & Auth verification, Landing Page polishing | ✅ In Progress |
+| **Phase 5** | Production Hardening — Vendor Refreshment Station, Admin Forms & Auth Polishing | ✅ Completed & Verified |
 | **Phase 6** | Cadet Dashboard Complete Renovation & Personalized Experience | 🚀 Up Next |
 | **Handover** | Dockerization, Assam University on-prem/cloud migration, admin transfer | ⏳ Planned |
 

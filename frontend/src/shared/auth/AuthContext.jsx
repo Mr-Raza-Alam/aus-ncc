@@ -86,6 +86,14 @@ export function AuthProvider({ children }) {
     }
   }, []);
 
+  const sendCadetRegisterOtp = useCallback(async (payload) => {
+    const response = await api.post('/auth/cadet-register/send-otp', payload);
+    if (response.data.success) {
+      return response.data;
+    }
+    throw new Error(response.data.message || 'Failed to send verification code');
+  }, []);
+
   const registerCadet = useCallback(async (cadetData) => {
     const response = await api.post('/auth/cadet-register', cadetData);
     if (response.data.success) {
@@ -144,6 +152,7 @@ export function AuthProvider({ children }) {
     loading,
     activeUnit,
     login,
+    sendCadetRegisterOtp,
     registerCadet,
     logout,
     updateUser,

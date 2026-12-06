@@ -44,6 +44,11 @@ export const selectionApi = {
   },
 
   // ── Candidate Actions ─────────────────────────────────────
+  sendCandidateRegisterOtp: async (payload) => {
+    const res = await candidateApi.post('/register/send-otp', payload);
+    return res.data;
+  },
+
   candidateRegister: async (payload) => {
     const res = await candidateApi.post('/register', payload);
     return res.data;

@@ -1,13 +1,36 @@
-const { loginUser, registerCadet, changePassword } = require('./auth.service');
+const { loginUser, sendCadetRegistrationOtp, registerCadet, changePassword } = require('./auth.service');
 const { forgotPassword } = require('./auth.forgot.service');
 const { logAudit } = require('../../shared/audit');
+
+/**
+ * POST /api/auth/cadet-register/send-otp
+ */
+async function sendCadetRegisterOtp(req, res) {
+  try {
+    const { regimentalNo, name, email, unit } = req.body;
+    const result = await sendCadetRegistrationOtp({
+      regimentalNo,
+      name,
+      email,
+      unit,
+    });
+    return res.status(200).json({
+      success: true,
+      message: result.message,
+      data: result,
+    });
+  } catch (err) {
+    const status = err.statusCode || 500;
+    return res.status(status).json({ success: false, message: err.message });
+  }
+}
 
 /**
  * POST /api/auth/cadet-register
  */
 async function cadetRegister(req, res) {
   try {
-    const { regimentalNo, name, department, email, password, confirmPassword, unit } = req.body;
+    const { regimentalNo, name, department, email, password, confirmPassword, otp, unit } = req.body;
 
     if (!password || password !== confirmPassword) {
       return res.status(400).json({ success: false, message: 'Password and Confirm Password do not match.' });
@@ -19,6 +42,7 @@ async function cadetRegister(req, res) {
       department,
       email,
       password,
+      otp,
       unit,
     });
 
@@ -125,6 +149,7 @@ async function forgotPasswordHandler(req, res) {
 
 module.exports = {
   login,
+  sendCadetRegisterOtp,
   cadetRegister,
   changePassword: changePasswordHandler,
   forgotPassword: forgotPasswordHandler,

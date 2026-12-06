@@ -8,6 +8,8 @@ const AttendanceRecord = require('../attendance/models/record.model');
 const AttendanceSession = require('../attendance/models/session.model');
 const { logAudit } = require('../../shared/audit');
 const { uploadFile } = require('../../shared/storage');
+const { issueOtp, verifyOtp } = require('../../shared/otp');
+const { sendOtpEmail, sendCandidateSelectionEmail } = require('../../shared/mailer');
 
 /**
  * Signs a JWT specifically for candidate/applicant sessions.
@@ -45,7 +47,77 @@ function formatDOBPassword(dobDate) {
 // -------------------------------------------------------------
 
 /**
- * Step 1: Candidate Public Registration
+ * Step 0: Send 4-digit Email Verification OTP before Candidate Registration.
+ * Enforces cross-unit duplicate check across the entire cycleYear.
+ */
+async function sendCandidateRegistrationOtp({
+  name,
+  admissionNo,
+  email,
+  unit = '3AB',
+  cycleYear = '2026-2027',
+}) {
+  if (!admissionNo || !email) {
+    const err = new Error('Admission No. and Email Address are required for verification.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const cleanEmail = email.trim().toLowerCase();
+  const cleanAdm = admissionNo.trim().toUpperCase();
+
+  // Check if registrations are open for the selected unit
+  const settings = await getSelectionSettings(unit, cycleYear);
+  if (settings && settings.isRegistrationOpen === false) {
+    const err = new Error('Enrollment registrations for this cycle are currently closed.');
+    err.statusCode = 403;
+    throw err;
+  }
+
+  // Cross-unit duplicate check across the entire cycleYear
+  const existing = await Applicant.findOne({
+    cycleYear,
+    $or: [{ admissionNo: cleanAdm }, { email: cleanEmail }],
+  });
+
+  if (existing) {
+    const existingUnitName = existing.unit === '62AB' ? '62 Assam Bn NCC' : '3 Assam Bn NCC';
+    if (existing.unit !== unit) {
+      const err = new Error(
+        `Admission No ${cleanAdm} / Email ${cleanEmail} is already registered under ${existingUnitName} for the ${cycleYear} cycle. Cross-unit registration is not allowed.`
+      );
+      err.statusCode = 409;
+      throw err;
+    }
+    const err = new Error(
+      existing.admissionNo === cleanAdm
+        ? `Admission No ${cleanAdm} is already registered in the ${cycleYear} cycle.`
+        : `Email ${cleanEmail} is already registered.`
+    );
+    err.statusCode = 409;
+    throw err;
+  }
+
+  const { otp, expiresInMinutes } = await issueOtp({
+    email: cleanEmail,
+    purpose: 'candidate_register',
+  });
+
+  await sendOtpEmail({
+    to: cleanEmail,
+    name: name || 'Candidate',
+    otp,
+    purposeLabel: '1st-Year Candidate Registration',
+  });
+
+  return {
+    message: `A 4-digit verification code has been sent to ${cleanEmail}.`,
+    expiresInMinutes,
+  };
+}
+
+/**
+ * Step 1: Candidate Public Registration (requires verified 4-digit OTP)
  */
 async function registerApplicant({
   name,
@@ -55,11 +127,18 @@ async function registerApplicant({
   department,
   password,
   confirmPassword,
+  otp,
   unit = '3AB',
   cycleYear = '2026-2027',
 }) {
   if (!name || !admissionNo || !email || !department || !password) {
     const err = new Error('All registration fields are required.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  if (!otp) {
+    const err = new Error('4-digit Email OTP is required to complete registration.');
     err.statusCode = 400;
     throw err;
   }
@@ -87,14 +166,21 @@ async function registerApplicant({
     throw err;
   }
 
-  // Check uniqueness within the selection cycle
+  // Cross-unit duplicate check across the entire cycleYear
   const existing = await Applicant.findOne({
     cycleYear,
-    unit,
     $or: [{ admissionNo: cleanAdm }, { email: cleanEmail }],
   });
 
   if (existing) {
+    const existingUnitName = existing.unit === '62AB' ? '62 Assam Bn NCC' : '3 Assam Bn NCC';
+    if (existing.unit !== unit) {
+      const err = new Error(
+        `Admission No ${cleanAdm} / Email ${cleanEmail} is already registered under ${existingUnitName} for the ${cycleYear} cycle. Cross-unit registration is not allowed.`
+      );
+      err.statusCode = 409;
+      throw err;
+    }
     const err = new Error(
       existing.admissionNo === cleanAdm
         ? `Admission No ${cleanAdm} is already registered in the ${cycleYear} cycle.`
@@ -104,10 +190,18 @@ async function registerApplicant({
     throw err;
   }
 
+  // Verify 4-digit OTP before creating the applicant
+  await verifyOtp({
+    email: cleanEmail,
+    purpose: 'candidate_register',
+    otp,
+  });
+
   const applicantData = {
     name: name.trim(),
     admissionNo: cleanAdm,
     email: cleanEmail,
+    emailVerified: true,
     department: department.trim(),
     password,
     unit,
@@ -296,6 +390,20 @@ async function completeOnboarding(applicantId, { gender, dob, bloodGroup, guardi
   }
 
   await applicant.save();
+
+  // Non-blocking Chest Number & 5-Stage Selection Process email
+  if (applicant.email) {
+    sendCandidateSelectionEmail({
+      to: applicant.email,
+      name: applicant.name,
+      chestNo: applicant.chestNo,
+      admissionNo: applicant.admissionNo,
+      unit: applicant.unit,
+      cycleYear: applicant.cycleYear,
+    }).catch((mailErr) => {
+      console.error('[MAILER] Candidate selection email failed (non-blocking):', mailErr.message);
+    });
+  }
 
   const applicantObj = applicant.toObject();
   delete applicantObj.password;
@@ -1364,6 +1472,7 @@ async function updatePipeline2Settings(unit = '3AB', cycleYear = '2026-2027', up
 
 module.exports = {
   // Candidate actions
+  sendCandidateRegistrationOtp,
   registerApplicant,
   loginApplicant,
   resetCandidatePassword,

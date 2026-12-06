@@ -1,33 +1,232 @@
+/* ── Institutional Footer — Matches Sub-Navbar (#1a237e) ── */
 .portal-footer {
-  background: var(--navy-dark);
-  color: rgba(255, 255, 255, 0.75);
-  padding: 24px 0 16px;
-  border-top: 2px solid var(--gold);
-  font-size: 0.85rem;
+  background: #1a237e; /* Same as landing-subnav */
+  color: #e8eaf6;
+  border-top: 3px solid var(--gold, #ffd700);
+  font-size: 0.86rem;
   margin-top: auto;
+  box-shadow: 0 -3px 12px rgba(0, 0, 0, 0.12);
 }
 
-.portal-footer-inner {
+.portal-footer-content {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  text-align: center;
 }
 
-.footer-affiliations {
+/* ── Layer 1: 5-Column Content Deck (~75% visual weight) ── */
+.footer-layer-main {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr 1fr 1.25fr 1fr;
+  gap: 28px;
+  padding: 44px 0 28px;
+}
+
+@media (max-width: 1024px) {
+  .footer-layer-main {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 24px;
+  }
+}
+
+@media (max-width: 768px) {
+  .footer-layer-main {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 22px;
+  }
+}
+
+@media (max-width: 540px) {
+  .footer-layer-main {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+}
+
+.footer-col {
   display: flex;
-  gap: 12px;
+  flex-direction: column;
+}
+
+.footer-col-heading {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: #ffffff;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 14px;
+  padding-bottom: 6px;
+  border-bottom: 1.5px solid rgba(255, 215, 0, 0.45);
+}
+
+.footer-dept-desc {
+  font-size: 0.82rem;
+  line-height: 1.55;
+  color: #c5cae9;
+  margin-bottom: 14px;
+}
+
+.footer-motto-pill {
+  display: inline-block;
+  align-self: flex-start;
+  background: rgba(255, 215, 0, 0.12);
+  border: 1px solid rgba(255, 215, 0, 0.35);
+  color: var(--gold-light, #ffe082);
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 4px;
+}
+
+.footer-links-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.footer-link {
+  color: #e8eaf6;
+  text-decoration: none;
   font-weight: 600;
-  color: var(--gold-light);
+  font-size: 0.85rem;
+  transition: all 0.2s ease;
+  display: inline-block;
 }
 
-.footer-affiliations span:nth-child(2) {
-  color: rgba(255, 255, 255, 0.3);
+.footer-link:hover {
+  color: var(--gold-light, #ffe082);
+  transform: translateX(2px);
 }
 
-.footer-copy {
-  color: var(--gray);
+.footer-static-link {
+  color: #c5cae9;
+  cursor: default;
+}
+
+.footer-static-link:hover {
+  color: #ffffff;
+  transform: none;
+}
+
+.footer-link-sub {
+  display: block;
+  font-size: 0.72rem;
+  color: #9fa8da;
+  margin-top: 2px;
+}
+
+/* Contact & Connect Specifics */
+.footer-contact-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.footer-contact-item {
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: #c5cae9;
+}
+
+.contact-label {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #9fa8da;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+  margin-bottom: 2px;
+}
+
+.footer-contact-item code {
+  color: var(--gold-light, #ffe082);
+  background: rgba(255, 255, 255, 0.1);
+  padding: 2px 6px;
+  border-radius: 4px;
   font-size: 0.8rem;
 }
 
+.contact-val {
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.footer-social-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.social-heading {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #9fa8da;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+
+.footer-social-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.social-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  color: #e8eaf6;
+  text-decoration: none;
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  transition: all 0.2s ease;
+}
+
+.social-icon-btn:hover {
+  background: #0d47a1;
+  color: var(--gold-light, #ffe082);
+  border-color: var(--gold, #ffd700);
+}
+
+/* ── Layer 2: Utility & Attribution Bar (~25% visual weight) ── */
+.footer-layer-bottom {
+  border-top: 1px solid rgba(255, 255, 255, 0.15);
+  padding: 18px 0 22px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.footer-dev-credit {
+  font-size: 0.84rem;
+  color: #c5cae9;
+  font-weight: 500;
+}
+
+.dev-portfolio-link {
+  color: var(--gold-light, #ffe082);
+  font-weight: 700;
+  text-decoration: none;
+  border-bottom: 1px solid rgba(255, 215, 0, 0.4);
+  padding-bottom: 1px;
+  transition: all 0.2s ease;
+}
+
+.dev-portfolio-link:hover {
+  color: #ffffff;
+  border-bottom-color: #ffffff;
+}
+
+.footer-copyright {
+  font-size: 0.8rem;
+  color: #9fa8da;
+}

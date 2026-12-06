@@ -601,7 +601,7 @@ export default function SharedEventCalendar({ items = [], onSelectEvent = () => 
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
               <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700, color: '#1e293b' }}>
-                📅 Schedule Event / Activity
+                Schedule Event / Activity
               </h3>
               <button
                 type="button"
@@ -622,13 +622,13 @@ export default function SharedEventCalendar({ items = [], onSelectEvent = () => 
                   Institutional Milestone Detected:
                 </div>
                 <div style={{ fontSize: '0.92rem', fontWeight: 700, color: '#1e293b', marginTop: 3 }}>
-                  {quickDateModal.milestone.icon || '🎖️'} {quickDateModal.milestone.name}
+                  {quickDateModal.milestone.name}
                 </div>
                 <p style={{ margin: '4px 0 0 0', fontSize: '0.78rem', color: '#64748b' }}>
                   {quickDateModal.milestone.desc || 'Annual fixed university NCC calendar milestone.'}
                 </p>
                 <div style={{ marginTop: 6, fontSize: '0.72rem', color: '#dc2626', fontWeight: 600 }}>
-                  ⚪ Currently Unscheduled for this session
+                  Currently Unscheduled for this session
                 </div>
               </div>
             ) : (
@@ -637,20 +637,12 @@ export default function SharedEventCalendar({ items = [], onSelectEvent = () => 
               </p>
             )}
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-              <button
-                type="button"
-                className="btn-secondary"
-                style={{ padding: '6px 14px', fontSize: '0.82rem' }}
-                onClick={() => setQuickDateModal(null)}
-              >
-                Close
-              </button>
+            <div style={{ display: 'flex', justifyContent: 'center' }}>
               {onPlanEvent && (
                 <button
                   type="button"
                   className="btn-primary"
-                  style={{ padding: '6px 14px', fontSize: '0.82rem', display: 'flex', alignItems: 'center', gap: 6 }}
+                  style={{ padding: '8px 20px', fontSize: '0.84rem', fontWeight: 600 }}
                   onClick={() => {
                     const params = {
                       date: quickDateModal.dateStr,
@@ -662,7 +654,7 @@ export default function SharedEventCalendar({ items = [], onSelectEvent = () => 
                     onPlanEvent(params);
                   }}
                 >
-                  ⚡ Plan with AI Studio ➔
+                  Plan &amp; Publish with AI Studio
                 </button>
               )}
             </div>

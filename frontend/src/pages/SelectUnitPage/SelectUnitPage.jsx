@@ -22,6 +22,8 @@ export default function SelectUnitPage() {
     }
     if (doorType === 'admin') {
       navigate(`/login?unit=${unitCode}`);
+    } else if (doorType === 'vendor') {
+      navigate(`/vendor/login?unit=${unitCode}`);
     } else {
       navigate(`/login/cadet?unit=${unitCode}`);
     }
@@ -69,7 +71,6 @@ export default function SelectUnitPage() {
                   className="btn-door btn-admin-door"
                   onClick={() => handleNavigate('3AB', 'admin')}
                 >
-                  <span className="door-icon">🛡️</span>
                   <span className="door-title">Admin Door →</span>
                 </button>
                 <button
@@ -77,8 +78,14 @@ export default function SelectUnitPage() {
                   className="btn-door btn-cadet-door"
                   onClick={() => handleNavigate('3AB', 'cadet')}
                 >
-                  <span className="door-icon">🎖️</span>
                   <span className="door-title">Cadet Door →</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn-door btn-vendor-door"
+                  onClick={() => handleNavigate('3AB', 'vendor')}
+                >
+                  <span className="door-title">Vendor Door →</span>
                 </button>
               </div>
             </div>
@@ -110,7 +117,6 @@ export default function SelectUnitPage() {
                   className="btn-door btn-admin-door"
                   onClick={() => handleNavigate('62AB', 'admin')}
                 >
-                  <span className="door-icon">🛡️</span>
                   <span className="door-title">Admin Door →</span>
                 </button>
                 <button
@@ -118,8 +124,14 @@ export default function SelectUnitPage() {
                   className="btn-door btn-cadet-door"
                   onClick={() => handleNavigate('62AB', 'cadet')}
                 >
-                  <span className="door-icon">🎖️</span>
                   <span className="door-title">Cadet Door →</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn-door btn-vendor-door"
+                  onClick={() => handleNavigate('62AB', 'vendor')}
+                >
+                  <span className="door-title">Vendor Door →</span>
                 </button>
               </div>
             </div>

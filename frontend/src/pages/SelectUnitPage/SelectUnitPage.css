@@ -250,6 +250,19 @@
   box-shadow: 0 4px 12px rgba(0, 33, 71, 0.25);
 }
 
+.btn-vendor-door {
+  background: #ffffff;
+  color: #047857;
+  border: 1.5px solid #059669;
+}
+
+.btn-vendor-door:hover {
+  background: #059669;
+  color: #ffffff;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(5, 150, 105, 0.25);
+}
+
 .btn-cadet-door {
   background: #ffffff;
   color: var(--navy, #002147);

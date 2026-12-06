@@ -62,6 +62,7 @@ async function authenticateApplicant(req, res, next) {
 // PUBLIC CANDIDATE & PORTAL ROUTES (1st-Year Applicants)
 // -------------------------------------------------------------
 router.get('/public-settings', selectionController.getPublicSettings);
+router.post('/register/send-otp', selectionController.sendCandidateRegisterOtp);
 router.post('/register', selectionController.registerCandidate);
 router.post('/login', selectionController.loginCandidate);
 router.post('/forgot-password', selectionController.resetCandidatePassword);

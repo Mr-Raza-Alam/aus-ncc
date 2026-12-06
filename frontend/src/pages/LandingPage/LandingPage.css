@@ -394,8 +394,140 @@
   line-height: 1.6;
 }
 
-/* ── Section 1: About Cards Grid ────────────────────────── */
-.about-cards-grid {
+/* ── Section 1: About AUS-NCC (50:50 CTO Split Grid) ────── */
+.cto-split-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  gap: 24px;
+  max-width: 1080px;
+  margin: 0 auto;
+}
+
+.cto-demography-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: var(--border-radius);
+  padding: 28px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+  display: flex;
+  flex-direction: column;
+  border-top: 4px solid var(--navy);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.cto-demography-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08);
+}
+
+.cto-card-header {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  margin-bottom: 20px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.cto-avatar-placeholder {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #1a237e 0%, #0d47a1 100%);
+  color: var(--gold-light);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 1.1rem;
+  letter-spacing: 0.5px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+  flex-shrink: 0;
+}
+
+.cto-avatar-placeholder.sw-placeholder {
+  background: linear-gradient(135deg, #881337 0%, #b91c1c 100%);
+  color: #fef08a;
+}
+
+.cto-title-block {
+  display: flex;
+  flex-direction: column;
+}
+
+.cto-unit-pill {
+  display: inline-block;
+  align-self: flex-start;
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: var(--navy);
+  background: rgba(26, 35, 126, 0.08);
+  padding: 2px 8px;
+  border-radius: 4px;
+  margin-bottom: 4px;
+}
+
+.cto-unit-pill.sw-pill {
+  color: #991b1b;
+  background: rgba(153, 27, 27, 0.08);
+}
+
+.cto-name {
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: var(--navy);
+  margin-bottom: 2px;
+}
+
+.cto-rank-title {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.cto-bio {
+  font-size: 0.88rem;
+  color: #475569;
+  line-height: 1.6;
+  margin-bottom: 20px;
+}
+
+.cto-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  background: #f8fafc;
+  padding: 14px 16px;
+  border-radius: 6px;
+  border: 1px solid #e2e8f0;
+}
+
+.cto-meta-item {
+  display: flex;
+  flex-direction: column;
+}
+
+.meta-lbl {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+
+.meta-val {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--navy);
+}
+
+/* ── Section 2: Why This Portal (Benefits) ──────────────── */
+.landing-benefits-section {
+  background: #f8fafc;
+}
+
+.benefits-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
   gap: 24px;
@@ -403,55 +535,555 @@
   margin: 0 auto;
 }
 
-.about-card {
+.benefit-card {
   background: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: var(--border-radius);
-  padding: 24px;
+  padding: 28px 24px;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
-  display: flex;
-  flex-direction: column;
   transition: transform 0.2s ease, box-shadow 0.2s ease;
-  border-top: 4px solid var(--navy);
+  border-left: 4px solid var(--navy);
 }
 
-.about-card:hover {
+.benefit-card:hover {
   transform: translateY(-3px);
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.08);
 }
 
-.about-card-tag {
-  font-size: 0.75rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  color: #b78103;
-  margin-bottom: 8px;
+.benefit-icon-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  background: rgba(26, 35, 126, 0.08);
+  color: var(--navy);
+  font-size: 1rem;
+  font-weight: 800;
+  margin-bottom: 16px;
 }
 
-.about-card h3 {
-  font-size: 1.2rem;
-  color: var(--navy);
+.benefit-card h3 {
+  font-size: 1.15rem;
   font-weight: 700;
+  color: var(--navy);
+  margin-bottom: 10px;
+}
+
+.benefit-card p {
+  font-size: 0.88rem;
+  color: #64748b;
+  line-height: 1.6;
+}
+
+/* ── Section 4: Refreshment & Fellowship ────────────────── */
+.refreshment-spotlight-card {
+  max-width: 960px;
+  margin: 0 auto;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: var(--border-radius);
+  padding: 36px 32px;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.04);
+  border-left: 5px solid var(--gold);
+}
+
+.refreshment-content-block h3 {
+  font-size: 1.4rem;
+  font-weight: 800;
+  color: var(--navy);
   margin-bottom: 12px;
 }
 
-.about-card p {
-  font-size: 0.88rem;
-  color: #4b5563;
-  line-height: 1.6;
-  flex-grow: 1;
-  margin-bottom: 18px;
+.refreshment-content-block p {
+  font-size: 0.95rem;
+  line-height: 1.65;
+  color: #475569;
+  margin-bottom: 24px;
 }
 
-.about-card-meta {
+.refreshment-features-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 20px;
+}
+
+.ref-feat-item {
+  background: #f8fafc;
+  padding: 18px;
+  border-radius: 6px;
+  border: 1px solid #e2e8f0;
+}
+
+.ref-feat-title {
+  display: block;
+  font-weight: 700;
+  font-size: 0.92rem;
+  color: var(--navy);
+  margin-bottom: 6px;
+}
+
+.ref-feat-desc {
+  display: block;
+  font-size: 0.82rem;
+  color: #64748b;
+  line-height: 1.5;
+}
+
+.ref-feat-proof-thumb {
+  margin-top: 12px;
+  height: 120px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #0f172a;
+  border: 1px solid #e2e8f0;
+}
+
+.ref-feat-proof-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.3s ease;
+}
+
+.ref-feat-item:hover .ref-feat-proof-thumb img {
+  transform: scale(1.05);
+}
+
+/* ── Section 5: NCC Camps & Adventures ──────────────────── */
+.landing-camps-section {
+  background: #f8fafc;
+}
+
+.camps-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 24px;
+  max-width: 1080px;
+  margin: 0 auto;
+}
+
+.camp-showcase-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: var(--border-radius);
+  overflow: hidden;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  display: flex;
+  flex-direction: column;
+}
+
+.camp-showcase-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.08);
+}
+
+.camp-card-img-wrapper {
+  position: relative;
+  width: 100%;
+  height: 190px;
+  overflow: hidden;
+  background: #0f172a;
+}
+
+.camp-card-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.3s ease;
+}
+
+.camp-showcase-card:hover .camp-card-img {
+  transform: scale(1.04);
+}
+
+.camp-badge-tag {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  background: var(--gold);
+  color: #000000;
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 3px 10px;
+  border-radius: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+.camp-card-body {
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+}
+
+.camp-card-sub {
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--gold);
+  letter-spacing: 0.4px;
+  margin-bottom: 4px;
+}
+
+.camp-card-title {
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--navy);
+  margin-bottom: 10px;
+}
+
+.camp-card-desc {
+  font-size: 0.85rem;
+  color: #64748b;
+  line-height: 1.55;
+  margin: 0;
+}
+
+.clickable-camp-card {
+  cursor: pointer;
+}
+
+.clickable-camp-card:focus {
+  outline: 2px solid var(--gold);
+}
+
+.camp-click-hint {
+  display: block;
+  margin-top: 12px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--navy);
+  border-top: 1px solid #f1f5f9;
+  padding-top: 8px;
+}
+
+/* ── Camp Demography Modal ──────────────────────────────── */
+.camp-modal-backdrop {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(15, 23, 42, 0.75);
+  backdrop-filter: blur(4px);
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.camp-modal-card {
+  background: #ffffff;
+  border-radius: var(--border-radius);
+  max-width: 740px;
+  width: 100%;
+  max-height: 90vh;
+  overflow-y: auto;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+  border-top: 5px solid var(--gold);
+  display: flex;
+  flex-direction: column;
+  animation: modalFadeIn 0.2s ease-out;
+}
+
+@keyframes modalFadeIn {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.camp-modal-header {
+  padding: 24px;
+  border-bottom: 1px solid #e2e8f0;
   display: flex;
   justify-content: space-between;
-  border-top: 1px solid #f1f5f9;
-  padding-top: 12px;
-  font-size: 0.78rem;
-  color: var(--text-secondary);
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.camp-modal-badge {
+  display: inline-block;
+  background: var(--gold);
+  color: #000000;
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 3px 8px;
+  border-radius: 4px;
+  text-transform: uppercase;
+  margin-bottom: 6px;
+}
+
+.camp-modal-title {
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: var(--navy);
+  margin-bottom: 2px;
+}
+
+.camp-modal-sub {
+  font-size: 0.84rem;
+  color: #64748b;
   font-weight: 600;
+}
+
+.camp-modal-close-btn {
+  background: #f1f5f9;
+  border: none;
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: #64748b;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s ease;
+}
+
+.camp-modal-close-btn:hover {
+  background: #e2e8f0;
+  color: var(--navy);
+}
+
+.camp-modal-body {
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.camp-modal-gallery {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 14px;
+}
+
+@media (max-width: 600px) {
+  .camp-modal-gallery {
+    grid-template-columns: 1fr;
+  }
+}
+
+.camp-modal-img-frame {
+  height: 180px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #0f172a;
+  border: 1px solid #e2e8f0;
+}
+
+.camp-modal-img-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.camp-modal-content-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.camp-modal-block {
+  background: #f8fafc;
+  padding: 16px 18px;
+  border-radius: 6px;
+  border-left: 3px solid var(--navy);
+}
+
+.camp-modal-heading {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--navy);
+  margin-bottom: 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+.camp-modal-block p {
+  font-size: 0.88rem;
+  color: #475569;
+  line-height: 1.6;
+  margin: 0;
+}
+
+.camp-modal-footer {
+  padding: 16px 24px;
+  border-top: 1px solid #e2e8f0;
+  display: flex;
+  justify-content: flex-end;
+  background: #fafafa;
+}
+
+/* ── Glimpses See More Button ───────────────────────────── */
+.glimpses-toggle-row {
+  display: flex;
+  justify-content: center;
+  margin-top: 28px;
+}
+
+.btn-glimpses-toggle {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--navy);
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  padding: 9px 24px;
+  border-radius: 20px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.btn-glimpses-toggle:hover {
+  background: var(--navy);
+  color: #ffffff;
+  border-color: var(--navy);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(26, 35, 126, 0.15);
+}
+
+/* ── Section 7: Cadet Voices Testimonials ───────────────── */
+.landing-voices-section {
+  background: #ffffff;
+}
+
+.cadet-voices-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 24px;
+  max-width: 1080px;
+  margin: 0 auto;
+}
+
+.voice-card {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: var(--border-radius);
+  padding: 26px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  transition: transform 0.2s ease;
+  border-top: 3px solid var(--navy);
+}
+
+.voice-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.06);
+}
+
+.voice-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.voice-unit-tag {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--navy);
+  background: rgba(26, 35, 126, 0.08);
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+
+.voice-camp-tag {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #047857;
+  background: #ecfdf5;
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+
+.voice-quote {
+  font-size: 0.92rem;
+  color: #334155;
+  line-height: 1.6;
+  font-style: italic;
+  margin-bottom: 20px;
+}
+
+.voice-author-block {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid #e2e8f0;
+}
+
+.voice-avatar-circle {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: var(--navy);
+  color: var(--gold-light);
+  font-weight: 800;
+  font-size: 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.voice-author-info {
+  display: flex;
+  flex-direction: column;
+}
+
+.voice-author-name {
+  font-weight: 700;
+  font-size: 0.92rem;
+  color: var(--navy);
+}
+
+.voice-author-rank {
+  font-size: 0.78rem;
+  color: #64748b;
+}
+
+.cadet-reviews-action-row {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  margin-top: 24px;
+}
+
+.btn-view-all-stories {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--navy);
+  text-decoration: none;
+  transition: all 0.2s ease;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 20px;
+  border-radius: 20px;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+}
+
+.btn-view-all-stories:hover {
+  color: #ffffff;
+  background: var(--navy);
+  border-color: var(--navy);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 10px rgba(26, 35, 126, 0.15);
 }
 
 /* ── Section 2: Timetable Table ─────────────────────────── */
@@ -479,6 +1111,33 @@
   font-size: 0.85rem;
   border-bottom: 1px solid #e2e8f0;
   color: var(--navy);
+}
+
+.timetable-turnout-strip {
+  background: #eef2ff;
+  border-bottom: 2px solid #c7d2fe;
+  padding: 10px 20px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.84rem;
+}
+
+.turnout-label {
+  font-weight: 700;
+  color: var(--navy);
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+  font-size: 0.78rem;
+}
+
+.turnout-items {
+  font-weight: 600;
+  color: #3730a3;
+  background: #ffffff;
+  padding: 2px 10px;
+  border-radius: 4px;
+  border: 1px solid #c7d2fe;
 }
 
 .table-responsive {

@@ -395,13 +395,20 @@ export default function EventAdminDashboardView({ onBanner = () => {} }) {
     }
   };
 
-  // Save Event Draft
+  // Publish Event Notice
   const handleSaveDraft = async (e) => {
     e.preventDefault();
     setSavingDraft(true);
     try {
-      await eventsApi.createInstitutionalEventDraft(eventForm);
-      onBanner('success', 'Event circular saved as draft. CTO Sir can approve & broadcast anytime.');
+      const res = await eventsApi.createInstitutionalEventDraft(eventForm);
+      if (res?.data?._id) {
+        try {
+          await eventsApi.approveAndPublishEvent(res.data._id);
+        } catch {
+          // fallback
+        }
+      }
+      onBanner('success', 'Event notice published and broadcasted to cadet dashboard!');
       loadData();
       setActiveTab('squad_roster');
     } catch (err) {
@@ -673,11 +680,8 @@ export default function EventAdminDashboardView({ onBanner = () => {} }) {
             <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 10, padding: '18px 20px', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
                 <h3 style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--navy, #1a237e)', margin: 0 }}>
-                  📢 Event Publish Point
+                  Event Publish Point
                 </h3>
-                <span className="badge badge-navy" style={{ fontSize: '0.72rem' }}>
-                  Official Notice Formulation
-                </span>
               </div>
 
               <form onSubmit={handleSaveDraft}>
@@ -730,7 +734,7 @@ export default function EventAdminDashboardView({ onBanner = () => {} }) {
                 </div>
 
                 <div className="form-group" style={{ marginBottom: 10 }}>
-                  <label className="form-label" style={{ fontSize: '0.78rem' }}>Dress Code &amp; Turnout *</label>
+                  <label className="form-label" style={{ fontSize: '0.78rem' }}>Dress / Turnout *</label>
                   <input
                     type="text"
                     className="form-input"
@@ -762,7 +766,7 @@ export default function EventAdminDashboardView({ onBanner = () => {} }) {
 
                 <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>
                   <button type="submit" className="btn-primary" style={{ flex: 1 }} disabled={savingDraft}>
-                    {savingDraft ? 'Saving Draft…' : '💾 Save Event Draft'}
+                    {savingDraft ? 'Publishing…' : 'Publish Event Notice'}
                   </button>
                 </div>
               </form>

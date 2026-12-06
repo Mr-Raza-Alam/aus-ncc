@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
 import selectionApi from '../services/selectionApi';
 import CandidateNavbar from '../../../components/Navbar/CandidateNavbar';
 import Footer from '../../../components/Footer/Footer';
@@ -7,6 +7,8 @@ import './CandidateDashboardView.css';
 
 export default function CandidateDashboardView() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const [flashMessage, setFlashMessage] = useState(location.state?.flashMessage || '');
   const [profileData, setProfileData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -123,6 +125,34 @@ export default function CandidateDashboardView() {
 
       <main className="candidate-dash-main">
         <div className="candidate-dash-container">
+          {flashMessage && (
+            <div
+              className="alert-banner success"
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: '12px',
+              }}
+            >
+              <span>{flashMessage}</span>
+              <button
+                type="button"
+                onClick={() => setFlashMessage('')}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  fontSize: '1.1rem',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  color: 'inherit',
+                }}
+                aria-label="Dismiss"
+              >
+                ×
+              </button>
+            </div>
+          )}
           {error && <div className="alert-banner error">{error}</div>}
 
           {/* Hero Chest Bib & Identity Card */}
