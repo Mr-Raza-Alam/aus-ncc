@@ -1,28 +1,28 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import selectionApi from '../../modules/selection/services/selectionApi';
 import Footer from '../../components/Footer/Footer';
 import InstitutionalTopbar from '../../components/Navbar/InstitutionalTopbar';
 import './LandingPage.css';
 
-// ── Photographic Archive Data (4x3 Matrix) ──────────────────
+// ── Photographic Archive Data ────────────────────────────────
 const GLIMPSE_ITEMS = [
   // Row 1: [ g15, g17, g18 ]
-  { id: 1, file: '/glimpses/g15.jpeg', title: 'NCC Assam University' },
-  { id: 2, file: '/glimpses/g17.jpeg', title: 'NCC Assam University' },
-  { id: 3, file: '/glimpses/g18.jpeg', title: 'NCC Assam University' },
+  { id: 1, file: '/glimpses/g15.jpeg', title: 'International Yoga Day' },
+  { id: 2, file: '/glimpses/g17.jpeg', title: 'Guard of Honour (21 Jan 2024)' },
+  { id: 3, file: '/glimpses/g18.jpeg', title: 'Sports: Tug of War' },
   // Row 2: [ g3, g4, g19 ]
-  { id: 4, file: '/glimpses/g3.jpeg', title: 'NCC Assam University' },
-  { id: 5, file: '/glimpses/g4.jpeg', title: 'NCC Assam University' },
-  { id: 6, file: '/glimpses/g19.jpeg', title: 'NCC Assam University' },
+  { id: 4, file: '/glimpses/g3.jpeg', title: '26 Jan 2026' },
+  { id: 5, file: '/glimpses/g4.jpeg', title: '21 Jan 2026' },
+  { id: 6, file: '/glimpses/g19.jpeg', title: 'SSB Guidance Briefing' },
   // Row 3: [ g1, g2, g10 ]
-  { id: 7, file: '/glimpses/g1.jpeg', title: 'NCC Assam University' },
-  { id: 8, file: '/glimpses/g2.jpeg', title: 'NCC Assam University' },
-  { id: 9, file: '/glimpses/g10.jpeg', title: 'NCC Assam University' },
+  { id: 7, file: '/glimpses/g1.jpeg', title: '15 Aug 2026' },
+  { id: 8, file: '/glimpses/g2.jpeg', title: '15 Aug 2026' },
+  { id: 9, file: '/glimpses/g10.jpeg', title: '26 Jan 2026' },
   // Row 4: [ g14, g13, ncc_pic12 ]
-  { id: 10, file: '/glimpses/g14.jpeg', title: 'NCC Assam University' },
-  { id: 11, file: '/glimpses/g13.jpeg', title: 'NCC Assam University' },
-  { id: 12, file: '/glimpses/ncc_pic12.jpeg', title: 'NCC Assam University' },
+  { id: 10, file: '/glimpses/g14.jpeg', title: 'Rank Ceremony' },
+  { id: 11, file: '/glimpses/g13.jpeg', title: 'Contingent (15 Aug 2026)' },
+  { id: 12, file: '/glimpses/ncc_pic12.jpeg', title: 'Firing Practice' },
 ];
 
 // ── Weekly Parade Routine Schedule ─────────────────────────
@@ -65,7 +65,8 @@ const POPULAR_CAMPS = [
     img: '/glimpses/ncc_pic2.jpeg',
     gallery: ['/glimpses/ncc_pic2.jpeg', '/glimpses/ncc_pic1.jpeg'],
     purpose: 'Showcasing drill synchronisation, ceremonial guards for national dignitaries, and cultural heritage on Kartavya Path.',
-    benefits: 'Direct edge in SSB Interviews, opportunity to represent India abroad via YEP, and Prime Minister banner recognition.'
+    benefits: 'Direct edge in SSB Interviews, opportunity to represent India abroad via YEP, and Prime Minister banner recognition.',
+    socialLinks: { instagram: '', twitter: '' },
   },
   {
     id: 'tsc',
@@ -76,7 +77,8 @@ const POPULAR_CAMPS = [
     img: '/glimpses/g9.jpeg',
     gallery: ['/glimpses/g9.jpeg', '/glimpses/g11.jpeg'],
     purpose: 'Fostering ground combat competence, obstacle negotiation, field craft, and marksmanship under simulated tactical conditions.',
-    benefits: 'Specialist grading in firing & field craft, preferred consideration for Army attachment, and national medals.'
+    benefits: 'Specialist grading in firing & field craft, preferred consideration for Army attachment, and national medals.',
+    socialLinks: { instagram: '', twitter: '' },
   },
   {
     id: 'alc',
@@ -87,7 +89,8 @@ const POPULAR_CAMPS = [
     img: '/glimpses/g6.jpeg',
     gallery: ['/glimpses/g6.jpeg', '/glimpses/ncc_pic12.jpeg'],
     purpose: 'Intensive grooming in psychological batteries (TAT, WAT, SRT), group planning exercises (GPE), and commanding drill squads.',
-    benefits: 'Comprehensive preparation for clearing SSB interviews for CDS, NDA, and NCC Special Entry Scheme.'
+    benefits: 'Comprehensive preparation for clearing SSB interviews for CDS, NDA, and NCC Special Entry Scheme.',
+    socialLinks: { instagram: '', twitter: '' },
   },
   {
     id: 'attachment',
@@ -98,7 +101,8 @@ const POPULAR_CAMPS = [
     img: '/glimpses/ncc_pic10.jpeg',
     gallery: ['/glimpses/ncc_pic10.jpeg', '/glimpses/g10.jpeg'],
     purpose: 'Exposing senior division cadets to actual pre-commission military training regimes and advanced combat simulators.',
-    benefits: 'Firsthand insight into officer training academies, military discipline, and career pathways in the Armed Forces.'
+    benefits: 'Firsthand insight into officer training academies, military discipline, and career pathways in the Armed Forces.',
+    socialLinks: { instagram: '', twitter: '' },
   },
   {
     id: 'parajump',
@@ -109,7 +113,8 @@ const POPULAR_CAMPS = [
     img: '/glimpses/g12.jpeg',
     gallery: ['/glimpses/g12.jpeg', '/glimpses/g13.jpeg'],
     purpose: 'Building extreme mental resilience, fearlessness, parachute flight handling, and emergency landing techniques.',
-    benefits: 'Award of authorized Parachute Jump Wings badge worn on NCC drill uniform and supreme confidence.'
+    benefits: 'Award of authorized Parachute Jump Wings badge worn on NCC drill uniform and supreme confidence.',
+    socialLinks: { instagram: '', twitter: '' },
   },
   {
     id: 'trekking',
@@ -120,7 +125,8 @@ const POPULAR_CAMPS = [
     img: '/glimpses/ncc_pic4.jpeg',
     gallery: ['/glimpses/ncc_pic4.jpeg', '/glimpses/ncc_pic11.jpeg'],
     purpose: 'Endurance marches, survival in high-altitude environments, rock climbing, and river crossing maneuvers.',
-    benefits: 'Mountaineering certification recognized by national federations and high-altitude physical endurance.'
+    benefits: 'Mountaineering certification recognized by national federations and high-altitude physical endurance.',
+    socialLinks: { instagram: '', twitter: '' },
   },
 ];
 
@@ -192,12 +198,85 @@ function GlimpseCard({ item }) {
   );
 }
 
+function CtoAvatar({ src, alt, isSW = false, profileUrl }) {
+  const [imgError, setImgError] = useState(false);
+
+  const innerContent =
+    !imgError && src ? (
+      <img
+        src={src}
+        alt={alt}
+        className="cto-avatar-img"
+        onError={() => setImgError(true)}
+      />
+    ) : (
+      <div className={`cto-avatar-placeholder ${isSW ? 'sw-placeholder' : ''}`}>CTO</div>
+    );
+
+  if (profileUrl) {
+    return (
+      <a
+        href={profileUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={`cto-avatar-box cto-avatar-link ${isSW ? 'sw-frame' : ''}`}
+        title={`View official profile record of ${alt}`}
+        aria-label={`View official profile record of ${alt}`}
+      >
+        {innerContent}
+      </a>
+    );
+  }
+
+  return <div className={`cto-avatar-box ${isSW ? 'sw-frame' : ''}`}>{innerContent}</div>;
+}
+
 export default function LandingPage() {
   const vacPortalUrl = import.meta.env.VITE_VAC_PORTAL_URL || 'https://vac-ncc-portal.vercel.app/';
   const [isRegistrationOpen, setIsRegistrationOpen] = useState(true);
-  const [activeCampModal, setActiveCampModal] = useState(null);
-  const [visibleCampsCount, setVisibleCampsCount] = useState(3);
-  const [visibleGlimpsesCount, setVisibleGlimpsesCount] = useState(3);
+  const [activeCampIndex, setActiveCampIndex] = useState(null);
+  const [portalMenuOpen, setPortalMenuOpen] = useState(false);
+
+  const activeCampModal = activeCampIndex !== null ? POPULAR_CAMPS[activeCampIndex] : null;
+
+  const portalMenuRef = useRef(null);
+  const campsTrackRef = useRef(null);
+
+  useEffect(() => {
+    const handleOutsideClick = (e) => {
+      if (portalMenuRef.current && !portalMenuRef.current.contains(e.target)) {
+        setPortalMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setPortalMenuOpen(false);
+        setActiveCampIndex(null);
+      } else if (e.key === 'ArrowLeft') {
+        setActiveCampIndex((prev) =>
+          prev === null ? null : (prev - 1 + POPULAR_CAMPS.length) % POPULAR_CAMPS.length
+        );
+      } else if (e.key === 'ArrowRight') {
+        setActiveCampIndex((prev) =>
+          prev === null ? null : (prev + 1) % POPULAR_CAMPS.length
+        );
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
+
+  const scrollCampsTrack = (direction) => {
+    if (!campsTrackRef.current) return;
+    campsTrackRef.current.scrollBy({
+      left: direction * 360,
+      behavior: 'smooth',
+    });
+  };
 
   useEffect(() => {
     selectionApi
@@ -228,41 +307,70 @@ export default function LandingPage() {
         <div className="container landing-subnav-inner">
           <div className="subnav-links-left">
             <a href="#about" className="subnav-link">About AUS-NCC</a>
+            <a href="#glimpses" className="subnav-link">Photo Glimpses</a>
             <a href="#why-portal" className="subnav-link">Cadet Benefits</a>
             <a href="#timetable" className="subnav-link">Timetable</a>
             <a href="#refreshment" className="subnav-link">Refreshment</a>
             <a href="#camps" className="subnav-link">Camps &amp; Adventures</a>
-            <a href="#glimpses" className="subnav-link">Photo Glimpses</a>
             <a href="#cadet-voices" className="subnav-link">Cadet Reviews</a>
           </div>
 
-          <div className="subnav-links-right">
-            {isRegistrationOpen ? (
-              <Link
-                to="/selection/select-unit"
-                className="subnav-link"
-                style={{ color: '#ffd700', fontWeight: '700' }}
+          <div className="subnav-links-right" ref={portalMenuRef}>
+            <div className="portal-access-dropdown">
+              <button
+                type="button"
+                className={`portal-access-trigger ${portalMenuOpen ? 'open' : ''}`}
+                onClick={() => setPortalMenuOpen((prev) => !prev)}
+                aria-expanded={portalMenuOpen}
+                aria-haspopup="true"
               >
-                ★ New Enrollment Gate
-              </Link>
-            ) : (
-              <span
-                className="subnav-link"
-                style={{ color: '#94a3b8', fontSize: '0.85rem' }}
-                title="Cadet enrollment window is currently closed"
-              >
-                ⛔ Enrollment Closed
-              </span>
-            )}
-            <a
-              href={vacPortalUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="subnav-link subnav-vac-link"
-              title="External Link to 6-Month Value Added Course Portal"
-            >
-              VAC Portal ↗
-            </a>
+                <span>Portal Access</span>
+                <span className="portal-access-chevron" aria-hidden="true">▾</span>
+              </button>
+
+              {portalMenuOpen && (
+                <div className="portal-access-menu" role="menu">
+                  <Link
+                    to="/entry-gate"
+                    className="portal-menu-item"
+                    role="menuitem"
+                    onClick={() => setPortalMenuOpen(false)}
+                  >
+                    <span className="portal-menu-title">Login</span>
+                    <span className="portal-menu-sub">Cadets, Officers &amp; Vendors</span>
+                  </Link>
+
+                  {isRegistrationOpen ? (
+                    <Link
+                      to="/selection/select-unit"
+                      className="portal-menu-item"
+                      role="menuitem"
+                      onClick={() => setPortalMenuOpen(false)}
+                    >
+                      <span className="portal-menu-title">New Enrollment</span>
+                      <span className="portal-menu-sub">1st-Year Intake Registration</span>
+                    </Link>
+                  ) : (
+                    <div className="portal-menu-item disabled" role="menuitem" aria-disabled="true">
+                      <span className="portal-menu-title">New Enrollment (Closed)</span>
+                      <span className="portal-menu-sub">Registration window closed</span>
+                    </div>
+                  )}
+
+                  <a
+                    href={vacPortalUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="portal-menu-item"
+                    role="menuitem"
+                    onClick={() => setPortalMenuOpen(false)}
+                  >
+                    <span className="portal-menu-title">NCC-VAC ↗</span>
+                    <span className="portal-menu-sub">6-Month Value Added Course</span>
+                  </a>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </nav>
@@ -315,9 +423,11 @@ export default function LandingPage() {
             {/* Left Card: CTO Sir */}
             <div className="cto-demography-card">
               <div className="cto-card-header">
-                <div className="cto-avatar-box">
-                  <div className="cto-avatar-placeholder">CTO</div>
-                </div>
+                <CtoAvatar
+                  src="/logos/cto%20sir.jpg"
+                  alt="Mr. Sangharsh Mishra"
+                  profileUrl="https://www.aus.ac.in/law-department/wp-content/uploads/sites/14/2025/11/Sangharsh-Mishra-Bio-Data.pdf"
+                />
                 <div className="cto-title-block">
                   <span className="cto-unit-pill">3 Assam Bn NCC</span>
                   <h3 className="cto-name">Mr. Sangharsh Mishra</h3>
@@ -353,9 +463,12 @@ export default function LandingPage() {
             {/* Right Card: CTO Ma'am */}
             <div className="cto-demography-card">
               <div className="cto-card-header">
-                <div className="cto-avatar-box">
-                  <div className="cto-avatar-placeholder sw-placeholder">CTO</div>
-                </div>
+                <CtoAvatar
+                  src="/logos/cto%20maam.jpg"
+                  alt="Dr. Deepshikha Bhattacharjee"
+                  isSW={true}
+                  profileUrl="https://www.aus.ac.in/law-department/wp-content/uploads/sites/14/2026/04/Deepshikha-B-CV-1.pdf"
+                />
                 <div className="cto-title-block">
                   <span className="cto-unit-pill sw-pill">62 Assam Bn NCC</span>
                   <h3 className="cto-name">Dr. Deepshikha Bhattacharjee</h3>
@@ -386,6 +499,26 @@ export default function LandingPage() {
                   </div>
                 </div>
               </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ── Photo Glimpses Horizontal Strip (Directly after About) ── */}
+      <section id="glimpses" className="landing-section landing-glimpses">
+        <div className="container">
+          <div className="section-header-centered">
+            <h2>Glimpses of NCC at Assam University</h2>
+            <div className="section-header-underline" />
+          </div>
+
+          <div className="glimpses-marquee-viewport">
+            <div className="glimpses-marquee-track">
+              {[...GLIMPSE_ITEMS, ...GLIMPSE_ITEMS].map((item, idx) => (
+                <div key={`${item.id}-${idx}`} className="glimpse-marquee-slide">
+                  <GlimpseCard item={item} />
+                </div>
+              ))}
             </div>
           </div>
         </div>
@@ -544,54 +677,53 @@ export default function LandingPage() {
             </p>
           </div>
 
-          <div className="camps-cards-grid">
-            {POPULAR_CAMPS.slice(0, visibleCampsCount).map((camp) => (
-              <div
-                key={camp.id}
-                className="camp-showcase-card clickable-camp-card"
-                onClick={() => setActiveCampModal(camp)}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    setActiveCampModal(camp);
-                  }
-                }}
-              >
-                <div className="camp-card-img-wrapper">
-                  <img src={camp.img} alt={camp.title} className="camp-card-img" />
-                  <span className="camp-badge-tag">{camp.badge}</span>
-                </div>
-                <div className="camp-card-body">
-                  <span className="camp-card-sub">{camp.subtitle}</span>
-                  <h3 className="camp-card-title">{camp.title}</h3>
-                  <p className="camp-card-desc">{camp.desc}</p>
-                  <span className="camp-click-hint">Click to view demography &amp; details →</span>
-                </div>
-              </div>
-            ))}
-          </div>
+          <div className="camps-carousel-shell">
+            <button
+              type="button"
+              className="carousel-nav-btn carousel-prev"
+              onClick={() => scrollCampsTrack(-1)}
+              aria-label="Previous camps"
+            >
+              ‹
+            </button>
 
-          {/* Section V See More Toggle */}
-          <div className="glimpses-toggle-row">
-            {visibleCampsCount < POPULAR_CAMPS.length ? (
-              <button
-                type="button"
-                className="btn-glimpses-toggle"
-                onClick={() => setVisibleCampsCount((prev) => Math.min(prev + 3, POPULAR_CAMPS.length))}
-              >
-                See More ↓
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="btn-glimpses-toggle"
-                onClick={() => setVisibleCampsCount(3)}
-              >
-                Show Less ↑
-              </button>
-            )}
+            <div className="camps-horizontal-track" ref={campsTrackRef}>
+              {POPULAR_CAMPS.map((camp, idx) => (
+                <div
+                  key={camp.id}
+                  className="camp-showcase-card clickable-camp-card camp-carousel-card"
+                  onClick={() => setActiveCampIndex(idx)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setActiveCampIndex(idx);
+                    }
+                  }}
+                >
+                  <div className="camp-card-img-wrapper">
+                    <img src={camp.img} alt={camp.title} className="camp-card-img" />
+                  </div>
+                  <div className="camp-card-body">
+                    <h3 className="camp-card-title">{camp.title}</h3>
+                    <p className="camp-card-desc">{camp.desc}</p>
+                    <div className="camp-click-me-wrap">
+                      <span className="camp-click-me-pill">Click me</span>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              className="carousel-nav-btn carousel-next"
+              onClick={() => scrollCampsTrack(1)}
+              aria-label="Next camps"
+            >
+              ›
+            </button>
           </div>
         </div>
       </section>
@@ -600,97 +732,100 @@ export default function LandingPage() {
       {activeCampModal && (
         <div
           className="camp-modal-backdrop"
-          onClick={() => setActiveCampModal(null)}
+          onClick={() => setActiveCampIndex(null)}
           role="dialog"
           aria-modal="true"
         >
-          <div
-            className="camp-modal-card"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="camp-modal-header">
-              <div>
-                <span className="camp-modal-badge">{activeCampModal.badge}</span>
-                <h3 className="camp-modal-title">{activeCampModal.title}</h3>
-                <span className="camp-modal-sub">{activeCampModal.subtitle}</span>
-              </div>
-              <button
-                type="button"
-                className="camp-modal-close-btn"
-                onClick={() => setActiveCampModal(null)}
-                aria-label="Close modal"
-              >
-                ✕
-              </button>
-            </div>
+          <div className="camp-modal-stage" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              className="camp-modal-side-btn prev"
+              onClick={() =>
+                setActiveCampIndex(
+                  (prev) => (prev - 1 + POPULAR_CAMPS.length) % POPULAR_CAMPS.length
+                )
+              }
+              aria-label="Previous camp"
+              title="Previous camp"
+            >
+              &lt;
+            </button>
 
-            <div className="camp-modal-body">
-              {/* Dual Image Snapshot Showcase */}
-              <div className="camp-modal-gallery">
-                {activeCampModal.gallery.map((imgSrc, i) => (
-                  <div key={i} className="camp-modal-img-frame">
-                    <img src={imgSrc} alt={`${activeCampModal.title} snap ${i + 1}`} />
+            <div className="camp-modal-card">
+              <div className="camp-modal-header">
+                <div>
+                  <h3 className="camp-modal-title">{activeCampModal.title}</h3>
+                  <span className="camp-modal-sub">{activeCampModal.subtitle}</span>
+                </div>
+                <div className="camp-modal-header-actions">
+                  {activeCampModal.socialLinks?.instagram || activeCampModal.socialLinks?.twitter ? (
+                    <a
+                      href={activeCampModal.socialLinks.instagram || activeCampModal.socialLinks.twitter}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="camp-social-view-more-btn"
+                    >
+                      View More ↗
+                    </a>
+                  ) : (
+                    <span className="camp-social-coming-soon">
+                      View More (Coming Soon)
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    className="camp-modal-close-btn"
+                    onClick={() => setActiveCampIndex(null)}
+                    aria-label="Close modal"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+
+              <div className="camp-modal-body">
+                {/* Dual Image Snapshot Showcase */}
+                <div className="camp-modal-gallery">
+                  {activeCampModal.gallery.map((imgSrc, i) => (
+                    <div key={i} className="camp-modal-img-frame">
+                      <img src={imgSrc} alt={`${activeCampModal.title} snap ${i + 1}`} />
+                    </div>
+                  ))}
+                </div>
+
+                <div className="camp-modal-content-grid">
+                  <div className="camp-modal-block">
+                    <h4 className="camp-modal-heading">Camp Overview &amp; Description</h4>
+                    <p>{activeCampModal.desc}</p>
                   </div>
-                ))}
-              </div>
 
-              <div className="camp-modal-content-grid">
-                <div className="camp-modal-block">
-                  <h4 className="camp-modal-heading">Camp Overview &amp; Description</h4>
-                  <p>{activeCampModal.desc}</p>
-                </div>
+                  <div className="camp-modal-block">
+                    <h4 className="camp-modal-heading">Training Purpose &amp; Activities</h4>
+                    <p>{activeCampModal.purpose}</p>
+                  </div>
 
-                <div className="camp-modal-block">
-                  <h4 className="camp-modal-heading">Training Purpose &amp; Activities</h4>
-                  <p>{activeCampModal.purpose}</p>
-                </div>
-
-                <div className="camp-modal-block">
-                  <h4 className="camp-modal-heading">Key Benefits &amp; Certification</h4>
-                  <p>{activeCampModal.benefits}</p>
+                  <div className="camp-modal-block">
+                    <h4 className="camp-modal-heading">Key Benefits &amp; Certification</h4>
+                    <p>{activeCampModal.benefits}</p>
+                  </div>
                 </div>
               </div>
             </div>
+
+            <button
+              type="button"
+              className="camp-modal-side-btn next"
+              onClick={() =>
+                setActiveCampIndex((prev) => (prev + 1) % POPULAR_CAMPS.length)
+              }
+              aria-label="Next camp"
+              title="Next camp"
+            >
+              &gt;
+            </button>
           </div>
         </div>
       )}
-
-      {/* ── Section 6: Photo Glimpses Grid (4x3 Matrix) ───── */}
-      <section id="glimpses" className="landing-section landing-glimpses">
-        <div className="container">
-          <div className="section-header-centered">
-            <h2>Glimpses of NCC at Assam University</h2>
-            <div className="section-header-underline" />
-          </div>
-
-          <div className="glimpses-grid-3x3">
-            {GLIMPSE_ITEMS.slice(0, visibleGlimpsesCount).map((item) => (
-              <GlimpseCard key={item.id} item={item} />
-            ))}
-          </div>
-
-          {/* See More / Show Less Toggle Button (Row by Row: 3 -> 6 -> 9 -> 12) */}
-          <div className="glimpses-toggle-row">
-            {visibleGlimpsesCount < GLIMPSE_ITEMS.length ? (
-              <button
-                type="button"
-                className="btn-glimpses-toggle"
-                onClick={() => setVisibleGlimpsesCount((prev) => Math.min(prev + 3, GLIMPSE_ITEMS.length))}
-              >
-                See More ↓
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="btn-glimpses-toggle"
-                onClick={() => setVisibleGlimpsesCount(3)}
-              >
-                Show Less ↑
-              </button>
-            )}
-          </div>
-        </div>
-      </section>
 
       {/* ── Section 7: Cadet Experiences & Reviews ─────────── */}
       <section id="cadet-voices" className="landing-section landing-voices-section">

@@ -1,5 +1,9 @@
 const { loginUser, sendCadetRegistrationOtp, registerCadet, changePassword } = require('./auth.service');
-const { forgotPassword } = require('./auth.forgot.service');
+const {
+  forgotPassword,
+  verifyCadetIdentityForReset,
+  resetCadetPasswordWithToken,
+} = require('./auth.forgot.service');
 const { logAudit } = require('../../shared/audit');
 
 /**
@@ -133,17 +137,48 @@ async function getMe(req, res) {
 }
 
 /**
+ * POST /api/auth/forgot-password/verify
+ * Step 1 of Cadet self-service password reset: verifies Regimental No. + DOB.
+ */
+async function verifyForgotPasswordHandler(req, res) {
+  try {
+    const { regimentalNo, dob, unit } = req.body;
+    const result = await verifyCadetIdentityForReset({ regimentalNo, dob, unit });
+    return res.status(200).json({ success: true, data: result });
+  } catch (err) {
+    const status = err.statusCode || 500;
+    return res.status(status).json({
+      success: false,
+      field: err.field || null,
+      message: err.message,
+    });
+  }
+}
+
+/**
  * POST /api/auth/forgot-password
- * Public self-service password reset for cadets using DOB verification.
+ * Public self-service password reset for cadets.
+ * Supports Step 2 token-based reset or legacy direct DOB reset.
  */
 async function forgotPasswordHandler(req, res) {
   try {
-    const { identifier, dob, newPassword } = req.body;
-    const result = await forgotPassword({ identifier, dob, newPassword });
-    return res.status(200).json({ success: true, message: result.message });
+    const { resetToken, identifier, dob, newPassword } = req.body;
+    const result = resetToken
+      ? await resetCadetPasswordWithToken({ resetToken, newPassword })
+      : await forgotPassword({ identifier, dob, newPassword });
+
+    return res.status(200).json({
+      success: true,
+      message: result.message,
+      data: result.unit ? { unit: result.unit } : undefined,
+    });
   } catch (err) {
     const status = err.statusCode || 500;
-    return res.status(status).json({ success: false, message: err.message });
+    return res.status(status).json({
+      success: false,
+      field: err.field || null,
+      message: err.message,
+    });
   }
 }
 
@@ -152,6 +187,7 @@ module.exports = {
   sendCadetRegisterOtp,
   cadetRegister,
   changePassword: changePasswordHandler,
+  verifyForgotPassword: verifyForgotPasswordHandler,
   forgotPassword: forgotPasswordHandler,
   getMe,
 };

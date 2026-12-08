@@ -72,23 +72,53 @@ async function loginCandidate(req, res, next) {
   }
 }
 
-async function resetCandidatePassword(req, res, next) {
+async function verifyCandidateForgotPassword(req, res) {
   try {
-    const { identifier, dob, newPassword, unit, cycleYear } = req.body;
-    const result = await selectionService.resetCandidatePassword({
+    const { identifier, dob, unit, cycleYear } = req.body;
+    const result = await selectionService.verifyCandidateForReset({
       identifier,
       dob,
-      newPassword,
       unit: unit || '3AB',
       cycleYear: cycleYear || '2026-2027',
     });
 
     res.json({
       success: true,
-      message: result.message,
+      data: result,
     });
   } catch (err) {
-    next(err);
+    res.status(err.statusCode || 500).json({
+      success: false,
+      field: err.field || null,
+      message: err.message,
+    });
+  }
+}
+
+async function resetCandidatePassword(req, res) {
+  try {
+    const { resetToken, identifier, dob, newPassword, unit, cycleYear } = req.body;
+    const result = resetToken
+      ? await selectionService.resetCandidatePasswordWithToken({ resetToken, newPassword })
+      : await selectionService.resetCandidatePassword({
+          identifier,
+          dob,
+          newPassword,
+          unit: unit || '3AB',
+          cycleYear: cycleYear || '2026-2027',
+        });
+
+    res.json({
+      success: true,
+      message: result.message,
+      data: result.unit ? { unit: result.unit } : undefined,
+    });
+  } catch (err) {
+    res.status(err.statusCode || 500).json({
+      success: false,
+      field: err.field || null,
+      message: err.message,
+    });
   }
 }
 
@@ -544,6 +574,7 @@ module.exports = {
   sendCandidateRegisterOtp,
   registerCandidate,
   loginCandidate,
+  verifyCandidateForgotPassword,
   resetCandidatePassword,
   completeCandidateOnboarding,
   getCandidateProfile,

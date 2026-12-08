@@ -79,14 +79,21 @@
   border-bottom: 1px solid #f1f5f9;
 }
 
-.cadet-unit-badge {
-  font-size: 0.72rem;
-  font-weight: 800;
-  color: #1e3a8a;
-  background: #eff6ff;
-  border: 1px solid #bfdbfe;
-  padding: 3px 8px;
-  border-radius: 4px;
+.top-mode-switch-link {
+  background: none;
+  border: none;
+  color: var(--navy, #1a237e);
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0;
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+
+.top-mode-switch-link:hover {
+  color: #b45309;
+  text-decoration: underline;
 }
 
 .cadet-auth-tabs {

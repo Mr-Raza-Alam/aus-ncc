@@ -63,7 +63,7 @@ export default function VendorLoginView() {
         <div className="vendor-auth-card">
           <div className="vendor-top-nav-row" style={{ marginBottom: '14px' }}>
             <Link to="/entry-gate" className="change-battalion-link" style={{ fontSize: '0.82rem', color: '#64748b', textDecoration: 'none', fontWeight: 600 }}>
-              ← Return to Entry Gate
+              ← Back
             </Link>
           </div>
 

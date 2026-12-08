@@ -65,6 +65,7 @@ router.get('/public-settings', selectionController.getPublicSettings);
 router.post('/register/send-otp', selectionController.sendCandidateRegisterOtp);
 router.post('/register', selectionController.registerCandidate);
 router.post('/login', selectionController.loginCandidate);
+router.post('/forgot-password/verify', selectionController.verifyCandidateForgotPassword);
 router.post('/forgot-password', selectionController.resetCandidatePassword);
 
 // -------------------------------------------------------------

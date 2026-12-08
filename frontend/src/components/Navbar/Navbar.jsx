@@ -127,18 +127,6 @@ export default function Navbar() {
               <div className="subbar-left">
                 {isAdmin ? (
                   <div className="subbar-left-group">
-                    {location.pathname !== '/dashboard' && (
-                      <button
-                        type="button"
-                        className="subbar-back-btn"
-                        onClick={() => navigate(-1)}
-                        title="Back to previous page"
-                        aria-label="Back to previous page"
-                      >
-                        <span aria-hidden="true">←</span>
-                        <span>Back</span>
-                      </button>
-                    )}
                     <button
                       type="button"
                       className={`subbar-service-btn ${serviceDrawerOpen ? 'active' : ''}`}
@@ -160,18 +148,6 @@ export default function Navbar() {
                   </div>
                 ) : (
                   <div className="subbar-left-group">
-                    {location.pathname !== '/dashboard' && (
-                      <button
-                        type="button"
-                        className="subbar-back-btn"
-                        onClick={() => navigate(-1)}
-                        title="Back to previous page"
-                        aria-label="Back to previous page"
-                      >
-                        <span aria-hidden="true">←</span>
-                        <span>Back</span>
-                      </button>
-                    )}
                     <Link to="/dashboard" className="subbar-title-link" title="Go to Cadet Dashboard Home">
                       Cadet Dashboard
                     </Link>

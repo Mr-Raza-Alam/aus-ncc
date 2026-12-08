@@ -79,7 +79,7 @@ export default function LoginPage() {
           {/* ── Top Navigation Row: Back Link ──────────────────── */}
           <div className="login-top-nav-row">
             <Link to="/entry-gate" className="change-battalion-link">
-              ← Return to Entry Gate
+              ← Back
             </Link>
           </div>
 
@@ -134,12 +134,6 @@ export default function LoginPage() {
               required
               disabled={loading}
             />
-
-            <div className="login-forgot-row">
-              <Link to="/forgot-password" className="forgot-password-link">
-                Forgot Password?
-              </Link>
-            </div>
 
             <button
               type="submit"

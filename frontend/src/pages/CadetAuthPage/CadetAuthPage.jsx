@@ -169,52 +169,52 @@ export default function CadetAuthPage() {
 
       <div className="cadet-auth-container-body">
         <div className="cadet-auth-card">
-          {/* ── Top Navigation Row: Back Link ──────────────────── */}
+          {/* ── Top Navigation Row: Back Link + Mode Switcher ──── */}
           <div className="cadet-top-nav-row">
             <Link to="/entry-gate" className="change-battalion-link">
-              ← Return to Entry Gate
+              ← Back
             </Link>
-            <span className="cadet-unit-badge">{unitDisplayName}</span>
-          </div>
-
-          {/* ── Mode Toggle Tabs ──────────────────────────────── */}
-          <div className="cadet-auth-tabs">
-            <button
-              type="button"
-              className={`cadet-tab-btn ${authMode === 'register' ? 'active' : ''}`}
-              onClick={() => {
-                setAuthMode('register');
-                setError('');
-              }}
-            >
-              1st Time Registration
-            </button>
-            <button
-              type="button"
-              className={`cadet-tab-btn ${authMode === 'login' ? 'active' : ''}`}
-              onClick={() => {
-                setAuthMode('login');
-                setError('');
-              }}
-            >
-              Registered Cadet Login
-            </button>
+            {authMode === 'register' ? (
+              <button
+                type="button"
+                className="top-mode-switch-link"
+                onClick={() => {
+                  setAuthMode('login');
+                  setOtpStep(false);
+                  setError('');
+                  setOtpInfo('');
+                }}
+              >
+                Already Registered? Login →
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="top-mode-switch-link"
+                onClick={() => {
+                  setAuthMode('register');
+                  setError('');
+                }}
+              >
+                1st Time? Register →
+              </button>
+            )}
           </div>
 
           {/* ── Header ───────────────────────────────────────── */}
           <div className="cadet-auth-header">
             {authMode === 'register' ? (
               <>
-                <h1>Cadet Door Registration</h1>
+                <h1>Cadet Registration</h1>
                 <p className="cadet-unit-subtitle">
-                  First time visiting? Activate your verified cadet profile in {unitDisplayName}.
+                  First time visiting? Verify your unit record &amp; email to enter the Cadet Room.
                 </p>
               </>
             ) : (
               <>
-                <h1>Cadet Door Access</h1>
+                <h1>Cadet Room</h1>
                 <p className="cadet-unit-subtitle">
-                  Sign in to enter your personal cadet dashboard and training records.
+                  Sign in with your Regimental No. to access your cadet dashboard.
                 </p>
               </>
             )}
@@ -318,20 +318,6 @@ export default function CadetAuthPage() {
                 >
                   {loading ? 'Sending Verification OTP…' : 'Verify Email & Proceed →'}
                 </button>
-
-                <div className="cadet-switch-hint">
-                  Already registered your profile?{' '}
-                  <button
-                    type="button"
-                    className="switch-link-btn"
-                    onClick={() => {
-                      setAuthMode('login');
-                      setError('');
-                    }}
-                  >
-                    Sign In via Cadet Door →
-                  </button>
-                </div>
               </form>
             ) : (
               <form onSubmit={handleRegisterSubmit} className="cadet-auth-form">
@@ -398,11 +384,14 @@ export default function CadetAuthPage() {
             /* ── Form: Mode B (Login) ────────────────────────── */
             <form onSubmit={handleLoginSubmit} className="cadet-auth-form">
               <FormInput
-                label="Regimental No. / Registered Email"
+                label="Regimental No."
                 name="loginIdentifier"
                 type="text"
                 value={loginIdentifier}
-                onChange={(e) => setLoginIdentifier(e.target.value)}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setLoginIdentifier(v.includes('@') ? v : v.toUpperCase());
+                }}
                 placeholder="e.g. AS2023SDA010586"
                 required
                 disabled={loading}
@@ -420,7 +409,7 @@ export default function CadetAuthPage() {
               />
 
               <div className="login-forgot-row">
-                <Link to="/forgot-password" className="forgot-password-link">
+                <Link to={`/forgot-password?unit=${preferredUnit}`} className="forgot-password-link">
                   Forgot Password?
                 </Link>
               </div>
@@ -432,20 +421,6 @@ export default function CadetAuthPage() {
               >
                 {loading ? 'Accessing Cadet Profile…' : 'Enter Cadet Room'}
               </button>
-
-              <div className="cadet-switch-hint">
-                First time on the portal?{' '}
-                <button
-                  type="button"
-                  className="switch-link-btn"
-                  onClick={() => {
-                    setAuthMode('register');
-                    setError('');
-                  }}
-                >
-                  Register via Cadet Door →
-                </button>
-              </div>
             </form>
           )}
         </div>

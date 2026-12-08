@@ -115,19 +115,23 @@
   align-items: center;
   justify-content: space-between;
   min-height: 46px;
-  overflow-x: auto;
-  white-space: nowrap;
-  scrollbar-width: none;
-}
-
-.landing-subnav-inner::-webkit-scrollbar {
-  display: none;
+  gap: 12px;
+  overflow: visible;
 }
 
 .subnav-links-left {
   display: flex;
   align-items: center;
   gap: 4px;
+  overflow-x: auto;
+  white-space: nowrap;
+  scrollbar-width: none;
+  flex: 1;
+  min-width: 0;
+}
+
+.subnav-links-left::-webkit-scrollbar {
+  display: none;
 }
 
 .subnav-link {
@@ -151,6 +155,92 @@
   display: flex;
   align-items: center;
   gap: 10px;
+  flex-shrink: 0;
+}
+
+/* ── Portal Access Dropdown ─────────────────────────────── */
+.portal-access-dropdown {
+  position: relative;
+}
+
+.portal-access-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: linear-gradient(135deg, #002147 0%, #0d3b66 100%);
+  color: #f5c437;
+  border: 1.5px solid #e0a800;
+  border-radius: 6px;
+  padding: 6px 14px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  white-space: nowrap;
+}
+
+.portal-access-trigger:hover,
+.portal-access-trigger.open {
+  background: linear-gradient(135deg, #f5c437 0%, #e0a800 100%);
+  color: #002147;
+  border-color: #002147;
+  box-shadow: 0 3px 10px rgba(245, 196, 55, 0.3);
+}
+
+.portal-access-chevron {
+  font-size: 0.72rem;
+  transition: transform 0.2s ease;
+}
+
+.portal-access-trigger.open .portal-access-chevron {
+  transform: rotate(180deg);
+}
+
+.portal-access-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 245px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.22);
+  padding: 6px;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.portal-menu-item {
+  display: flex;
+  flex-direction: column;
+  padding: 10px 12px;
+  border-radius: 6px;
+  text-decoration: none;
+  color: #1e293b;
+  transition: background 0.15s ease;
+}
+
+.portal-menu-item:hover:not(.disabled) {
+  background: #eef2ff;
+}
+
+.portal-menu-item.disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.portal-menu-title {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--navy, #1a237e);
+}
+
+.portal-menu-sub {
+  font-size: 0.73rem;
+  color: #64748b;
+  margin-top: 2px;
 }
 
 .subnav-vac-link {
@@ -429,20 +519,65 @@
   border-bottom: 1px solid #f1f5f9;
 }
 
+.cto-avatar-box {
+  width: 112px;
+  height: 112px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 2px solid #cbd5e1;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.12);
+  flex-shrink: 0;
+  background: #f8fafc;
+}
+
+@media (max-width: 520px) {
+  .cto-avatar-box {
+    width: 88px;
+    height: 88px;
+  }
+}
+
+.cto-avatar-box.sw-frame {
+  border-color: #fecdd3;
+}
+
+.cto-avatar-link {
+  display: block;
+  cursor: pointer;
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.cto-avatar-link:hover {
+  transform: translateY(-2px);
+  border-color: var(--navy, #1a237e);
+  box-shadow: 0 6px 16px rgba(26, 35, 126, 0.2);
+}
+
+.cto-avatar-link.sw-frame:hover {
+  border-color: #b91c1c;
+  box-shadow: 0 6px 16px rgba(185, 28, 28, 0.2);
+}
+
+.cto-avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+  display: block;
+}
+
 .cto-avatar-placeholder {
-  width: 64px;
-  height: 64px;
-  border-radius: 50%;
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
   background: linear-gradient(135deg, #1a237e 0%, #0d47a1 100%);
   color: var(--gold-light);
   display: flex;
   align-items: center;
   justify-content: center;
   font-weight: 800;
-  font-size: 1.1rem;
+  font-size: 1.15rem;
   letter-spacing: 0.5px;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
-  flex-shrink: 0;
 }
 
 .cto-avatar-placeholder.sw-placeholder {
@@ -751,14 +886,33 @@
   outline: 2px solid var(--gold);
 }
 
-.camp-click-hint {
-  display: block;
-  margin-top: 12px;
-  font-size: 0.78rem;
+.camp-click-me-wrap {
+  margin-top: auto;
+  padding-top: 14px;
+  display: flex;
+  justify-content: flex-start;
+}
+
+.camp-click-me-pill {
+  display: inline-flex;
+  align-items: center;
+  background: linear-gradient(135deg, #002147 0%, #0d3b66 100%);
+  color: #f5c437;
+  border: 1.5px solid #e0a800;
+  font-size: 0.8rem;
   font-weight: 700;
-  color: var(--navy);
-  border-top: 1px solid #f1f5f9;
-  padding-top: 8px;
+  padding: 6px 14px;
+  border-radius: 6px;
+  letter-spacing: 0.3px;
+  transition: all 0.2s ease;
+}
+
+.camp-showcase-card:hover .camp-click-me-pill {
+  background: linear-gradient(135deg, #f5c437 0%, #e0a800 100%);
+  color: #002147;
+  border-color: #002147;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(245, 196, 55, 0.3);
 }
 
 /* ── Camp Demography Modal ──────────────────────────────── */
@@ -775,6 +929,102 @@
   align-items: center;
   justify-content: center;
   padding: 20px;
+}
+
+.camp-modal-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  width: 100%;
+  max-width: 860px;
+  position: relative;
+}
+
+.camp-modal-side-btn {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.94);
+  color: var(--navy, #1a237e);
+  font-size: 1.35rem;
+  font-weight: 800;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+  transition: all 0.2s ease;
+}
+
+.camp-modal-side-btn:hover {
+  background: var(--gold, #ffc107);
+  color: #111827;
+  transform: scale(1.06);
+}
+
+@media (max-width: 720px) {
+  .camp-modal-stage {
+    gap: 6px;
+  }
+  .camp-modal-side-btn {
+    position: fixed;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 36px;
+    height: 36px;
+    font-size: 1.1rem;
+    z-index: 1010;
+  }
+  .camp-modal-side-btn.prev {
+    left: 8px;
+  }
+  .camp-modal-side-btn.next {
+    right: 8px;
+  }
+}
+
+.camp-modal-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.camp-social-view-more-btn {
+  display: inline-flex;
+  align-items: center;
+  background: linear-gradient(135deg, #002147 0%, #0d3b66 100%);
+  color: #f5c437;
+  border: 1.5px solid #e0a800;
+  font-size: 0.8rem;
+  font-weight: 700;
+  padding: 6px 14px;
+  border-radius: 6px;
+  text-decoration: none;
+  transition: all 0.2s ease;
+}
+
+.camp-social-view-more-btn:hover {
+  background: linear-gradient(135deg, #f5c437 0%, #e0a800 100%);
+  color: #002147;
+  border-color: #002147;
+}
+
+.camp-social-coming-soon {
+  display: inline-flex;
+  align-items: center;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 1px dashed #cbd5e1;
 }
 
 .camp-modal-card {
@@ -925,6 +1175,151 @@
   display: flex;
   justify-content: flex-end;
   background: #fafafa;
+}
+
+/* ── Camps Horizontal Carousel & Social Links ───────────── */
+.camps-carousel-shell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.camps-horizontal-track {
+  display: flex;
+  gap: 20px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
+  padding: 6px 4px 14px;
+  scrollbar-width: none;
+  flex: 1;
+}
+
+.camps-horizontal-track::-webkit-scrollbar {
+  display: none;
+}
+
+.camp-carousel-card {
+  flex: 0 0 330px;
+  scroll-snap-align: start;
+}
+
+.carousel-nav-btn {
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: var(--navy, #1a237e);
+  font-size: 1.5rem;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+  transition: all 0.2s ease;
+}
+
+.carousel-nav-btn:hover {
+  background: var(--navy, #1a237e);
+  color: #ffffff;
+  border-color: var(--navy, #1a237e);
+}
+
+@media (max-width: 640px) {
+  .camp-carousel-card {
+    flex: 0 0 280px;
+  }
+  .carousel-nav-btn {
+    display: none;
+  }
+}
+
+.camp-modal-social-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  background: #f8fafc;
+  padding: 14px 18px;
+  border-radius: 6px;
+  border: 1px solid #e2e8f0;
+}
+
+.camp-social-label {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--navy, #1a237e);
+}
+
+.camp-social-buttons {
+  display: flex;
+  gap: 10px;
+}
+
+.camp-social-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 14px;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-decoration: none;
+  color: #ffffff;
+  transition: opacity 0.2s ease;
+}
+
+.camp-social-btn:hover {
+  opacity: 0.9;
+}
+
+.camp-social-btn.instagram {
+  background: #e1306c;
+}
+
+.camp-social-btn.twitter {
+  background: #0f172a;
+}
+
+/* ── Glimpses Horizontal Marquee ────────────────────────── */
+.glimpses-marquee-viewport {
+  width: 100%;
+  overflow: hidden;
+  padding: 6px 0 12px;
+}
+
+.glimpses-marquee-track {
+  display: flex;
+  gap: 20px;
+  width: max-content;
+  animation: glimpseMarqueeScroll 45s linear infinite;
+}
+
+.glimpses-marquee-viewport:hover .glimpses-marquee-track {
+  animation-play-state: paused;
+}
+
+.glimpse-marquee-slide {
+  flex: 0 0 320px;
+}
+
+@keyframes glimpseMarqueeScroll {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+@media (max-width: 640px) {
+  .glimpse-marquee-slide {
+    flex: 0 0 265px;
+  }
 }
 
 /* ── Glimpses See More Button ───────────────────────────── */

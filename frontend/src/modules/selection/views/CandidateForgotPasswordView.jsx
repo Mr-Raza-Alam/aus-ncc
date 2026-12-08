@@ -9,66 +9,114 @@ export default function CandidateForgotPasswordView() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const queryUnit = searchParams.get('unit');
-  const sessionUnit = typeof window !== 'undefined' ? sessionStorage.getItem('aus_ncc_selected_unit') : null;
+  const sessionUnit =
+    typeof window !== 'undefined' ? sessionStorage.getItem('aus_ncc_selected_unit') : null;
   const selectedUnit = queryUnit === '62AB' || sessionUnit === '62AB' ? '62AB' : '3AB';
 
-  const [form, setForm] = useState({
-    identifier: '',
-    dob: '',
-    newPassword: '',
-    confirmPassword: '',
-  });
+  // Step 1: Identity Verification
+  const [identifier, setIdentifier] = useState('');
+  const [dob, setDob] = useState('');
 
+  // Step 2: Set New Password (unlocked after verification)
+  const [resetToken, setResetToken] = useState('');
+  const [verifiedCandidate, setVerifiedCandidate] = useState(null);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+
+  // Errors & status
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [generalError, setGeneralError] = useState('');
   const [success, setSuccess] = useState('');
 
-  const handleChange = (e) => {
-    setForm({ ...form, [e.target.name]: e.target.value });
-    if (error) setError('');
-    if (success) setSuccess('');
-  };
-
-  const handleSubmit = async (e) => {
+  const handleVerifySubmit = async (e) => {
     e.preventDefault();
-    setError('');
+    setFieldErrors({});
+    setGeneralError('');
     setSuccess('');
 
-    if (!form.identifier || !form.dob || !form.newPassword || !form.confirmPassword) {
-      setError('Please fill in all verification fields.');
+    const localErrors = {};
+    if (!identifier.trim()) {
+      localErrors.identifier = 'Please enter your Admission No. or Chest No.';
+    }
+    if (!dob) {
+      localErrors.dob = 'Please select your Date of Birth.';
+    }
+    if (Object.keys(localErrors).length > 0) {
+      setFieldErrors(localErrors);
       return;
     }
 
-    if (form.newPassword !== form.confirmPassword) {
-      setError('New password and Confirm Password do not match.');
-      return;
-    }
+    try {
+      setLoading(true);
+      const res = await selectionApi.verifyCandidateForgotPassword({
+        identifier: identifier.trim(),
+        dob,
+        unit: selectedUnit,
+        cycleYear: '2026-2027',
+      });
 
-    if (form.newPassword.length < 6) {
-      setError('New password must be at least 6 characters.');
+      if (res.success && res.data?.resetToken) {
+        setResetToken(res.data.resetToken);
+        setVerifiedCandidate(res.data.candidate);
+      } else {
+        setGeneralError(res.message || 'Verification failed.');
+      }
+    } catch (err) {
+      const serverData = err.response?.data;
+      const msg = serverData?.message || err.message || 'Verification failed.';
+      if (serverData?.field) {
+        setFieldErrors({ [serverData.field]: msg });
+      } else {
+        setGeneralError(msg);
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResetSubmit = async (e) => {
+    e.preventDefault();
+    setFieldErrors({});
+    setGeneralError('');
+    setSuccess('');
+
+    const localErrors = {};
+    if (!newPassword || newPassword.length < 6) {
+      localErrors.newPassword = 'New password must be at least 6 characters.';
+    }
+    if (newPassword !== confirmPassword) {
+      localErrors.confirmPassword = 'New password and Confirm Password do not match.';
+    }
+    if (Object.keys(localErrors).length > 0) {
+      setFieldErrors(localErrors);
       return;
     }
 
     try {
       setLoading(true);
       const res = await selectionApi.candidateForgotPassword({
-        identifier: form.identifier,
-        dob: form.dob,
-        newPassword: form.newPassword,
-        unit: selectedUnit,
-        cycleYear: '2026-2027',
+        resetToken,
+        newPassword,
       });
 
       if (res.success) {
-        setSuccess(res.message || 'Password reset successful! Redirecting to login...');
+        const targetUnit = res.data?.unit || verifiedCandidate?.unit || selectedUnit;
+        setSuccess(res.message || 'Password updated! Redirecting to Candidate Login…');
         setTimeout(() => {
-          navigate(`/selection/login?unit=${selectedUnit}`);
-        }, 2200);
+          navigate(`/selection/login?unit=${targetUnit}`, { replace: true });
+        }, 1500);
+      } else {
+        setGeneralError(res.message || 'Failed to update password.');
       }
     } catch (err) {
-      setError(
-        err.response?.data?.message || 'Verification failed. Please verify your Admission No / Chest No and Date of Birth.'
-      );
+      const serverData = err.response?.data;
+      const msg = serverData?.message || err.message || 'Failed to reset password.';
+      if (serverData?.field) {
+        setFieldErrors({ [serverData.field]: msg });
+      } else {
+        setGeneralError(msg);
+      }
     } finally {
       setLoading(false);
     }
@@ -80,49 +128,108 @@ export default function CandidateForgotPasswordView() {
 
       <main className="candidate-page-main">
         <div className="candidate-auth-card">
-          <div className="candidate-auth-header">
-            <h2>Reset Candidate Password</h2>
-            <div className="stage-pill">Institutional Verification</div>
+          <div className="candidate-top-nav-row">
+            <Link to={`/selection/login?unit=${selectedUnit}`} className="candidate-top-back-link">
+              ← Back
+            </Link>
           </div>
 
-          {error && <div className="alert-banner error">{error}</div>}
+          <div className="candidate-auth-header">
+            <h2>Candidate Password Recovery</h2>
+            <p className="subtitle">
+              {!resetToken
+                ? 'Verify your Admission No. (or Chest No.) and Date of Birth.'
+                : 'Identity verified. Set a new password for your Candidate account.'}
+            </p>
+          </div>
+
+          {generalError && <div className="alert-banner error">{generalError}</div>}
           {success && <div className="alert-banner success">{success}</div>}
 
-          <form onSubmit={handleSubmit} className="candidate-form">
-            <div className="form-group">
-              <label>Student ID / Admission No OR Chest Number *</label>
-              <input
-                type="text"
-                name="identifier"
-                placeholder="e.g. 2026010482 or SD-001"
-                value={form.identifier}
-                onChange={handleChange}
-                required
-              />
-            </div>
+          {!resetToken ? (
+            <form onSubmit={handleVerifySubmit} className="candidate-form" noValidate>
+              <div className="form-group">
+                <label>Admission No. or Chest No. *</label>
+                <input
+                  type="text"
+                  name="identifier"
+                  className={fieldErrors.identifier ? 'candidate-input-error' : ''}
+                  placeholder="e.g. 2026010482 or SD-001"
+                  value={identifier}
+                  onChange={(e) => {
+                    setIdentifier(e.target.value.toUpperCase());
+                    if (fieldErrors.identifier) {
+                      setFieldErrors((prev) => ({ ...prev, identifier: '' }));
+                    }
+                  }}
+                  required
+                  disabled={loading}
+                />
+                {fieldErrors.identifier && (
+                  <p className="candidate-field-error" role="alert">
+                    {fieldErrors.identifier}
+                  </p>
+                )}
+              </div>
 
-            <div className="form-group">
-              <label>Date of Birth *</label>
-              <input
-                type="date"
-                name="dob"
-                value={form.dob}
-                onChange={handleChange}
-                required
-              />
-            </div>
+              <div className="form-group">
+                <label>Date of Birth (DOB) *</label>
+                <input
+                  type="date"
+                  name="dob"
+                  className={fieldErrors.dob ? 'candidate-input-error' : ''}
+                  value={dob}
+                  onChange={(e) => {
+                    setDob(e.target.value);
+                    if (fieldErrors.dob) {
+                      setFieldErrors((prev) => ({ ...prev, dob: '' }));
+                    }
+                  }}
+                  required
+                  disabled={loading}
+                />
+                {fieldErrors.dob && (
+                  <p className="candidate-field-error" role="alert">
+                    {fieldErrors.dob}
+                  </p>
+                )}
+              </div>
 
-            <div className="form-row">
+              <button type="submit" className="btn-military-primary" disabled={loading}>
+                {loading ? 'Verifying…' : 'Verify'}
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={handleResetSubmit} className="candidate-form" noValidate>
+              {verifiedCandidate && (
+                <div className="candidate-verified-box">
+                  <strong>Verified Applicant:</strong> {verifiedCandidate.name} (
+                  {verifiedCandidate.chestNo || verifiedCandidate.admissionNo})
+                </div>
+              )}
+
               <div className="form-group">
                 <label>New Password *</label>
                 <input
                   type="password"
                   name="newPassword"
+                  className={fieldErrors.newPassword ? 'candidate-input-error' : ''}
                   placeholder="Minimum 6 characters"
-                  value={form.newPassword}
-                  onChange={handleChange}
+                  value={newPassword}
+                  onChange={(e) => {
+                    setNewPassword(e.target.value);
+                    if (fieldErrors.newPassword) {
+                      setFieldErrors((prev) => ({ ...prev, newPassword: '' }));
+                    }
+                  }}
                   required
+                  disabled={loading}
                 />
+                {fieldErrors.newPassword && (
+                  <p className="candidate-field-error" role="alert">
+                    {fieldErrors.newPassword}
+                  </p>
+                )}
               </div>
 
               <div className="form-group">
@@ -130,28 +237,34 @@ export default function CandidateForgotPasswordView() {
                 <input
                   type="password"
                   name="confirmPassword"
+                  className={fieldErrors.confirmPassword ? 'candidate-input-error' : ''}
                   placeholder="Re-type new password"
-                  value={form.confirmPassword}
-                  onChange={handleChange}
+                  value={confirmPassword}
+                  onChange={(e) => {
+                    setConfirmPassword(e.target.value);
+                    if (fieldErrors.confirmPassword) {
+                      setFieldErrors((prev) => ({ ...prev, confirmPassword: '' }));
+                    }
+                  }}
                   required
+                  disabled={loading}
                 />
+                {fieldErrors.confirmPassword && (
+                  <p className="candidate-field-error" role="alert">
+                    {fieldErrors.confirmPassword}
+                  </p>
+                )}
               </div>
-            </div>
 
-            <button type="submit" className="btn-military-primary" disabled={loading}>
-              {loading ? 'Verifying & Updating...' : 'Verify & Reset Password →'}
-            </button>
-          </form>
+              <button type="submit" className="btn-military-primary" disabled={loading}>
+                {loading ? 'Updating Password…' : 'Reset Password'}
+              </button>
+            </form>
+          )}
 
           <div className="candidate-auth-footer">
-            <p>
-              Remembered your credentials?{' '}
-              <Link to={`/selection/login?unit=${selectedUnit}`} className="auth-link">
-                Back to Candidate Login
-              </Link>
-            </p>
             <div className="auth-back-link">
-              <Link to="/">← Back to AUS-NCC Home</Link>
+              <Link to="/">← Back to Home Page</Link>
             </div>
           </div>
         </div>

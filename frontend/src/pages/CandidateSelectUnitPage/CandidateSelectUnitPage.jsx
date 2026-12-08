@@ -108,7 +108,7 @@ export default function CandidateSelectUnitPage() {
 
         <div className="select-unit-footer-actions">
           <Link to="/" className="btn-back-home">
-            ← Back to AUS-NCC Home
+            ← Back to Home Page
           </Link>
         </div>
       </main>

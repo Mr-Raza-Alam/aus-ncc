@@ -76,9 +76,17 @@ export default function CandidateLoginView() {
 
       <main className="candidate-page-main">
         <div className="candidate-auth-card">
+          <div className="candidate-top-nav-row">
+            <Link to="/selection/select-unit" className="candidate-top-back-link">
+              ← Back
+            </Link>
+            <Link to={`/selection/register?unit=${selectedUnit}`} className="candidate-top-switch-link">
+              New Applicant? Register →
+            </Link>
+          </div>
+
           <div className="candidate-auth-header">
             <h2>Candidate Login</h2>
-            <div className="stage-pill">Track Selection Status</div>
           </div>
 
           {error && <div className="alert-banner error">{error}</div>}
@@ -119,14 +127,8 @@ export default function CandidateLoginView() {
           </form>
 
           <div className="candidate-auth-footer">
-            <p>
-              New applicant?{' '}
-              <Link to={`/selection/register?unit=${selectedUnit}`} className="auth-link">
-                Register for Enrollment Here
-              </Link>
-            </p>
             <div className="auth-back-link">
-              <Link to="/">← Back to AUS-NCC Home</Link>
+              <Link to="/">← Back to Home Page</Link>
             </div>
           </div>
         </div>

@@ -140,7 +140,7 @@ export default function SelectUnitPage() {
 
         <div className="select-unit-footer-actions">
           <Link to="/" className="back-to-home-link">
-            ← Return to Main Portal (AUS-NCC Home)
+            ← Back to Home Page
           </Link>
         </div>
       </main>

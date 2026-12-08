@@ -266,6 +266,133 @@ async function loginApplicant({ identifier, password, unit = '3AB', cycleYear = 
 }
 
 /**
+ * Step 1 (Candidate 2-Step Forgot Password):
+ * Verifies Admission No / Chest No + Date of Birth and returns a short-lived resetToken.
+ */
+async function verifyCandidateForReset({ identifier, dob, unit = '3AB', cycleYear = '2026-2027' }) {
+  const clean = String(identifier || '').trim();
+  if (!clean) {
+    const err = new Error('Admission No. or Chest No. is required.');
+    err.statusCode = 400;
+    err.field = 'identifier';
+    throw err;
+  }
+  if (!dob) {
+    const err = new Error('Date of Birth is required.');
+    err.statusCode = 400;
+    err.field = 'dob';
+    throw err;
+  }
+
+  const cleanUpper = clean.toUpperCase();
+  const cleanLower = clean.toLowerCase();
+
+  const applicant = await Applicant.findOne({
+    unit,
+    cycleYear,
+    $or: [
+      { admissionNo: cleanUpper },
+      { chestNo: cleanUpper },
+      { email: cleanLower },
+    ],
+  });
+
+  if (!applicant) {
+    const err = new Error('No candidate record found matching this Admission No. or Chest No.');
+    err.statusCode = 404;
+    err.field = 'identifier';
+    throw err;
+  }
+
+  if (!applicant.dob) {
+    const err = new Error('Date of Birth is not recorded on this candidate profile. Please contact the Unit Admin.');
+    err.statusCode = 400;
+    err.field = 'dob';
+    throw err;
+  }
+
+  const inputDate = new Date(dob);
+  const recordDate = new Date(applicant.dob);
+  const isDobMatch =
+    !isNaN(inputDate.getTime()) &&
+    !isNaN(recordDate.getTime()) &&
+    inputDate.getUTCFullYear() === recordDate.getUTCFullYear() &&
+    inputDate.getUTCMonth() === recordDate.getUTCMonth() &&
+    inputDate.getUTCDate() === recordDate.getUTCDate();
+
+  if (!isDobMatch) {
+    const err = new Error('Incorrect Date of Birth. It does not match our record for this candidate.');
+    err.statusCode = 401;
+    err.field = 'dob';
+    throw err;
+  }
+
+  const resetToken = jwt.sign(
+    { id: applicant._id, purpose: 'candidate_pw_reset', unit: applicant.unit },
+    process.env.JWT_SECRET,
+    { expiresIn: '10m' }
+  );
+
+  return {
+    resetToken,
+    candidate: {
+      name: applicant.name,
+      admissionNo: applicant.admissionNo,
+      chestNo: applicant.chestNo || '',
+      unit: applicant.unit,
+    },
+  };
+}
+
+/**
+ * Step 2 (Candidate 2-Step Forgot Password):
+ * Updates candidate password using the short-lived resetToken.
+ */
+async function resetCandidatePasswordWithToken({ resetToken, newPassword }) {
+  if (!resetToken) {
+    const err = new Error('Verification session missing. Please verify your Admission/Chest No. and DOB again.');
+    err.statusCode = 400;
+    throw err;
+  }
+  if (!newPassword || newPassword.length < 6) {
+    const err = new Error('New password must be at least 6 characters.');
+    err.statusCode = 400;
+    err.field = 'newPassword';
+    throw err;
+  }
+
+  let decoded;
+  try {
+    decoded = jwt.verify(resetToken, process.env.JWT_SECRET);
+  } catch {
+    const err = new Error('Verification expired. Please verify your details again.');
+    err.statusCode = 401;
+    throw err;
+  }
+
+  if (decoded.purpose !== 'candidate_pw_reset' || !decoded.id) {
+    const err = new Error('Invalid verification token.');
+    err.statusCode = 401;
+    throw err;
+  }
+
+  const applicant = await Applicant.findById(decoded.id).select('+password');
+  if (!applicant) {
+    const err = new Error('Candidate record not found.');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  applicant.password = newPassword;
+  await applicant.save();
+
+  return {
+    message: 'Password updated successfully! Redirecting to Candidate Login…',
+    unit: applicant.unit,
+  };
+}
+
+/**
  * Candidate Password Reset via Admission No / Chest No + DOB Verification
  */
 async function resetCandidatePassword({ identifier, dob, newPassword, unit = '3AB', cycleYear = '2026-2027' }) {
@@ -1475,6 +1602,8 @@ module.exports = {
   sendCandidateRegistrationOtp,
   registerApplicant,
   loginApplicant,
+  verifyCandidateForReset,
+  resetCandidatePasswordWithToken,
   resetCandidatePassword,
   completeOnboarding,
   getApplicantProfile,

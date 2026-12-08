@@ -179,11 +179,17 @@ export default function CandidateRegisterView() {
 
       <main className="candidate-page-main">
         <div className="candidate-auth-card">
+          <div className="candidate-top-nav-row">
+            <Link to="/selection/select-unit" className="candidate-top-back-link">
+              ← Back
+            </Link>
+            <Link to={`/selection/login?unit=${selectedUnit}`} className="candidate-top-switch-link">
+              Already Registered? Login →
+            </Link>
+          </div>
+
           <div className="candidate-auth-header">
             <h2>New Cadet Enrollment Registration</h2>
-            <p className="subtitle" style={{ margin: '4px 0 0', fontSize: '0.88rem', color: '#64748b' }}>
-              {unitDisplayName} • {cadetBatch} Intake
-            </p>
           </div>
 
           {error && <div className="alert-banner error">{error}</div>}
@@ -393,14 +399,8 @@ export default function CandidateRegisterView() {
               )}
 
               <div className="candidate-auth-footer">
-                <p>
-                  Already registered for this selection cycle?{' '}
-                  <Link to={`/selection/login?unit=${selectedUnit}`} className="auth-link">
-                    Candidate Login Here
-                  </Link>
-                </p>
                 <div className="auth-back-link">
-                  <Link to="/">← Back to AUS-NCC Home</Link>
+                  <Link to="/">← Back to Home Page</Link>
                 </div>
               </div>
             </>
