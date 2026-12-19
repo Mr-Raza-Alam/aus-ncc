@@ -20,6 +20,7 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
   }, [location.pathname, location.search]);
 
   const handleWorkflowChange = (tab) => {
+    if (tab === mainTab) return;
     setMainTab(tab);
     if (tab === 'rank') {
       navigate('/dashboard/selection/rank');
@@ -42,20 +43,23 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
 
   // Settings form state
   const [settingsForm, setSettingsForm] = useState({
-    sdVacancy: 35,
-    swVacancy: 15,
+    totalVacancy: 50,
     cadetBatch: '2026-2029',
     isRegistrationOpen: true,
-    nationalPortalUrl: 'https://nccauto.gov.in/enrolment',
-    guidelines: '',
+    nationalPortalUrl: 'https://nccindia.gov.in/',
+    r1RunningStatuses: ['Ex', 'G', 'S', 'F'],
     r1Activities: [
-      { id: 'act_1', name: '1.6km Run', maxScore: 40 },
-      { id: 'act_2', name: 'Push-ups', maxScore: 30 },
-      { id: 'act_3', name: 'Chin-ups / Sit-ups', maxScore: 30 },
+      { id: 'act_pushups', name: 'Push-ups', maxScore: 10 },
+      { id: 'act_situps', name: 'Chin-ups / Sit-ups', maxScore: 10 },
     ],
     r2MaxMarks: 50,
     r3MaxMarks: 50,
   });
+
+  // Running status chip editor states
+  const [editingStatusIdx, setEditingStatusIdx] = useState(null);
+  const [editingStatusVal, setEditingStatusVal] = useState('');
+  const [newRunningStatus, setNewRunningStatus] = useState('');
 
   const [pdfFile, setPdfFile] = useState(null);
   const [uploadingPdf, setUploadingPdf] = useState(false);
@@ -63,6 +67,51 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
   const [savingBatch, setSavingBatch] = useState(false);
   const [syncingRank, setSyncingRank] = useState(false);
   const [rankRefreshKey, setRankRefreshKey] = useState(0);
+
+  // CIS-01: Reusable opt-in status email checkboxes
+  const [notifyStatuses, setNotifyStatuses] = useState({
+    selected: false,
+    waiting_list: false,
+    disqualified: false,
+  });
+  const [sendingStatusMails, setSendingStatusMails] = useState(false);
+
+  const handleSendStatusEmails = async () => {
+    const chosen = Object.entries(notifyStatuses)
+      .filter(([, checked]) => checked)
+      .map(([k]) => k);
+    if (chosen.length === 0) {
+      setError('Tick at least one status checkbox (Selected, Waiting List, or Not Selected) first.');
+      return;
+    }
+    const labelMap = {
+      selected: 'Selected',
+      waiting_list: 'Waiting List',
+      disqualified: 'Not Selected',
+    };
+    const confirmed = window.confirm(
+      `Send official enrollment status emails (BCC) for:\n• ${chosen.map((s) => labelMap[s]).join('\n• ')}?`
+    );
+    if (!confirmed) return;
+
+    try {
+      setSendingStatusMails(true);
+      setError('');
+      const res = await selectionApi.notifyApplicantsStatus({
+        unit: '3AB',
+        cycleYear: '2026-2027',
+        statuses: chosen,
+      });
+      if (res.success) {
+        showFeedback(res.message || 'Status emails dispatched.');
+        setNotifyStatuses({ selected: false, waiting_list: false, disqualified: false });
+      }
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to send status emails.');
+    } finally {
+      setSendingStatusMails(false);
+    }
+  };
 
   // Sync 2nd-Year Cadets from Directory
   const handleSyncRankCadets = async () => {
@@ -102,13 +151,19 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
 
       if (overviewRes.success) setOverview(overviewRes.data);
 
-      const activeActivities =
+      const rawActivities =
         settingsRes.data?.r1Activities && settingsRes.data.r1Activities.length > 0
-          ? settingsRes.data.r1Activities
+          ? settingsRes.data.r1Activities.filter(
+              (a) => a.id !== 'act_1' && !/^(1\.6\s*km\s*)?run(ning)?$/i.test(a.name?.trim() || '')
+            )
+          : [];
+
+      const activeActivities =
+        rawActivities.length > 0
+          ? rawActivities
           : [
-              { id: 'act_1', name: '1.6km Run', maxScore: 40 },
-              { id: 'act_2', name: 'Push-ups', maxScore: 30 },
-              { id: 'act_3', name: 'Chin-ups / Sit-ups', maxScore: 30 },
+              { id: 'act_pushups', name: 'Push-ups', maxScore: 10 },
+              { id: 'act_situps', name: 'Chin-ups / Sit-ups', maxScore: 10 },
             ];
 
       if (applicantsRes.success) {
@@ -120,17 +175,15 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
         const r3 = {};
 
         applicantsRes.data.forEach((app) => {
-          // Dynamic activity score dictionary
+          // Dynamic numerical activity score dictionary
           const actScores = {};
           activeActivities.forEach((act) => {
             let sc = 0;
             if (app.r1Physical?.activityScores && app.r1Physical.activityScores[act.id] !== undefined) {
               sc = Number(app.r1Physical.activityScores[act.id]);
-            } else if (act.id === 'act_1') {
-              sc = Number(app.r1Physical?.runScore || 0);
-            } else if (act.id === 'act_2') {
+            } else if (act.id === 'act_2' || act.id === 'act_pushups') {
               sc = Number(app.r1Physical?.pushupsScore || 0);
-            } else if (act.id === 'act_3') {
+            } else if (act.id === 'act_3' || act.id === 'act_situps') {
               sc = Number(app.r1Physical?.chinupsScore || app.r1Physical?.situpsScore || 0);
             }
             actScores[act.id] = sc;
@@ -138,9 +191,10 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
 
           const isR1Attended =
             app.r1Physical?.attended !== undefined ? Boolean(app.r1Physical.attended) : false;
+          const runningGrade = app.r1Physical?.runningGrade || '';
 
           let r1Total = 0;
-          if (isR1Attended) {
+          if (isR1Attended && !/^f$/i.test(runningGrade.trim())) {
             r1Total = Object.values(actScores).reduce((acc, v) => acc + Number(v || 0), 0);
             if (r1Total === 0 && app.r1Physical?.totalScore > 0) {
               r1Total = app.r1Physical.totalScore;
@@ -149,6 +203,7 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
 
           r1[app._id] = {
             attended: isR1Attended,
+            runningGrade,
             activityScores: actScores,
             totalScore: r1Total,
           };
@@ -170,14 +225,20 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
       }
 
       if (settingsRes.success && settingsRes.data) {
+        const computedTotalVac =
+          settingsRes.data.totalVacancy ??
+          ((settingsRes.data.vacancies?.sd || 0) + (settingsRes.data.vacancies?.sw || 0) || 50);
         setSettingsForm({
-          sdVacancy: settingsRes.data.vacancies?.sd ?? 35,
-          swVacancy: settingsRes.data.vacancies?.sw ?? 15,
+          totalVacancy: computedTotalVac,
           cadetBatch: settingsRes.data.cadetBatch || '2026-2029',
           isRegistrationOpen: settingsRes.data.isRegistrationOpen ?? true,
           nationalPortalUrl:
-            settingsRes.data.nationalPortalUrl || 'https://nccauto.gov.in/enrolment',
-          guidelines: settingsRes.data.guidelines || '',
+            settingsRes.data.nationalPortalUrl || 'https://nccindia.gov.in/',
+          r1RunningStatuses:
+            Array.isArray(settingsRes.data.r1RunningStatuses) &&
+            settingsRes.data.r1RunningStatuses.length > 0
+              ? settingsRes.data.r1RunningStatuses
+              : ['Ex', 'G', 'S', 'F'],
           r1Activities: activeActivities,
           r2MaxMarks: settingsRes.data.r2MaxMarks || 50,
           r3MaxMarks: settingsRes.data.r3MaxMarks || 50,
@@ -212,7 +273,7 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
     }
   };
 
-  // Physical Form Checkbox (SUO)
+  // Physical Form Checkbox (SUO) - Single & Bulk
   const handleTogglePhysicalForm = async (applicantId, currentVal) => {
     try {
       const res = await selectionApi.togglePhysicalFormReceived(applicantId, !currentVal);
@@ -225,7 +286,25 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
     }
   };
 
-  // Forwarded to Unit Checkbox (CTO)
+  const handleBulkTogglePhysicalForm = async (checked) => {
+    if (applicants.length === 0) return;
+    try {
+      const res = await selectionApi.bulkTogglePhysicalFormReceived(
+        applicants.map((a) => a._id),
+        checked
+      );
+      if (res.success) {
+        showFeedback(
+          `Marked Form Received as ${checked ? 'Yes' : 'Pending'} for ${applicants.length} candidate(s).`
+        );
+        fetchData();
+      }
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to bulk update form receipt status.');
+    }
+  };
+
+  // Forwarded to Unit Checkbox (CTO) - Single & Bulk
   const handleToggleUnitForwarded = async (applicantId, currentVal) => {
     try {
       const res = await selectionApi.toggleForwardedToUnit(applicantId, !currentVal);
@@ -238,6 +317,24 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
     }
   };
 
+  const handleBulkToggleUnitForwarded = async (checked) => {
+    if (applicants.length === 0) return;
+    try {
+      const res = await selectionApi.bulkToggleForwardedToUnit(
+        applicants.map((a) => a._id),
+        checked
+      );
+      if (res.success) {
+        showFeedback(
+          `Marked Bn Forwarded as ${checked ? 'Yes' : 'Pending'} for ${applicants.length} candidate(s).`
+        );
+        fetchData();
+      }
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to bulk update dossier status.');
+    }
+  };
+
   // Save All R1 Scores
   const handleSaveAllR1 = async () => {
     try {
@@ -245,8 +342,12 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
       const entries = Object.entries(r1Drafts).map(([applicantId, draft]) => ({
         applicantId,
         attended: draft.attended,
+        runningGrade: draft.runningGrade || '',
         activityScores: draft.activityScores,
-        totalScore: draft.totalScore,
+        totalScore:
+          !draft.attended || /^f$/i.test(String(draft.runningGrade || '').trim())
+            ? 0
+            : draft.totalScore,
       }));
 
       const res = await selectionApi.batchSaveScores({
@@ -324,21 +425,21 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
 
   // Settings Save
   const handleSaveSettings = async (e) => {
-    e.preventDefault();
+    if (e) e.preventDefault();
     try {
       setSavingSettings(true);
       const res = await selectionApi.updateSettings({
-        vacancies: { sd: settingsForm.sdVacancy, sw: settingsForm.swVacancy },
+        totalVacancy: settingsForm.totalVacancy,
         cadetBatch: settingsForm.cadetBatch,
         isRegistrationOpen: settingsForm.isRegistrationOpen,
         nationalPortalUrl: settingsForm.nationalPortalUrl,
-        guidelines: settingsForm.guidelines,
+        r1RunningStatuses: settingsForm.r1RunningStatuses,
         r1Activities: settingsForm.r1Activities,
         r2MaxMarks: settingsForm.r2MaxMarks,
         r3MaxMarks: settingsForm.r3MaxMarks,
       });
       if (res.success) {
-        showFeedback('Selection cycle settings and activities updated.');
+        showFeedback('Enrollment settings updated successfully.');
         fetchData();
       }
     } catch (err) {
@@ -348,11 +449,15 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
     }
   };
 
-  // PDF Form Upload
+  // PDF Form Upload (Max 10MB)
   const handleUploadPdf = async (e) => {
     e.preventDefault();
     if (!pdfFile) {
       setError('Please select an offline enrollment PDF to upload.');
+      return;
+    }
+    if (pdfFile.size > 10 * 1024 * 1024) {
+      setError('PDF exceeds maximum allowed size of 10MB.');
       return;
     }
 
@@ -409,10 +514,78 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
     window.print();
   };
 
-  const configuredActivities =
+  const rawOverviewActivities =
     overview?.settings?.r1Activities && overview.settings.r1Activities.length > 0
-      ? overview.settings.r1Activities
-      : settingsForm.r1Activities;
+      ? overview.settings.r1Activities.filter(
+          (a) => a.id !== 'act_1' && !/^(1\.6\s*km\s*)?run(ning)?$/i.test(a.name?.trim() || '')
+        )
+      : [];
+
+  const configuredActivities =
+    rawOverviewActivities.length > 0 ? rawOverviewActivities : settingsForm.r1Activities;
+
+  const handleAddRunningStatus = () => {
+    const val = newRunningStatus.trim();
+    if (!val) return;
+    if (settingsForm.r1RunningStatuses.some((s) => s.toLowerCase() === val.toLowerCase())) {
+      setError(`Running status "${val}" already exists.`);
+      return;
+    }
+    setSettingsForm({
+      ...settingsForm,
+      r1RunningStatuses: [...settingsForm.r1RunningStatuses, val],
+    });
+    setNewRunningStatus('');
+  };
+
+  const handleSaveRunningStatusEdit = (idx) => {
+    const val = editingStatusVal.trim();
+    if (!val) {
+      setEditingStatusIdx(null);
+      return;
+    }
+    if (
+      settingsForm.r1RunningStatuses.some(
+        (s, i) => i !== idx && s.toLowerCase() === val.toLowerCase()
+      )
+    ) {
+      setError(`Running status "${val}" already exists.`);
+      return;
+    }
+    const next = [...settingsForm.r1RunningStatuses];
+    next[idx] = val;
+    setSettingsForm({ ...settingsForm, r1RunningStatuses: next });
+    setEditingStatusIdx(null);
+    setEditingStatusVal('');
+  };
+
+  const handleDismissRunningStatus = (idx) => {
+    if (settingsForm.r1RunningStatuses.length <= 1) {
+      setError('At least one Running status must remain configured.');
+      return;
+    }
+    if (editingStatusIdx === idx) setEditingStatusIdx(null);
+    setSettingsForm({
+      ...settingsForm,
+      r1RunningStatuses: settingsForm.r1RunningStatuses.filter((_, i) => i !== idx),
+    });
+  };
+
+  const configuredRunningStatuses =
+    overview?.settings?.r1RunningStatuses && overview.settings.r1RunningStatuses.length > 0
+      ? overview.settings.r1RunningStatuses
+      : settingsForm.r1RunningStatuses;
+
+  const isFailRunningStatus = (grade) => /^f$/i.test(String(grade || '').trim());
+
+  const r1ConfiguredSum = settingsForm.r1Activities.reduce(
+    (sum, act) => sum + Number(act.maxScore || 0),
+    0
+  );
+  const allFormsReceived =
+    applicants.length > 0 && applicants.every((a) => Boolean(a.physicalFormSubmittedToSUO));
+  const allBnForwarded =
+    applicants.length > 0 && applicants.every((a) => Boolean(a.physicalFormForwardedToUnit));
 
   const r2Max = overview?.settings?.r2MaxMarks || settingsForm.r2MaxMarks || 50;
   const r3Max = overview?.settings?.r3MaxMarks || settingsForm.r3MaxMarks || 50;
@@ -523,7 +696,7 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
                 Batch: <strong>2026–2027</strong>
               </span>
               <span className="batch-stat-pill">
-                Total Vacancies: <strong>50</strong>
+                Total Vacancies: <strong>{overview?.totalVacancy ?? settingsForm.totalVacancy ?? 50}</strong>
               </span>
             </div>
           )}
@@ -563,24 +736,13 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
       {/* Overview Stat Cards */}
       <div className="stats-metric-grid no-print">
         <div className="metric-card">
-          <span className="metric-title">SD Vacancies (Senior Division)</span>
+          <span className="metric-title">Total Vacancies</span>
           <div className="metric-value">
-            {overview?.wings?.sd?.selected ?? 0}
-            <span className="metric-limit"> / {overview?.wings?.sd?.vacancy ?? 35}</span>
+            {overview?.statusCounts?.selected ?? 0}
+            <span className="metric-limit"> / {overview?.totalVacancy ?? settingsForm.totalVacancy ?? 50}</span>
           </div>
           <span className="metric-sub">
-            Total SD Candidates: {overview?.wings?.sd?.total ?? 0}
-          </span>
-        </div>
-
-        <div className="metric-card">
-          <span className="metric-title">SW Vacancies (Senior Wing)</span>
-          <div className="metric-value">
-            {overview?.wings?.sw?.selected ?? 0}
-            <span className="metric-limit"> / {overview?.wings?.sw?.vacancy ?? 15}</span>
-          </div>
-          <span className="metric-sub">
-            Total SW Candidates: {overview?.wings?.sw?.total ?? 0}
+            Registered Candidates: {overview?.totalRegistered ?? 0}
           </span>
         </div>
 
@@ -591,7 +753,7 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
             <span className="metric-limit"> onboarded</span>
           </div>
           <span className="metric-sub">
-            Registered: {overview?.totalRegistered ?? 0} | WL: {overview?.statusCounts?.waitingList ?? 0}
+            Waiting List: {overview?.statusCounts?.waitingList ?? 0} | Forms Verified: {overview?.statusCounts?.physicalFormsReceived ?? 0}
           </span>
         </div>
 
@@ -602,12 +764,12 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
             <span className="metric-limit"> Cadets</span>
           </div>
           <span className="metric-sub">
-            Forms Verified: {overview?.statusCounts?.physicalFormsReceived ?? 0} | Dossiers: {overview?.statusCounts?.dossiersForwarded ?? 0}
+            Dossiers Forwarded: {overview?.statusCounts?.dossiersForwarded ?? 0}
           </span>
         </div>
       </div>
 
-      {/* Tabs Navigation (Clean text buttons, no dark blocks) */}
+      {/* Tabs Navigation (Clean concise tabs) */}
       <div className="selection-tabs-nav no-print">
         <button
           className={`tab-btn ${activeTab === 'master' ? 'active' : ''}`}
@@ -619,25 +781,25 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
           className={`tab-btn ${activeTab === 'r1' ? 'active' : ''}`}
           onClick={() => setActiveTab('r1')}
         >
-          Round 1: Physical Scoring
+          Physical Test
         </button>
         <button
           className={`tab-btn ${activeTab === 'r2' ? 'active' : ''}`}
           onClick={() => setActiveTab('r2')}
         >
-          Round 2: Written Paper
+          Written Test
         </button>
         <button
           className={`tab-btn ${activeTab === 'r3' ? 'active' : ''}`}
           onClick={() => setActiveTab('r3')}
         >
-          Round 3: Interview Assessment
+          Interview
         </button>
         <button
           className={`tab-btn ${activeTab === 'settings' ? 'active' : ''}`}
           onClick={() => setActiveTab('settings')}
         >
-          Cycle Settings &amp; Offline Form
+          Enrollment Setting
         </button>
       </div>
 
@@ -671,6 +833,64 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
                 CSV
               </a>
             </div>
+          </div>
+
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '10px',
+              background: '#f8fafc',
+              border: '1px solid #cbd5e1',
+              borderRadius: '8px',
+              padding: '10px 14px',
+              marginBottom: '12px',
+              fontSize: '0.85rem',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap' }}>
+              <span style={{ fontWeight: 700, color: '#0f172a' }}>Notify by Email (BCC):</span>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={notifyStatuses.selected}
+                  onChange={(e) => setNotifyStatuses((prev) => ({ ...prev, selected: e.target.checked }))}
+                />
+                <span>Selected ({applicants.filter((a) => a.status === 'selected').length})</span>
+              </label>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={notifyStatuses.waiting_list}
+                  onChange={(e) => setNotifyStatuses((prev) => ({ ...prev, waiting_list: e.target.checked }))}
+                />
+                <span>Waiting List ({applicants.filter((a) => a.status === 'waiting_list').length})</span>
+              </label>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={notifyStatuses.disqualified}
+                  onChange={(e) => setNotifyStatuses((prev) => ({ ...prev, disqualified: e.target.checked }))}
+                />
+                <span>Not Selected ({applicants.filter((a) => a.status === 'disqualified').length})</span>
+              </label>
+            </div>
+            <button
+              type="button"
+              onClick={handleSendStatusEmails}
+              disabled={sendingStatusMails || (!notifyStatuses.selected && !notifyStatuses.waiting_list && !notifyStatuses.disqualified)}
+              className="btn-quick-export"
+              style={{
+                background: '#1a237e',
+                color: '#fff',
+                borderColor: '#1a237e',
+                cursor: sendingStatusMails ? 'wait' : 'pointer',
+              }}
+            >
+              {sendingStatusMails ? 'Sending…' : 'Send Result Emails'}
+            </button>
           </div>
 
           <div className="table-controls-bar">
@@ -707,33 +927,48 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
             <table className="master-merit-table">
               <thead>
                 <tr>
-                  <th>Rank</th>
                   <th>Chest No</th>
                   <th>Candidate Details</th>
-                  <th>Wing</th>
                   <th>R1 (Phys)</th>
                   <th>R2 (Writ)</th>
                   <th>R3 (Int)</th>
                   <th>Total Score</th>
                   <th>CTO Decision</th>
-                  <th>SUO Form Received</th>
-                  <th>Bn Forwarded</th>
+                  <th className="checkbox-col-head">
+                    <label className="th-check-label" title="Mark/unmark Form Received for all visible candidates">
+                      <input
+                        type="checkbox"
+                        checked={allFormsReceived}
+                        disabled={applicants.length === 0}
+                        onChange={(e) => handleBulkTogglePhysicalForm(e.target.checked)}
+                      />
+                      <span>Form Received</span>
+                    </label>
+                  </th>
+                  <th className="checkbox-col-head">
+                    <label className="th-check-label" title="Mark/unmark Bn Forwarded for all visible candidates">
+                      <input
+                        type="checkbox"
+                        checked={allBnForwarded}
+                        disabled={applicants.length === 0}
+                        onChange={(e) => handleBulkToggleUnitForwarded(e.target.checked)}
+                      />
+                      <span>Bn Forwarded</span>
+                    </label>
+                  </th>
                   <th>Regimental No</th>
                 </tr>
               </thead>
               <tbody>
                 {applicants.length === 0 ? (
                   <tr>
-                    <td colSpan="12" className="empty-table-cell">
+                    <td colSpan="10" className="empty-table-cell">
                       {loading ? 'Loading candidates...' : 'No candidates match the selected filters.'}
                     </td>
                   </tr>
                 ) : (
                   applicants.map((app) => (
                     <tr key={app._id} className={`status-row ${app.status}`}>
-                      <td className="rank-cell">
-                        <strong>#{app.calculatedRank}</strong>
-                      </td>
                       <td className="chest-cell">
                         <span className="chest-tag">{app.chestNo || '—'}</span>
                       </td>
@@ -742,9 +977,6 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
                         <div className="cand-sub">
                           {app.admissionNo} • {app.department}
                         </div>
-                      </td>
-                      <td>
-                        <span className={`wing-badge ${app.wing}`}>{app.wing || '—'}</span>
                       </td>
                       <td className="score-cell">{app.r1Physical?.totalScore ?? 0}</td>
                       <td className="score-cell">{app.r2Written?.marks ?? 0}</td>
@@ -765,33 +997,27 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
                           <option value="enrolled">Enrolled</option>
                         </select>
                       </td>
-                      <td className="checkbox-cell">
-                        <label className="custom-check-label">
-                          <input
-                            type="checkbox"
-                            checked={Boolean(app.physicalFormSubmittedToSUO)}
-                            onChange={() =>
-                              handleTogglePhysicalForm(app._id, app.physicalFormSubmittedToSUO)
-                            }
-                          />
-                          <span className="check-text">
-                            {app.physicalFormSubmittedToSUO ? 'Received' : 'Pending'}
-                          </span>
-                        </label>
+                      <td className="checkbox-cell checkbox-center-cell">
+                        <input
+                          type="checkbox"
+                          className="table-row-checkbox"
+                          aria-label={`Form Received for ${app.name}`}
+                          checked={Boolean(app.physicalFormSubmittedToSUO)}
+                          onChange={() =>
+                            handleTogglePhysicalForm(app._id, app.physicalFormSubmittedToSUO)
+                          }
+                        />
                       </td>
-                      <td className="checkbox-cell">
-                        <label className="custom-check-label">
-                          <input
-                            type="checkbox"
-                            checked={Boolean(app.physicalFormForwardedToUnit)}
-                            onChange={() =>
-                              handleToggleUnitForwarded(app._id, app.physicalFormForwardedToUnit)
-                            }
-                          />
-                          <span className="check-text">
-                            {app.physicalFormForwardedToUnit ? 'Forwarded' : 'Pending'}
-                          </span>
-                        </label>
+                      <td className="checkbox-cell checkbox-center-cell">
+                        <input
+                          type="checkbox"
+                          className="table-row-checkbox"
+                          aria-label={`Bn Forwarded for ${app.name}`}
+                          checked={Boolean(app.physicalFormForwardedToUnit)}
+                          onChange={() =>
+                            handleToggleUnitForwarded(app._id, app.physicalFormForwardedToUnit)
+                          }
+                        />
                       </td>
                       <td className="reg-no-cell">
                         {app.regimentalNo ? (
@@ -809,15 +1035,12 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
         </div>
       )}
 
-      {/* TAB 2: ROUND 1 (DYNAMIC PHYSICAL SCORING SHEET) */}
+      {/* TAB 2: PHYSICAL TEST SCORING SHEET */}
       {activeTab === 'r1' && (
         <div className="tab-pane-card no-print">
           <div className="scoring-toolbar-header">
             <div>
-              <h3>Round 1: Physical Evaluation Score Sheet</h3>
-              <p>
-                Dynamic physical activities configured for this cycle. Mark attendance and enter activity scores. Total points auto-calculate.
-              </p>
+              <h3>Physical Test Score Sheet</h3>
             </div>
             <button
               className="btn-batch-save-primary"
@@ -834,8 +1057,8 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
                 <tr>
                   <th>Chest No</th>
                   <th>Candidate Name</th>
-                  <th>Wing</th>
                   <th>Attendance</th>
+                  <th>Running</th>
                   {configuredActivities.map((act) => (
                     <th key={act.id}>
                       {act.name} <span className="th-max">({act.maxScore} pts)</span>
@@ -846,8 +1069,20 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
               </thead>
               <tbody>
                 {applicants.map((app) => {
-                  const draft = r1Drafts[app._id] || { attended: false, activityScores: {}, totalScore: 0 };
+                  const draft = r1Drafts[app._id] || {
+                    attended: false,
+                    runningGrade: '',
+                    activityScores: {},
+                    totalScore: 0,
+                  };
                   const isPresent = Boolean(draft.attended);
+                  const currentGrade = isPresent ? draft.runningGrade || '' : '';
+                  const isRunningFail = isFailRunningStatus(currentGrade);
+                  const isArchivedGrade =
+                    currentGrade &&
+                    !configuredRunningStatuses.some(
+                      (s) => s.toLowerCase() === currentGrade.toLowerCase()
+                    );
 
                   return (
                     <tr key={app._id} className={!isPresent ? 'absent-row' : ''}>
@@ -856,24 +1091,21 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
                       </td>
                       <td>{app.name}</td>
                       <td>
-                        <span className={`wing-badge ${app.wing}`}>{app.wing}</span>
-                      </td>
-                      <td>
                         <label className="attendance-toggle-label">
                           <input
                             type="checkbox"
                             checked={isPresent}
                             onChange={(e) => {
                               const checked = e.target.checked;
+                              const calcSum = Object.values(draft.activityScores || {}).reduce(
+                                (acc, v) => acc + Number(v || 0),
+                                0
+                              );
                               const updatedDraft = {
                                 ...draft,
                                 attended: checked,
-                                totalScore: checked
-                                  ? Object.values(draft.activityScores || {}).reduce(
-                                      (acc, v) => acc + Number(v || 0),
-                                      0
-                                    )
-                                  : 0,
+                                totalScore:
+                                  checked && !isFailRunningStatus(draft.runningGrade) ? calcSum : 0,
                               };
                               setR1Drafts({
                                 ...r1Drafts,
@@ -887,7 +1119,41 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
                         </label>
                       </td>
 
-                      {/* Dynamic Activity Columns */}
+                      {/* Configurable Running Status Grade */}
+                      <td>
+                        <select
+                          className={`running-grade-select ${isRunningFail ? 'grade-fail' : ''}`}
+                          disabled={!isPresent}
+                          value={currentGrade}
+                          onChange={(e) => {
+                            const grade = e.target.value;
+                            const calcSum = Object.values(draft.activityScores || {}).reduce(
+                              (acc, v) => acc + Number(v || 0),
+                              0
+                            );
+                            setR1Drafts({
+                              ...r1Drafts,
+                              [app._id]: {
+                                ...draft,
+                                runningGrade: grade,
+                                totalScore: isPresent && !isFailRunningStatus(grade) ? calcSum : 0,
+                              },
+                            });
+                          }}
+                        >
+                          <option value="">—</option>
+                          {configuredRunningStatuses.map((statusLabel) => (
+                            <option key={statusLabel} value={statusLabel}>
+                              {statusLabel}
+                            </option>
+                          ))}
+                          {isArchivedGrade && (
+                            <option value={currentGrade}>{currentGrade} (Archived)</option>
+                          )}
+                        </select>
+                      </td>
+
+                      {/* Dynamic Numerical Activity Columns */}
                       {configuredActivities.map((act) => {
                         const actVal = draft.activityScores?.[act.id] ?? 0;
                         return (
@@ -896,9 +1162,9 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
                               type="number"
                               min="0"
                               max={act.maxScore}
-                              disabled={!isPresent}
+                              disabled={!isPresent || isRunningFail}
                               className="input-score-num"
-                              value={isPresent ? actVal : 0}
+                              value={isPresent && !isRunningFail ? actVal : 0}
                               onChange={(e) => {
                                 const val = Number(e.target.value);
                                 const newScores = {
@@ -914,7 +1180,7 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
                                   [app._id]: {
                                     ...draft,
                                     activityScores: newScores,
-                                    totalScore: newTotal,
+                                    totalScore: isRunningFail ? 0 : newTotal,
                                   },
                                 });
                               }}
@@ -924,8 +1190,13 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
                       })}
 
                       <td>
-                        <strong style={{ color: '#001f3f', fontSize: '1.05rem' }}>
-                          {isPresent ? draft.totalScore ?? 0 : 0}
+                        <strong
+                          style={{
+                            color: isRunningFail ? '#c62828' : '#001f3f',
+                            fontSize: '1.05rem',
+                          }}
+                        >
+                          {isPresent && !isRunningFail ? draft.totalScore ?? 0 : 0}
                         </strong>
                       </td>
                     </tr>
@@ -937,12 +1208,12 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
         </div>
       )}
 
-      {/* TAB 3: ROUND 2 (WRITTEN PAPER ASSESSMENT) */}
+      {/* TAB 3: WRITTEN TEST ASSESSMENT */}
       {activeTab === 'r2' && (
         <div className="tab-pane-card no-print">
           <div className="scoring-toolbar-header">
             <div>
-              <h3>Round 2: Written Test Paper Score Entry</h3>
+              <h3>Written Test Paper Score Entry</h3>
               <p>
                 Record raw paper marks. Max score configured: <strong>{r2Max} marks</strong>.
               </p>
@@ -963,7 +1234,6 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
                   <th>Chest No</th>
                   <th>Candidate Name</th>
                   <th>Department</th>
-                  <th>Wing</th>
                   <th>Attendance</th>
                   <th>Paper Marks (out of {r2Max})</th>
                 </tr>
@@ -980,9 +1250,6 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
                       </td>
                       <td>{app.name}</td>
                       <td>{app.department}</td>
-                      <td>
-                        <span className={`wing-badge ${app.wing}`}>{app.wing}</span>
-                      </td>
                       <td>
                         <label className="attendance-toggle-label">
                           <input
@@ -1031,12 +1298,12 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
         </div>
       )}
 
-      {/* TAB 4: ROUND 3 (INTERVIEW SCORING) */}
+      {/* TAB 4: INTERVIEW SCORING */}
       {activeTab === 'r3' && (
         <div className="tab-pane-card no-print">
           <div className="scoring-toolbar-header">
             <div>
-              <h3>Round 3: Officer Interview Score Entry</h3>
+              <h3>Interview Score Entry</h3>
               <p>
                 Record interview marks evaluated by CTO sir &amp; interview board. Max score configured: <strong>{r3Max} marks</strong>.
               </p>
@@ -1057,7 +1324,6 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
                   <th>Chest No</th>
                   <th>Candidate Name</th>
                   <th>Department</th>
-                  <th>Wing</th>
                   <th>Attendance</th>
                   <th>Interview Marks (out of {r3Max})</th>
                 </tr>
@@ -1074,9 +1340,6 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
                       </td>
                       <td>{app.name}</td>
                       <td>{app.department}</td>
-                      <td>
-                        <span className={`wing-badge ${app.wing}`}>{app.wing}</span>
-                      </td>
                       <td>
                         <label className="attendance-toggle-label">
                           <input
@@ -1125,78 +1388,159 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
         </div>
       )}
 
-      {/* TAB 5: CYCLE SETTINGS & OFFLINE ENROLLMENT FORM */}
+      {/* TAB 5: ENROLLMENT SETTING (65:35 Balanced Layout) */}
       {activeTab === 'settings' && (
         <div className="settings-tab-layout no-print">
-          {/* Vacancies and Rules */}
+          {/* Left Card (~65%): Batch, Total Vacancy & Round Rules */}
           <div className="tab-pane-card settings-col">
-            <h3>Cycle Vacancy &amp; Portal Configuration</h3>
-            <p className="sub-p">Configure sanctioned vacancies, dynamic activities, and max marks for 3 Assam Bn NCC.</p>
+            <h3>Enrollment Cycle &amp; Exam Settings</h3>
+            <p className="sub-p">Configure batch, sanctioned total vacancy, and round marks for this intake.</p>
 
             <form onSubmit={handleSaveSettings} className="settings-form">
-              <div className="form-group">
-                <label>New Cadet Batch (3-Year Tenure)</label>
-                <input
-                  type="text"
-                  placeholder="e.g. 2026-2029"
-                  value={settingsForm.cadetBatch}
-                  onChange={(e) =>
-                    setSettingsForm({ ...settingsForm, cadetBatch: e.target.value })
-                  }
-                  required
-                />
-                <span className="field-hint">
-                  The permanent batch stamped onto newly enrolled cadets in the Central Directory upon Regimental Number activation.
-                </span>
-              </div>
-
               <div className="settings-row">
                 <div className="form-group">
-                  <label>Senior Division (SD - Male) Vacancies</label>
+                  <label>Batch</label>
                   <input
-                    type="number"
-                    min="1"
-                    value={settingsForm.sdVacancy}
+                    type="text"
+                    placeholder="e.g. 2026-2029"
+                    value={settingsForm.cadetBatch}
                     onChange={(e) =>
-                      setSettingsForm({ ...settingsForm, sdVacancy: Number(e.target.value) })
+                      setSettingsForm({ ...settingsForm, cadetBatch: e.target.value })
                     }
                     required
                   />
-                  <span className="field-hint">Sanctioned seats for 1st Year SD cadets</span>
                 </div>
 
                 <div className="form-group">
-                  <label>Senior Wing (SW - Female) Vacancies</label>
+                  <label>Total Vacancy</label>
                   <input
                     type="number"
                     min="1"
-                    value={settingsForm.swVacancy}
+                    value={settingsForm.totalVacancy}
                     onChange={(e) =>
-                      setSettingsForm({ ...settingsForm, swVacancy: Number(e.target.value) })
+                      setSettingsForm({ ...settingsForm, totalVacancy: Number(e.target.value) })
                     }
                     required
                   />
-                  <span className="field-hint">Sanctioned seats for 1st Year SW cadets</span>
                 </div>
               </div>
 
-              {/* Dynamic Physical Activities Configuration */}
-              <div className="dynamic-activities-box">
+              <hr className="settings-divider" />
+
+              {/* Round 1: Physical Test (Clean divider layout, fixed Running + dynamic numerical activities) */}
+              <div className="round-section">
                 <div className="dyn-box-header">
-                  <label>Round 1: Dynamic Physical Activities</label>
+                  <div>
+                    <span className="round-section-title">Round 1: Physical Test</span>
+                    <span className={`round-pts-pill ${r1ConfiguredSum === 20 ? 'ok' : 'warn'}`}>
+                      Numerical Total: {r1ConfiguredSum} / 20 pts
+                    </span>
+                  </div>
                   <button type="button" onClick={handleAddActivity} className="btn-add-act">
                     + Add Activity
                   </button>
                 </div>
-                <span className="field-hint" style={{ marginBottom: '10px', display: 'block' }}>
-                  Define the activities and maximum points for the physical test this cycle.
-                </span>
 
+                {/* Fixed Running Row with Editable / Dismissible Statuses */}
+                <div className="running-config-block">
+                  <div className="running-config-head">
+                    <span className="running-label-pill">Running</span>
+                    <span className="running-help-text">
+                      F = Fail (0 pts). Edit or dismiss grades below:
+                    </span>
+                  </div>
+                  <div className="running-status-chips">
+                    {settingsForm.r1RunningStatuses.map((statusLabel, idx) => (
+                      <div key={`${statusLabel}-${idx}`} className="running-status-chip">
+                        {editingStatusIdx === idx ? (
+                          <>
+                            <input
+                              type="text"
+                              className="running-chip-edit-input"
+                              value={editingStatusVal}
+                              maxLength={16}
+                              autoFocus
+                              onChange={(e) => setEditingStatusVal(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  handleSaveRunningStatusEdit(idx);
+                                } else if (e.key === 'Escape') {
+                                  setEditingStatusIdx(null);
+                                }
+                              }}
+                            />
+                            <button
+                              type="button"
+                              className="chip-icon-btn save"
+                              onClick={() => handleSaveRunningStatusEdit(idx)}
+                              title="Save status"
+                            >
+                              ✓
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <span
+                              className={`chip-text ${isFailRunningStatus(statusLabel) ? 'fail-text' : ''}`}
+                            >
+                              {statusLabel}
+                            </span>
+                            <button
+                              type="button"
+                              className="chip-icon-btn edit"
+                              onClick={() => {
+                                setEditingStatusIdx(idx);
+                                setEditingStatusVal(statusLabel);
+                              }}
+                              title="Edit status"
+                            >
+                              ✎
+                            </button>
+                            <button
+                              type="button"
+                              className="chip-icon-btn dismiss"
+                              onClick={() => handleDismissRunningStatus(idx)}
+                              title="Dismiss status"
+                            >
+                              ✕
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    ))}
+
+                    <div className="running-status-add">
+                      <input
+                        type="text"
+                        placeholder="Add status"
+                        value={newRunningStatus}
+                        maxLength={16}
+                        onChange={(e) => setNewRunningStatus(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleAddRunningStatus();
+                          }
+                        }}
+                      />
+                      <button
+                        type="button"
+                        onClick={handleAddRunningStatus}
+                        className="btn-chip-add"
+                      >
+                        + Add
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Dynamic Numerical Activities */}
                 {settingsForm.r1Activities.map((act, idx) => (
                   <div key={act.id || idx} className="dyn-act-row">
                     <input
                       type="text"
-                      placeholder="e.g. 1.6km Run / Shuttle Run"
+                      placeholder="e.g. Push-ups / Sit-ups"
                       value={act.name}
                       onChange={(e) => handleUpdateActivity(idx, 'name', e.target.value)}
                       required
@@ -1224,9 +1568,12 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
                 ))}
               </div>
 
+              <hr className="settings-divider" />
+
+              {/* Round 2 & Round 3 */}
               <div className="settings-row">
                 <div className="form-group">
-                  <label>Round 2 (Written Test) Max Marks</label>
+                  <label>Round 2: Written Test Max Marks</label>
                   <input
                     type="number"
                     min="1"
@@ -1239,7 +1586,7 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
                 </div>
 
                 <div className="form-group">
-                  <label>Round 3 (Interview) Max Marks</label>
+                  <label>Round 3: Interview Max Marks</label>
                   <input
                     type="number"
                     min="1"
@@ -1252,65 +1599,60 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
                 </div>
               </div>
 
-              <div className="form-group">
-                <label>DG NCC National Online Portal URL</label>
-                <input
-                  type="url"
-                  value={settingsForm.nationalPortalUrl}
-                  onChange={(e) =>
-                    setSettingsForm({ ...settingsForm, nationalPortalUrl: e.target.value })
-                  }
-                  required
-                />
-              </div>
-
-              <div className="form-group">
-                <label>Public Registration Switch</label>
-                <label className="toggle-switch-label">
-                  <input
-                    type="checkbox"
-                    checked={settingsForm.isRegistrationOpen}
-                    onChange={(e) =>
-                      setSettingsForm({ ...settingsForm, isRegistrationOpen: e.target.checked })
-                    }
-                  />
-                  <span>
-                    {settingsForm.isRegistrationOpen
-                      ? '✓ Public Registrations OPEN (Landing page & signup active)'
-                      : '⛔ Registrations CLOSED (New student signups locked)'}
-                  </span>
-                </label>
-                <span className="field-hint" style={{ marginTop: '4px' }}>
-                  {settingsForm.isRegistrationOpen
-                    ? 'First-year students can currently register on the portal.'
-                    : 'Landing page CTA is disabled and signup form is locked with an official notice.'}
-                </span>
-              </div>
-
-              <div className="form-group">
-                <label>Selection Day Guidelines for Candidates</label>
-                <textarea
-                  rows="3"
-                  value={settingsForm.guidelines}
-                  onChange={(e) =>
-                    setSettingsForm({ ...settingsForm, guidelines: e.target.value })
-                  }
-                  placeholder="Instructions displayed on candidate dashboards..."
-                />
-              </div>
-
               <button type="submit" className="btn-save-settings" disabled={savingSettings}>
-                {savingSettings ? 'Saving Settings...' : 'Update Selection Cycle Settings'}
+                {savingSettings ? 'Saving Settings...' : 'Update Enrollment Settings'}
               </button>
             </form>
           </div>
 
-          {/* Form PDF Upload */}
-          <div className="tab-pane-card settings-col">
-            <h3>Offline Enrollment Form</h3>
-            <p className="sub-p">
-              Upload the pre-approved PDF document that candidates download in Stage 5 for physical signatures.
-            </p>
+          {/* Right Column (~35%): Compact Stacked Portal Access + Offline Enrollment Form Cards */}
+          <div className="settings-right-stack">
+            <div className="tab-pane-card settings-col">
+              <h3>Portal Registration Control</h3>
+              <p className="sub-p">Manage public enrollment availability and DG NCC link.</p>
+
+              <form onSubmit={handleSaveSettings} className="settings-form">
+                <div className="form-group">
+                  <label>Public Registration</label>
+                  <label className="toggle-switch-label">
+                    <input
+                      type="checkbox"
+                      checked={settingsForm.isRegistrationOpen}
+                      onChange={(e) =>
+                        setSettingsForm({ ...settingsForm, isRegistrationOpen: e.target.checked })
+                      }
+                    />
+                    <span>
+                      {settingsForm.isRegistrationOpen
+                        ? '✓ Open for 1st-year applications'
+                        : '⛔ Closed for new registrations'}
+                    </span>
+                  </label>
+                </div>
+
+                <div className="form-group">
+                  <label>DG NCC National Portal URL (Shown after Selected)</label>
+                  <input
+                    type="url"
+                    value={settingsForm.nationalPortalUrl}
+                    onChange={(e) =>
+                      setSettingsForm({ ...settingsForm, nationalPortalUrl: e.target.value })
+                    }
+                    required
+                  />
+                </div>
+
+                <button type="submit" className="btn-save-settings" disabled={savingSettings}>
+                  {savingSettings ? 'Saving...' : 'Save Portal Controls'}
+                </button>
+              </form>
+            </div>
+
+            <div className="tab-pane-card settings-col">
+              <h3>Offline Enrollment Form</h3>
+              <p className="sub-p">
+                PDF form downloaded by selected candidates for physical signatures.
+              </p>
 
             <div className="current-pdf-box">
               <span className="pdf-label">Current Published Document:</span>
@@ -1340,13 +1682,14 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
                   onChange={(e) => setPdfFile(e.target.files[0])}
                   required
                 />
-                <span className="field-hint">PDF format only. Maximum 15MB.</span>
+                <span className="field-hint">PDF format only. Maximum 10MB.</span>
               </div>
 
               <button type="submit" className="btn-upload-pdf" disabled={uploadingPdf}>
                 {uploadingPdf ? 'Uploading to Storage...' : 'Upload & Publish Offline Form'}
               </button>
             </form>
+            </div>
           </div>
         </div>
       )}

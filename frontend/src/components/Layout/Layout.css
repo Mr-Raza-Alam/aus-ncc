@@ -10,6 +10,10 @@
   padding: 20px 0 48px;
 }
 
+.layout-main > .container {
+  max-width: 1280px;
+}
+
 .layout-context-bar {
   display: flex;
   align-items: center;

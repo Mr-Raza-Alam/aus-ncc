@@ -6,6 +6,7 @@ import Layout from './components/Layout/Layout';
 import LandingPage from './pages/LandingPage/LandingPage';
 import QuickLinksPage from './pages/QuickLinksPage/QuickLinksPage';
 import UnitDetailPage from './pages/UnitDetailPage/UnitDetailPage';
+import LegalPage from './pages/LegalPage/LegalPage';
 import SelectUnitPage from './pages/SelectUnitPage/SelectUnitPage';
 import LoginPage from './pages/LoginPage/LoginPage';
 import CadetAuthPage from './pages/CadetAuthPage/CadetAuthPage';
@@ -26,6 +27,7 @@ import AttendanceSettingsView from './modules/attendance/views/AttendanceSetting
 import AuditTrailView from './modules/attendance/views/AuditTrailView';
 import LearningModule from './modules/learning';
 import EventsModule from './modules/events';
+import GalleryManagementView from './modules/gallery/views/GalleryManagementView';
 import SelectionModule from './modules/selection';
 import CandidateSelectUnitPage from './pages/CandidateSelectUnitPage/CandidateSelectUnitPage';
 import CandidateRegisterView from './modules/selection/views/CandidateRegisterView';
@@ -77,6 +79,8 @@ export default function App() {
           <Route path="/entry-gate" element={<SelectUnitPage />} />
           <Route path="/quick-links" element={<QuickLinksPage />} />
           <Route path="/unit/:unitId" element={<UnitDetailPage />} />
+          <Route path="/privacy-policy" element={<LegalPage type="privacy" />} />
+          <Route path="/terms-conditions" element={<LegalPage type="terms" />} />
           <Route path="/login/select-unit" element={<SelectUnitPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/login/cadet" element={<CadetAuthPage />} />
@@ -285,6 +289,18 @@ export default function App() {
               <RoleRoute roles={['lead_admin', 'cto', 'assistant']}>
                 <Layout>
                   <LearningModule />
+                </Layout>
+              </RoleRoute>
+            }
+          />
+
+          {/* Gallery & Public Showcase (Left Sidebar Only) */}
+          <Route
+            path="/admin/gallery"
+            element={
+              <RoleRoute roles={['lead_admin', 'cto', 'assistant']}>
+                <Layout>
+                  <GalleryManagementView />
                 </Layout>
               </RoleRoute>
             }

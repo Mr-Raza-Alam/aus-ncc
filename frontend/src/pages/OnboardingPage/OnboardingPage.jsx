@@ -19,17 +19,17 @@ const BLOOD_GROUPS = [
 ];
 
 const GENDER_OPTIONS = [
-  { value: 'SD', label: 'Senior Division (SD) — Male' },
-  { value: 'SW', label: 'Senior Wing (SW) — Female' },
+  { value: 'SD', label: 'Male (SD)' },
+  { value: 'SW', label: 'Female (SW)' },
 ];
 
 const CATEGORY_OPTIONS = [
   { value: '', label: 'Select Category' },
-  { value: 'GEN', label: 'General (GEN)' },
-  { value: 'OBC', label: 'Other Backward Class (OBC)' },
-  { value: 'MOBC', label: 'More Other Backward Class (MOBC)' },
-  { value: 'SC', label: 'Scheduled Caste (SC)' },
-  { value: 'ST', label: 'Scheduled Tribe (ST)' },
+  { value: 'GEN', label: 'GEN' },
+  { value: 'OBC', label: 'OBC' },
+  { value: 'EBC', label: 'EBC' },
+  { value: 'SC', label: 'SC' },
+  { value: 'ST', label: 'ST' },
 ];
 
 export default function OnboardingPage() {

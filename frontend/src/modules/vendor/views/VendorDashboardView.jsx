@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import vendorApi from '../services/vendorApi';
 import InstitutionalTopbar from '../../../components/Navbar/InstitutionalTopbar';
 import Footer from '../../../components/Footer/Footer';
@@ -56,6 +56,8 @@ const ADMIN_REFRESHMENT_RECORDS = [
 
 export default function VendorDashboardView() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const [flashMessage, setFlashMessage] = useState(location.state?.flashMessage || '');
   const [searchParams] = useSearchParams();
   const queryUnit = searchParams.get('unit');
   const sessionUnit = typeof window !== 'undefined' ? sessionStorage.getItem('aus_ncc_selected_unit') : null;
@@ -189,6 +191,40 @@ export default function VendorDashboardView() {
       <InstitutionalTopbar />
 
       <main className="vendor-dashboard-main container">
+        {flashMessage && (
+          <div
+            style={{
+              background: '#ecfdf5',
+              border: '1px solid #a7f3d0',
+              color: '#065f46',
+              padding: '12px 16px',
+              borderRadius: '8px',
+              marginBottom: '16px',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              fontSize: '0.9rem',
+              fontWeight: 600,
+            }}
+          >
+            <span>{flashMessage}</span>
+            <button
+              type="button"
+              onClick={() => setFlashMessage('')}
+              style={{
+                background: 'none',
+                border: 'none',
+                fontSize: '1.15rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+                color: 'inherit',
+              }}
+              aria-label="Dismiss"
+            >
+              ×
+            </button>
+          </div>
+        )}
         {/* Top Header Bar with Profile Menu */}
         <div className="vendor-top-bar">
           <div>

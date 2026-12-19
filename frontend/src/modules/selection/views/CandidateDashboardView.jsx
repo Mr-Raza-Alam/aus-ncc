@@ -450,12 +450,12 @@ export default function CandidateDashboardView() {
                       </ul>
                     </div>
                     <a
-                      href={settings?.nationalPortalUrl || 'https://nccauto.gov.in/enrolment'}
+                      href={settings?.nationalPortalUrl || 'https://nccindia.gov.in/'}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="btn-national-portal"
                     >
-                      Open DG NCC National Portal (nccauto.gov.in) ↗
+                      Open DG NCC National Portal (nccindia.gov.in) ↗
                     </a>
                   </div>
                 </div>

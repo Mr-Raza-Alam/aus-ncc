@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import selectionApi from '../services/selectionApi';
+import { goBackOrFallback } from '../../../shared/utils/navigation';
 import InstitutionalTopbar from '../../../components/Navbar/InstitutionalTopbar';
 import Footer from '../../../components/Footer/Footer';
 import './CandidateRegisterView.css';
@@ -129,9 +130,13 @@ export default function CandidateForgotPasswordView() {
       <main className="candidate-page-main">
         <div className="candidate-auth-card">
           <div className="candidate-top-nav-row">
-            <Link to={`/selection/login?unit=${selectedUnit}`} className="candidate-top-back-link">
+            <button
+              type="button"
+              className="candidate-top-back-link"
+              onClick={() => goBackOrFallback(navigate, `/selection/login?unit=${selectedUnit}`)}
+            >
               ← Back
-            </Link>
+            </button>
           </div>
 
           <div className="candidate-auth-header">

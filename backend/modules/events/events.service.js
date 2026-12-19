@@ -4,6 +4,7 @@ const EventNotice = require('./models/eventNotice.model');
 const Cadet = require('../users/cadet.model');
 const AttendanceSession = require('../attendance/models/session.model');
 const AttendanceRecord = require('../attendance/models/record.model');
+const { draftEventPlanViaAi, sanitizePrompt } = require('../../shared/ai');
 const { logAudit } = require('../../shared/audit');
 
 // ── Overview & Metrics ────────────────────────────────────────────────────────
@@ -38,7 +39,7 @@ async function getCampOverview(unit) {
   return {
     totalNotices,
     activeNotices,
-    totalCadets,
+    totalCadets: eligibleCadetsCount,
     completedCampCadets: completedCount,
     pendingCampCadets: pendingCampCount,
     totalActiveVacancies,
@@ -737,8 +738,7 @@ const NCC_EVENT_TEMPLATES = {
 };
 
 // ── AI Planning & Strategy Engine ───────────────────────────────────────────
-async function generateAIEventPlan({ eventKey, eventName, promptType, customPrompt }) {
-  // Find baseline template matching key or name
+async function generateAIEventPlan({ eventKey, eventName, promptType, customPrompt, currentPlan }) {
   let matchedKey = eventKey?.toUpperCase();
   if (!matchedKey || !NCC_EVENT_TEMPLATES[matchedKey]) {
     const keys = Object.keys(NCC_EVENT_TEMPLATES);
@@ -746,10 +746,52 @@ async function generateAIEventPlan({ eventKey, eventName, promptType, customProm
   }
 
   const template = NCC_EVENT_TEMPLATES[matchedKey] || NCC_EVENT_TEMPLATES.NCC_DAY;
+  const safeCustom = sanitizePrompt(customPrompt || '', 400);
+
+  // Try live Sarthi AI if configured, else fall back cleanly to baseline templates
+  const aiRes = await draftEventPlanViaAi({
+    eventName: eventName || template.title,
+    category: template.category,
+    promptType: promptType || 'comprehensive',
+    customPrompt: safeCustom,
+    currentPlan: currentPlan || null,
+  });
+
+  if (aiRes && aiRes.plan) {
+    const p = aiRes.plan;
+    const duties = Array.isArray(p.taskSegments) && p.taskSegments.length > 0
+      ? p.taskSegments.map((s) => `${s.segmentName} (Lead: ${s.leadRole}, Volunteers: ${s.volunteerCount || 4})`)
+      : template.duties;
+
+    return {
+      success: true,
+      provider: aiRes.provider,
+      promptType: promptType || 'comprehensive',
+      eventTitle: p.eventTitle || template.title,
+      category: template.category,
+      activities: Array.isArray(p.activities) ? p.activities : template.competitions,
+      logisticsItems: Array.isArray(p.logisticsItems) ? p.logisticsItems : [],
+      taskSegments: Array.isArray(p.taskSegments) ? p.taskSegments : [],
+      competitions: Array.isArray(p.activities) ? p.activities : template.competitions,
+      timeline: Array.isArray(p.timeline) ? p.timeline : template.timeline,
+      schedule: Array.isArray(p.timeline) ? p.timeline : template.timeline,
+      dutyAppointments: duties,
+      dressCode: p.dressCode || template.dressCode,
+      kitInstructions: p.kitInstructions || template.kitInstructions,
+      refreshmentsPlan: p.refreshmentsPlan || template.refreshmentsPlan,
+      contingencyPlan: p.contingencyPlan || 'Shift ceremony to AUS Indoor Gymnasium in case of rain.',
+      replySummary: p.replySummary || '',
+      recommendations: {
+        competitions: Array.isArray(p.activities) ? p.activities : template.competitions,
+        innovativeIdeasThisYear: Array.isArray(p.logisticsItems) ? p.logisticsItems : [],
+      },
+    };
+  }
 
   if (promptType === 'ideation') {
     return {
       success: true,
+      provider: 'local_fallback',
       promptType: 'ideation',
       eventTitle: template.title,
       recommendations: {
@@ -769,6 +811,7 @@ async function generateAIEventPlan({ eventKey, eventName, promptType, customProm
   if (promptType === 'timeline') {
     return {
       success: true,
+      provider: 'local_fallback',
       promptType: 'timeline',
       eventTitle: template.title,
       schedule: template.timeline,
@@ -779,6 +822,7 @@ async function generateAIEventPlan({ eventKey, eventName, promptType, customProm
   if (promptType === 'duties') {
     return {
       success: true,
+      provider: 'local_fallback',
       promptType: 'duties',
       eventTitle: template.title,
       dutyAppointments: template.duties,
@@ -788,9 +832,10 @@ async function generateAIEventPlan({ eventKey, eventName, promptType, customProm
     };
   }
 
-  // Comprehensive Plan
+  // Comprehensive Plan fallback
   return {
     success: true,
+    provider: 'local_fallback',
     promptType: 'comprehensive',
     eventTitle: template.title,
     category: template.category,
@@ -800,21 +845,22 @@ async function generateAIEventPlan({ eventKey, eventName, promptType, customProm
     dressCode: template.dressCode,
     kitInstructions: template.kitInstructions,
     refreshmentsPlan: template.refreshmentsPlan,
-    customNotes: customPrompt ? `Tailored for: ${customPrompt}` : '',
+    customNotes: safeCustom ? `Tailored for: ${safeCustom}` : '',
   };
 }
 
 // ── Event Notice CRUD & Operational Workflow ─────────────────────────────────
 
-async function getInstitutionalEvents({ unit = '3AB', status, eventType }) {
-  const query = { unit };
+async function getInstitutionalEvents({ status, eventType }) {
+  // Institutional campus events are shared across 3AB and 62AB
+  const query = {};
   if (status && status !== 'all') query.status = status;
   if (eventType && eventType !== 'all') query.eventType = eventType;
   return EventNotice.find(query).sort({ date: -1 }).lean();
 }
 
-async function getInstitutionalEventById(eventId, unit) {
-  const event = await EventNotice.findOne({ _id: eventId, unit }).lean();
+async function getInstitutionalEventById(eventId) {
+  const event = await EventNotice.findOne({ _id: eventId }).lean();
   if (!event) throw new Error('Event circular not found.');
   return event;
 }
@@ -826,7 +872,6 @@ async function getEventCalendar({ unit = '3AB', year }) {
 
   const [institutionalEvents, camps] = await Promise.all([
     EventNotice.find({
-      unit,
       date: { $gte: startOfYear, $lte: endOfYear },
     }).lean(),
     CampNotice.find({

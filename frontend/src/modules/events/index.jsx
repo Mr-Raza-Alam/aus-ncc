@@ -13,24 +13,21 @@ export default function EventsModule() {
   const location = useLocation();
   const navigate = useNavigate();
 
-  // Default to Camp Management first in workflow order
-  const isExplicitEvents = location.pathname.includes('/events') && !location.pathname.includes('/camps') && location.search.includes('tab=events');
-  const [activeSubService, setActiveSubService] = useState(isExplicitEvents ? 'events' : 'camps');
+  const getSubServiceFromLocation = useCallback(() => {
+    if (location.pathname.includes('/events')) return 'events';
+    return 'camps';
+  }, [location.pathname]);
+
+  const [activeSubService, setActiveSubService] = useState(getSubServiceFromLocation);
 
   useEffect(() => {
-    if (location.pathname.includes('/camps')) {
-      setActiveSubService('camps');
-    } else if (location.pathname.includes('/events') && location.search.includes('tab=events')) {
-      setActiveSubService('events');
-    } else if (location.pathname.includes('/events')) {
-      // Default to camps unless explicit
-      setActiveSubService('camps');
-    }
-  }, [location.pathname, location.search]);
+    setActiveSubService(getSubServiceFromLocation());
+  }, [getSubServiceFromLocation]);
 
   const handleSubServiceChange = (sub) => {
+    if (sub === activeSubService) return;
     setActiveSubService(sub);
-    navigate(sub === 'camps' ? '/dashboard/camps' : '/dashboard/events', { replace: true });
+    navigate(sub === 'camps' ? '/dashboard/camps' : '/dashboard/events');
   };
 
   const [banner, setBanner] = useState(null); // { type: 'success' | 'error', message: string }

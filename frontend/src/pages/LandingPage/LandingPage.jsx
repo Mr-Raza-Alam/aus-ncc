@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import selectionApi from '../../modules/selection/services/selectionApi';
+import galleryApi from '../../modules/gallery/services/galleryApi';
 import Footer from '../../components/Footer/Footer';
 import InstitutionalTopbar from '../../components/Navbar/InstitutionalTopbar';
 import './LandingPage.css';
@@ -130,7 +131,7 @@ const POPULAR_CAMPS = [
   },
 ];
 
-// ── Cadet Reviews & Journey Testimonials ────────────────────
+// ── Cadet Reviews & Journey Testimonials (Shows up to 20 top reviews) ──
 const CADET_REVIEWS = [
   {
     id: 1,
@@ -156,7 +157,7 @@ const CADET_REVIEWS = [
     rank: 'Sergeant',
     unit: '3 Assam Bn NCC (SD)',
     year: 'Batch of 2025-26',
-    comment: 'Sunday morning PT followed by squad drill taught me time discipline. The online training resources and PYQs in the portal helped me prepare thoroughly for the B exam.',
+    comment: 'Morning PT followed by squad drill taught me time discipline. The online training resources and PYQs in the portal helped me prepare thoroughly for the B exam.',
     camp: 'Army Attachment (Assam Regt)',
   },
   {
@@ -168,7 +169,45 @@ const CADET_REVIEWS = [
     comment: 'Joining 62 Assam Bn NCC at Assam University was the best decision of my college life. The camaraderie, refreshment sessions, and parades create lifelong bonds.',
     camp: 'CATC Gold in Obstacle Course',
   },
+  {
+    id: 5,
+    name: 'CPL Arnab Chakraborty',
+    rank: 'Corporal',
+    unit: '3 Assam Bn NCC (SD)',
+    year: 'Batch of 2025-26',
+    comment: 'Centralized camp notices and transparent merit nominations removed all confusion. Every cadet knows the selection criteria well before reporting day.',
+    camp: 'EBSB National Integration',
+  },
+  {
+    id: 6,
+    name: 'LCPL Sneha Roy',
+    rank: 'Lance Corporal',
+    unit: '62 Assam Bn NCC (SW)',
+    year: 'Batch of 2025-26',
+    comment: 'From first-year trials with our Chest Number to tracking B-Cert study modules online, everything is organized in one clean institutional dashboard.',
+    camp: 'ALC Guwahati',
+  },
+  {
+    id: 7,
+    name: 'Cdt. Gaurav Kalita',
+    rank: 'Cadet',
+    unit: '3 Assam Bn NCC (SD)',
+    year: 'Batch of 2026-27',
+    comment: 'Early 06:00 AM parades at War Museum Ground shaped my stamina and team spirit. Having instant access to mock tests makes B Certificate prep effortless.',
+    camp: 'CATC Silchar',
+  },
+  {
+    id: 8,
+    name: 'Sgt. Poulomi Sen',
+    rank: 'Sergeant',
+    unit: '62 Assam Bn NCC (SW)',
+    year: 'Batch of 2024-25',
+    comment: 'Mentoring first-year SW cadets and coordinating Republic Day Guard of Honour rehearsals taught me leadership lessons no classroom textbook could offer.',
+    camp: 'Guard of Honour Lead',
+  },
 ];
+
+const MAX_DISPLAYED_REVIEWS = 20;
 
 function GlimpseCard({ item }) {
   const [imgError, setImgError] = useState(false);
@@ -237,10 +276,36 @@ export default function LandingPage() {
   const [activeCampIndex, setActiveCampIndex] = useState(null);
   const [portalMenuOpen, setPortalMenuOpen] = useState(false);
 
-  const activeCampModal = activeCampIndex !== null ? POPULAR_CAMPS[activeCampIndex] : null;
+  // Live Gallery & Showcase data (falls back seamlessly to local arrays)
+  const [liveGlimpses, setLiveGlimpses] = useState(GLIMPSE_ITEMS);
+  const [liveCamps, setLiveCamps] = useState(POPULAR_CAMPS);
+  const [liveReviews, setLiveReviews] = useState(CADET_REVIEWS);
+
+  useEffect(() => {
+    let cancelled = false;
+    galleryApi
+      .getPublicShowcase()
+      .then((data) => {
+        if (cancelled || !data) return;
+        if (Array.isArray(data.glimpses) && data.glimpses.length > 0) setLiveGlimpses(data.glimpses);
+        if (Array.isArray(data.camps) && data.camps.length > 0) setLiveCamps(data.camps);
+        if (Array.isArray(data.reviews) && data.reviews.length > 0) setLiveReviews(data.reviews);
+      })
+      .catch(() => {
+        // Keep seamless fallback arrays if backend is unreachable
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const activeCampModal = activeCampIndex !== null ? liveCamps[activeCampIndex] : null;
 
   const portalMenuRef = useRef(null);
   const campsTrackRef = useRef(null);
+  const reviewsTrackRef = useRef(null);
+
+  const displayedReviews = liveReviews.slice(0, MAX_DISPLAYED_REVIEWS);
 
   useEffect(() => {
     const handleOutsideClick = (e) => {
@@ -254,11 +319,11 @@ export default function LandingPage() {
         setActiveCampIndex(null);
       } else if (e.key === 'ArrowLeft') {
         setActiveCampIndex((prev) =>
-          prev === null ? null : (prev - 1 + POPULAR_CAMPS.length) % POPULAR_CAMPS.length
+          prev === null ? null : (prev - 1 + liveCamps.length) % liveCamps.length
         );
       } else if (e.key === 'ArrowRight') {
         setActiveCampIndex((prev) =>
-          prev === null ? null : (prev + 1) % POPULAR_CAMPS.length
+          prev === null ? null : (prev + 1) % liveCamps.length
         );
       }
     };
@@ -268,11 +333,11 @@ export default function LandingPage() {
       document.removeEventListener('mousedown', handleOutsideClick);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, []);
+  }, [liveCamps.length]);
 
-  const scrollCampsTrack = (direction) => {
-    if (!campsTrackRef.current) return;
-    campsTrackRef.current.scrollBy({
+  const scrollTrack = (trackRef, direction) => {
+    if (!trackRef.current) return;
+    trackRef.current.scrollBy({
       left: direction * 360,
       behavior: 'smooth',
     });
@@ -514,7 +579,7 @@ export default function LandingPage() {
 
           <div className="glimpses-marquee-viewport">
             <div className="glimpses-marquee-track">
-              {[...GLIMPSE_ITEMS, ...GLIMPSE_ITEMS].map((item, idx) => (
+              {[...liveGlimpses, ...liveGlimpses].map((item, idx) => (
                 <div key={`${item.id}-${idx}`} className="glimpse-marquee-slide">
                   <GlimpseCard item={item} />
                 </div>
@@ -681,14 +746,14 @@ export default function LandingPage() {
             <button
               type="button"
               className="carousel-nav-btn carousel-prev"
-              onClick={() => scrollCampsTrack(-1)}
+              onClick={() => scrollTrack(campsTrackRef, -1)}
               aria-label="Previous camps"
             >
               ‹
             </button>
 
             <div className="camps-horizontal-track" ref={campsTrackRef}>
-              {POPULAR_CAMPS.map((camp, idx) => (
+              {liveCamps.map((camp, idx) => (
                 <div
                   key={camp.id}
                   className="camp-showcase-card clickable-camp-card camp-carousel-card"
@@ -719,7 +784,7 @@ export default function LandingPage() {
             <button
               type="button"
               className="carousel-nav-btn carousel-next"
-              onClick={() => scrollCampsTrack(1)}
+              onClick={() => scrollTrack(campsTrackRef, 1)}
               aria-label="Next camps"
             >
               ›
@@ -742,7 +807,7 @@ export default function LandingPage() {
               className="camp-modal-side-btn prev"
               onClick={() =>
                 setActiveCampIndex(
-                  (prev) => (prev - 1 + POPULAR_CAMPS.length) % POPULAR_CAMPS.length
+                  (prev) => (prev - 1 + liveCamps.length) % liveCamps.length
                 )
               }
               aria-label="Previous camp"
@@ -816,7 +881,7 @@ export default function LandingPage() {
               type="button"
               className="camp-modal-side-btn next"
               onClick={() =>
-                setActiveCampIndex((prev) => (prev + 1) % POPULAR_CAMPS.length)
+                setActiveCampIndex((prev) => (prev + 1) % liveCamps.length)
               }
               aria-label="Next camp"
               title="Next camp"
@@ -827,7 +892,7 @@ export default function LandingPage() {
         </div>
       )}
 
-      {/* ── Section 7: Cadet Experiences & Reviews ─────────── */}
+      {/* ── Section 7: Cadet Experiences & Reviews (Horizontal Slider, up to 20) ── */}
       <section id="cadet-voices" className="landing-section landing-voices-section">
         <div className="container">
           <div className="section-header-centered">
@@ -839,29 +904,45 @@ export default function LandingPage() {
             </p>
           </div>
 
-          <div className="cadet-voices-grid">
-            {CADET_REVIEWS.map((rev) => (
-              <div key={rev.id} className="voice-card">
-                <div className="voice-card-top">
-                  <span className="voice-unit-tag">{rev.unit}</span>
-                  <span className="voice-camp-tag">{rev.camp}</span>
-                </div>
-                <p className="voice-quote">&ldquo;{rev.comment}&rdquo;</p>
-                <div className="voice-author-block">
-                  <div className="voice-avatar-circle">{rev.name.charAt(0)}</div>
-                  <div className="voice-author-info">
-                    <span className="voice-author-name">{rev.name}</span>
-                    <span className="voice-author-rank">{rev.rank} • {rev.year}</span>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
+          <div className="camps-carousel-shell voices-carousel-shell">
+            <button
+              type="button"
+              className="carousel-nav-btn carousel-prev"
+              onClick={() => scrollTrack(reviewsTrackRef, -1)}
+              aria-label="Previous cadet reviews"
+            >
+              ‹
+            </button>
 
-          <div className="cadet-reviews-action-row">
-            <Link to="/quick-links" className="btn-view-all-stories">
-              View All Cadet Stories →
-            </Link>
+            <div className="camps-horizontal-track voices-horizontal-track" ref={reviewsTrackRef}>
+              {displayedReviews.map((rev) => (
+                <article key={rev.id} className="voice-card voice-carousel-card">
+                  <div>
+                    <div className="voice-card-top">
+                      <span className="voice-unit-tag">{rev.unit}</span>
+                      <span className="voice-camp-tag">{rev.camp}</span>
+                    </div>
+                    <p className="voice-quote">&ldquo;{rev.comment}&rdquo;</p>
+                  </div>
+                  <div className="voice-author-block">
+                    <div className="voice-avatar-circle">{rev.name.charAt(0)}</div>
+                    <div className="voice-author-info">
+                      <span className="voice-author-name">{rev.name}</span>
+                      <span className="voice-author-rank">{rev.rank} • {rev.year}</span>
+                    </div>
+                  </div>
+                </article>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              className="carousel-nav-btn carousel-next"
+              onClick={() => scrollTrack(reviewsTrackRef, 1)}
+              aria-label="Next cadet reviews"
+            >
+              ›
+            </button>
           </div>
         </div>
       </section>

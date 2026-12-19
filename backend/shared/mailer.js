@@ -23,17 +23,45 @@ function createTransporter() {
   });
 }
 
-async function sendMail({ to, subject, text, html }) {
+function getAdminNotifyEmail(unit) {
+  const unitKey = unit === '62AB' ? 'EMAIL_ADMIN_62AB' : 'EMAIL_ADMIN_3AB';
+  return (
+    process.env[unitKey] ||
+    process.env.EMAIL_ADMIN_COMMON ||
+    process.env.EMAIL_USER ||
+    ''
+  ).trim();
+}
+
+function normalizeEmailList(list) {
+  if (!Array.isArray(list)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const item of list) {
+    const email = String(item || '').trim().toLowerCase();
+    if (!email || !email.includes('@') || seen.has(email)) continue;
+    seen.add(email);
+    out.push(email);
+  }
+  return out;
+}
+
+async function sendMail({ to, bcc, subject, text, html }) {
   const { user } = getEmailConfig();
   const transporter = createTransporter();
 
-  return transporter.sendMail({
+  const mailOptions = {
     from: `"AUS-NCC Portal" <${user}>`,
-    to,
+    to: to || user,
     subject,
     text,
     html,
-  });
+  };
+  if (bcc && (Array.isArray(bcc) ? bcc.length > 0 : String(bcc).trim())) {
+    mailOptions.bcc = bcc;
+  }
+
+  return transporter.sendMail(mailOptions);
 }
 
 /**
@@ -225,9 +253,397 @@ async function sendCadetWelcomeEmail({ to, name, regimentalNo, unit, department 
   return sendMail({ to, subject, text, html });
 }
 
+/**
+ * Non-blocking email sent after an authorized Refreshment Vendor completes onboarding.
+ */
+async function sendVendorWelcomeEmail({ to, name, canteen, registration, unit }) {
+  const { frontendUrl } = getEmailConfig();
+  const unitName = unit === '62AB' ? '62 Assam Bn NCC' : '3 Assam Bn NCC';
+  const loginUrl = `${frontendUrl}/vendor/login?unit=${unit}`;
+
+  const subject = `Welcome to AUS-NCC Vendor Portal — ${canteen || name} (${unitName})`;
+
+  const text = [
+    `Jai Hind ${name},`,
+    '',
+    `Your refreshment vendor profile for ${unitName} is now verified and active.`,
+    '',
+    'Your Registered Vendor Details:',
+    canteen ? `- Establishment / Canteen: ${canteen}` : null,
+    registration ? `- Trade / Shop Reg No. (Login ID): ${registration}` : null,
+    `- Registered Email: ${to}`,
+    `- Assigned Battalion: ${unitName}`,
+    `- Vendor Portal URL: ${loginUrl}`,
+    '',
+    'You can now log in to track refreshment delivery records and billing payouts.',
+    '',
+    'Unity and Discipline,',
+    'AUS-NCC Portal, Assam University Silchar',
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  const html = `
+    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden;">
+      <div style="background: #1a237e; color: #ffffff; padding: 20px 24px;">
+        <h2 style="margin: 0; font-size: 19px;">AUS-NCC Vendor Refreshment Station</h2>
+        <p style="margin: 4px 0 0; font-size: 12px; color: #fcd34d;">${unitName} • Assam University Silchar</p>
+      </div>
+      <div style="padding: 24px; color: #1e293b; line-height: 1.6;">
+        <p style="margin-top: 0;">Jai Hind <strong>${name}</strong>,</p>
+        <p>Your vendor account has been onboarded and verified. Keep your login details below for billing and refreshment tracking:</p>
+
+        <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-left: 4px solid #1a237e; padding: 14px 18px; border-radius: 6px; margin: 16px 0; font-size: 14px;">
+          ${canteen ? `<div><strong>Canteen / Establishment:</strong> ${canteen}</div>` : ''}
+          ${registration ? `<div><strong>Registration No.:</strong> ${registration}</div>` : ''}
+          <div><strong>Registered Email:</strong> ${to}</div>
+          <div><strong>Battalion:</strong> ${unitName}</div>
+        </div>
+
+        <p style="margin: 20px 0;">
+          <a href="${loginUrl}" style="display: inline-block; background: #1a237e; color: #ffffff; text-decoration: none; padding: 10px 18px; border-radius: 6px; font-weight: 700; font-size: 13px;">
+            Open Vendor Portal →
+          </a>
+        </p>
+
+        <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 20px 0;" />
+        <p style="font-size: 12px; color: #64748b; margin-bottom: 0;">
+          Unity and Discipline • एकता और अनुशासन<br/>
+          AUS-NCC Department Portal, Assam University Silchar
+        </p>
+      </div>
+    </div>
+  `;
+
+  return sendMail({ to, subject, text, html });
+}
+
+/**
+ * Non-blocking email sent when an admin updates a cadet's Rank or Status
+ * (CDH-01 in Cadet Directory Hub & CIS-04 in 2nd-Year Rank Selection).
+ */
+async function sendCadetStatusOrRankEmail({ to, name, regimentalNo, unit, changes = [] }) {
+  const { frontendUrl } = getEmailConfig();
+  const unitName = unit === '62AB' ? '62 Assam Girls Bn NCC' : '3 Assam Bn NCC';
+  const loginUrl = `${frontendUrl}/login/cadet?unit=${unit}&mode=login`;
+
+  const changeLines = changes
+    .filter((c) => c && c.label && c.to !== undefined)
+    .map((c) => ({
+      label: c.label,
+      from: c.from || '—',
+      to: c.to,
+    }));
+
+  const isRankOnly = changeLines.length === 1 && /rank/i.test(changeLines[0].label);
+  const subject = isRankOnly
+    ? `AUS-NCC Rank Update: ${changeLines[0].to} (${unitName})`
+    : `AUS-NCC Record Update — ${regimentalNo || name} (${unitName})`;
+
+  const text = [
+    `Jai Hind ${name || 'Cadet'},`,
+    '',
+    `Your official AUS-NCC record under ${unitName} has been updated:`,
+    regimentalNo ? `Regimental No.: ${regimentalNo}` : null,
+    '',
+    ...changeLines.map((c) => `- ${c.label}: ${c.from} -> ${c.to}`),
+    '',
+    `Sign in to your Cadet Portal for details: ${loginUrl}`,
+    '',
+    'Unity and Discipline,',
+    'AUS-NCC Portal Administration, Assam University Silchar',
+  ]
+    .filter((line) => line !== null)
+    .join('\n');
+
+  const rowsHtml = changeLines
+    .map(
+      (c) => `
+        <div style="margin: 6px 0;">
+          <strong>${c.label}:</strong> ${c.from} &rarr; <span style="color: #1a237e; font-weight: 700;">${c.to}</span>
+        </div>`
+    )
+    .join('');
+
+  const html = `
+    <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden;">
+      <div style="background: #1a237e; color: #ffffff; padding: 18px 24px;">
+        <h2 style="margin: 0; font-size: 18px;">AUS-NCC Portal • Official Record Update</h2>
+        <p style="margin: 4px 0 0; font-size: 12px; color: #fcd34d;">${unitName} • Assam University Silchar</p>
+      </div>
+      <div style="padding: 24px; color: #1e293b; line-height: 1.6;">
+        <p style="margin-top: 0;">Jai Hind <strong>${name || 'Cadet'}</strong>,</p>
+        <p>Your official service record has been updated by the unit administration:</p>
+        <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-left: 4px solid #1a237e; padding: 14px 18px; border-radius: 6px; margin: 16px 0; font-size: 14px;">
+          ${regimentalNo ? `<div style="margin-bottom: 6px;"><strong>Regimental No.:</strong> ${regimentalNo}</div>` : ''}
+          ${rowsHtml}
+        </div>
+        <p style="margin: 20px 0;">
+          <a href="${loginUrl}" style="display: inline-block; background: #1a237e; color: #ffffff; text-decoration: none; padding: 10px 18px; border-radius: 6px; font-weight: 700; font-size: 13px;">
+            Open Cadet Room →
+          </a>
+        </p>
+        <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 20px 0;" />
+        <p style="font-size: 12px; color: #64748b; margin-bottom: 0;">
+          Unity and Discipline • एकता और अनुशासन<br/>
+          AUS-NCC Department Portal, Assam University Silchar
+        </p>
+      </div>
+    </div>
+  `;
+
+  return sendMail({ to, subject, text, html });
+}
+
+/**
+ * Non-blocking BCC batch emails for 1 April Annual Cadet Promotion (CDH-02).
+ * Sends up to 3 separate BCC emails — one per cohort.
+ */
+async function sendPromotionBatchEmails({ unit, cohorts = {} }) {
+  const { frontendUrl } = getEmailConfig();
+  const unitName = unit === '62AB' ? '62 Assam Girls Bn NCC' : '3 Assam Bn NCC';
+  const loginUrl = `${frontendUrl}/login/cadet?unit=${unit}&mode=login`;
+
+  const definitions = [
+    {
+      key: 'firstToSecond',
+      subject: `AUS-NCC 1 April Promotion: Promoted to 2nd Year (${unitName})`,
+      heading: 'Promoted to 2nd Year Cadet',
+      body: 'Congratulations! As part of the 1 April Annual NCC Promotion, you have been promoted from 1st Year to 2nd Year (B-Certificate preparation cohort).',
+    },
+    {
+      key: 'secondToThird',
+      subject: `AUS-NCC 1 April Promotion: Promoted to 3rd Year (${unitName})`,
+      heading: 'Promoted to 3rd Year Cadet',
+      body: 'Congratulations! As part of the 1 April Annual NCC Promotion, you have been promoted from 2nd Year to 3rd Year (C-Certificate preparation cohort).',
+    },
+    {
+      key: 'thirdToAlumni',
+      subject: `AUS-NCC 1 April Transition: Welcome to Alumni Roll (${unitName})`,
+      heading: 'Transitioned to Alumni Status',
+      body: 'Thank you for your dedicated service to NCC at Assam University Silchar. As part of the 1 April Annual Transition, your record has been moved to Alumni status.',
+    },
+  ];
+
+  let sent = 0;
+  let skipped = 0;
+  const batchesSent = [];
+
+  for (const def of definitions) {
+    const rawEmails = Array.isArray(cohorts[def.key]) ? cohorts[def.key] : [];
+    const validEmails = normalizeEmailList(rawEmails);
+    skipped += Math.max(0, rawEmails.length - validEmails.length);
+
+    if (validEmails.length === 0) continue;
+
+    const text = [
+      'Jai Hind Cadets,',
+      '',
+      def.body,
+      '',
+      `Unit: ${unitName}`,
+      `Portal Login: ${loginUrl}`,
+      '',
+      'Unity and Discipline,',
+      'AUS-NCC Portal Administration, Assam University Silchar',
+    ].join('\n');
+
+    const html = `
+      <div style="font-family: Arial, sans-serif; max-width: 580px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden;">
+        <div style="background: #1a237e; color: #ffffff; padding: 18px 24px;">
+          <h2 style="margin: 0; font-size: 18px;">${def.heading}</h2>
+          <p style="margin: 4px 0 0; font-size: 12px; color: #fcd34d;">${unitName} • 1 April Annual Promotion</p>
+        </div>
+        <div style="padding: 24px; color: #1e293b; line-height: 1.6;">
+          <p style="margin-top: 0;">Jai Hind,</p>
+          <p>${def.body}</p>
+          <p style="margin: 20px 0;">
+            <a href="${loginUrl}" style="display: inline-block; background: #1a237e; color: #ffffff; text-decoration: none; padding: 10px 18px; border-radius: 6px; font-weight: 700; font-size: 13px;">
+              Open Cadet Room →
+            </a>
+          </p>
+          <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 20px 0;" />
+          <p style="font-size: 12px; color: #64748b; margin-bottom: 0;">
+            Unity and Discipline • एकता और अनुशासन<br/>
+            AUS-NCC Department Portal, Assam University Silchar
+          </p>
+        </div>
+      </div>
+    `;
+
+    await sendMail({ bcc: validEmails, subject: def.subject, text, html });
+    sent += validEmails.length;
+    batchesSent.push({ cohort: def.key, count: validEmails.length });
+  }
+
+  return { sent, skipped, batchesSent };
+}
+
+/**
+ * Non-blocking BCC batch email for Cadet Intake Final Selection Status (CIS-01).
+ */
+async function sendIntakeStatusBatchEmails({ unit, cycleYear = '2026-2027', status, emails = [] }) {
+  const { frontendUrl } = getEmailConfig();
+  const unitName = unit === '62AB' ? '62 Assam Girls Bn NCC' : '3 Assam Bn NCC';
+  const loginUrl = `${frontendUrl}/selection/login?unit=${unit}`;
+  const validEmails = normalizeEmailList(emails);
+  const skipped = Math.max(0, emails.length - validEmails.length);
+
+  if (validEmails.length === 0) {
+    return { sent: 0, skipped };
+  }
+
+  const copyMap = {
+    selected: {
+      subject: `AUS-NCC Enrollment Result (${cycleYear}): SELECTED — ${unitName}`,
+      heading: 'Congratulations — You Are Selected!',
+      badgeColor: '#15803d',
+      badgeText: 'SELECTED IN MERIT LIST',
+      body: 'Congratulations! You have been selected in the final NCC enrollment merit list. Please log in to your Candidate Dashboard to download the official enrollment form, submit the physical copy to your SUO, and later enter your DG NCC Regimental Number once issued.',
+    },
+    waiting_list: {
+      subject: `AUS-NCC Enrollment Result (${cycleYear}): Waiting List — ${unitName}`,
+      heading: 'Enrollment Status: Waiting List',
+      badgeColor: '#b45309',
+      badgeText: 'WAITING LIST',
+      body: 'You have been placed on the Waiting List for the current NCC enrollment cycle. Please keep checking your Candidate Dashboard and email for further updates if a seat opens up.',
+    },
+    disqualified: {
+      subject: `AUS-NCC Enrollment Result (${cycleYear}): Not Selected — ${unitName}`,
+      heading: 'Enrollment Status: Not Selected',
+      badgeColor: '#475569',
+      badgeText: 'NOT SELECTED',
+      body: 'Thank you for participating in the NCC enrollment trials at Assam University Silchar. We regret to inform you that you were not selected in this cycle. We appreciate your effort and encourage you to stay engaged with campus activities.',
+    },
+  };
+
+  const cfg = copyMap[status];
+  if (!cfg) {
+    return { sent: 0, skipped: emails.length };
+  }
+
+  const text = [
+    'Jai Hind Candidate,',
+    '',
+    `Status: ${cfg.badgeText}`,
+    cfg.body,
+    '',
+    `Candidate Dashboard: ${loginUrl}`,
+    '',
+    'Unity and Discipline,',
+    'AUS-NCC Portal Administration, Assam University Silchar',
+  ].join('\n');
+
+  const html = `
+    <div style="font-family: Arial, sans-serif; max-width: 580px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden;">
+      <div style="background: #1a237e; color: #ffffff; padding: 18px 24px;">
+        <h2 style="margin: 0; font-size: 18px;">${cfg.heading}</h2>
+        <p style="margin: 4px 0 0; font-size: 12px; color: #fcd34d;">${unitName} • Cycle ${cycleYear}</p>
+      </div>
+      <div style="padding: 24px; color: #1e293b; line-height: 1.6;">
+        <div style="display: inline-block; background: ${cfg.badgeColor}; color: #ffffff; font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 999px; margin-bottom: 14px;">
+          ${cfg.badgeText}
+        </div>
+        <p style="margin-top: 0;">Jai Hind,</p>
+        <p>${cfg.body}</p>
+        <p style="margin: 20px 0;">
+          <a href="${loginUrl}" style="display: inline-block; background: #1a237e; color: #ffffff; text-decoration: none; padding: 10px 18px; border-radius: 6px; font-weight: 700; font-size: 13px;">
+            Open Candidate Dashboard →
+          </a>
+        </p>
+        <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 20px 0;" />
+        <p style="font-size: 12px; color: #64748b; margin-bottom: 0;">
+          Unity and Discipline • एकता और अनुशासन<br/>
+          AUS-NCC Department Portal, Assam University Silchar
+        </p>
+      </div>
+    </div>
+  `;
+
+  await sendMail({ bcc: validEmails, subject: cfg.subject, text, html });
+  return { sent: validEmails.length, skipped };
+}
+
+/**
+ * Non-blocking 3-Milestone progress alert sent to common SUO / Admin email
+ * (CIS-02 Offline Form Submitted & CIS-03 Regimental No. Entered).
+ */
+async function sendSuoMilestoneEmail({
+  to,
+  unit,
+  cycleYear = '2026-2027',
+  stageLabel,
+  submittedCount,
+  totalCount,
+  milestoneType,
+}) {
+  const { frontendUrl } = getEmailConfig();
+  const recipient = (to || getAdminNotifyEmail(unit) || '').trim();
+  if (!recipient) return { skipped: true };
+
+  const unitName = unit === '62AB' ? '62 Assam Girls Bn NCC' : '3 Assam Bn NCC';
+  const remaining = Math.max(0, totalCount - submittedCount);
+  const adminUrl = `${frontendUrl}/dashboard/selection`;
+
+  const milestoneTitleMap = {
+    first: '1st Entry Received',
+    half: 'Midpoint Reached (~50%)',
+    complete: 'All Submissions Completed (100%)',
+  };
+  const milestoneTitle = milestoneTitleMap[milestoneType] || 'Progress Update';
+
+  const subject = `AUS-NCC Intake Alert [${milestoneTitle}]: ${stageLabel} (${submittedCount}/${totalCount}) — ${unit}`;
+
+  const text = [
+    `Jai Hind SUO / Admin (${unitName}),`,
+    '',
+    `Milestone Alert for Cycle ${cycleYear}: ${stageLabel}`,
+    `Milestone: ${milestoneTitle}`,
+    `Progress: ${submittedCount} of ${totalCount} selected candidate(s) completed (${remaining} remaining).`,
+    '',
+    `Review on Admin Dashboard: ${adminUrl}`,
+    '',
+    'AUS-NCC Portal System Alert',
+  ].join('\n');
+
+  const html = `
+    <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden;">
+      <div style="background: #1a237e; color: #ffffff; padding: 18px 24px;">
+        <h2 style="margin: 0; font-size: 18px;">Intake Milestone Alert • ${milestoneTitle}</h2>
+        <p style="margin: 4px 0 0; font-size: 12px; color: #fcd34d;">${unitName} • Cycle ${cycleYear}</p>
+      </div>
+      <div style="padding: 24px; color: #1e293b; line-height: 1.6;">
+        <p style="margin-top: 0;">Jai Hind SUO / Admin,</p>
+        <p><strong>Stage:</strong> ${stageLabel}</p>
+        <div style="background: #eef2ff; border-left: 4px solid #1a237e; padding: 14px 18px; border-radius: 6px; margin: 16px 0;">
+          <div style="font-size: 22px; font-weight: 800; color: #1a237e;">${submittedCount} / ${totalCount} Completed</div>
+          <div style="font-size: 13px; color: #475569; margin-top: 4px;">${remaining} candidate(s) remaining</div>
+        </div>
+        <p style="margin: 20px 0;">
+          <a href="${adminUrl}" style="display: inline-block; background: #1a237e; color: #ffffff; text-decoration: none; padding: 10px 18px; border-radius: 6px; font-weight: 700; font-size: 13px;">
+            Open Cadet Intake Panel →
+          </a>
+        </p>
+        <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 20px 0;" />
+        <p style="font-size: 12px; color: #64748b; margin-bottom: 0;">
+          Automated 3-milestone alert (1st • Halfway • Complete) — AUS-NCC Portal
+        </p>
+      </div>
+    </div>
+  `;
+
+  return sendMail({ to: recipient, subject, text, html });
+}
+
 module.exports = {
+  getAdminNotifyEmail,
   sendMail,
   sendOtpEmail,
   sendCandidateSelectionEmail,
   sendCadetWelcomeEmail,
+  sendVendorWelcomeEmail,
+  sendCadetStatusOrRankEmail,
+  sendPromotionBatchEmails,
+  sendIntakeStatusBatchEmails,
+  sendSuoMilestoneEmail,
 };

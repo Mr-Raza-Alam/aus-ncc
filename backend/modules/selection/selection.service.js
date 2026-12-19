@@ -9,7 +9,14 @@ const AttendanceSession = require('../attendance/models/session.model');
 const { logAudit } = require('../../shared/audit');
 const { uploadFile } = require('../../shared/storage');
 const { issueOtp, verifyOtp } = require('../../shared/otp');
-const { sendOtpEmail, sendCandidateSelectionEmail } = require('../../shared/mailer');
+const {
+  sendOtpEmail,
+  sendCandidateSelectionEmail,
+  sendIntakeStatusBatchEmails,
+  sendSuoMilestoneEmail,
+  sendCadetStatusOrRankEmail,
+  getAdminNotifyEmail,
+} = require('../../shared/mailer');
 
 /**
  * Signs a JWT specifically for candidate/applicant sessions.
@@ -483,18 +490,16 @@ async function completeOnboarding(applicantId, { gender, dob, bloodGroup, guardi
 
   // If already assigned a chest number, preserve it
   if (!applicant.chestNo) {
-    // Generate sequential chest number for this unit, cycleYear, and wing
-    // Find all applicants with chestNo starting with wing prefix
-    const regex = new RegExp(`^${wing}-(\\d+)$`);
-    const existingWingApplicants = await Applicant.find({
+    // Generate sequential candidate chest number (C-001 to C-300) across the unit & cycle
+    const regex = /^C-(\d+)$/;
+    const existingApplicants = await Applicant.find({
       unit: applicant.unit,
       cycleYear: applicant.cycleYear,
-      wing,
       chestNo: { $regex: regex },
     }).select('chestNo');
 
     let maxSeq = 0;
-    existingWingApplicants.forEach((app) => {
+    existingApplicants.forEach((app) => {
       const match = app.chestNo?.match(regex);
       if (match && match[1]) {
         const num = parseInt(match[1], 10);
@@ -504,7 +509,7 @@ async function completeOnboarding(applicantId, { gender, dob, bloodGroup, guardi
 
     const nextSeq = maxSeq + 1;
     const padded = String(nextSeq).padStart(3, '0');
-    applicant.chestNo = `${wing}-${padded}`;
+    applicant.chestNo = `C-${padded}`;
   }
 
   applicant.gender = gender;
@@ -557,6 +562,98 @@ async function getApplicantProfile(applicantId) {
     applicant: applicantObj,
     settings,
   };
+}
+
+/**
+ * Helper: Fires the 3-milestone SUO alert (first / half / complete) EXACTLY ONCE per cycle.
+ * Non-blocking: logs and swallows any mailer error so applicant/admin saves always succeed.
+ */
+async function checkAndSendSuoMilestone({
+  unit,
+  cycleYear = '2026-2027',
+  stageKey, // 'offlineForm' | 'regNoSubmitted'
+  stageLabel,
+  submittedCount,
+  totalCount,
+}) {
+  if (!totalCount || totalCount <= 0 || submittedCount <= 0) return null;
+
+  let milestoneType = null;
+  if (submittedCount >= totalCount) {
+    milestoneType = 'complete';
+  } else if (submittedCount >= Math.ceil(totalCount / 2) && totalCount >= 2) {
+    milestoneType = 'half';
+  } else if (submittedCount >= 1) {
+    milestoneType = 'first';
+  }
+  if (!milestoneType) return null;
+
+  const flagPath = `emailMilestones.${stageKey}.${milestoneType}`;
+  // Atomic conditional set ensures each milestone fires only once even under concurrent requests
+  const updated = await SelectionSettings.findOneAndUpdate(
+    { unit, cycleYear, [flagPath]: { $ne: true } },
+    { $set: { [flagPath]: true } },
+    { new: true }
+  );
+  if (!updated) return null;
+
+  try {
+    const to = getAdminNotifyEmail(unit);
+    await sendSuoMilestoneEmail({
+      to,
+      unit,
+      cycleYear,
+      stageLabel,
+      submittedCount,
+      totalCount,
+      milestoneType,
+    });
+    return { sent: true, milestoneType, submittedCount, totalCount };
+  } catch (err) {
+    console.error(`[MAIL][CIS-MILESTONE][${stageKey}:${milestoneType}]`, err.message);
+    return { sent: false, error: err.message };
+  }
+}
+
+/**
+ * CIS-01: Explicit admin trigger to send final enrollment status emails (BCC per status)
+ */
+async function notifyApplicantsStatus({ unit = '3AB', cycleYear = '2026-2027', statuses = [] }, user) {
+  const allowed = ['selected', 'waiting_list', 'disqualified'];
+  const targetStatuses = (Array.isArray(statuses) ? statuses : []).filter((s) => allowed.includes(s));
+  if (targetStatuses.length === 0) {
+    const err = new Error('Please select at least one status (Selected, Waiting List, or Not Selected).');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  let totalSent = 0;
+  let totalSkipped = 0;
+  const breakdown = {};
+
+  for (const status of targetStatuses) {
+    const docs = await Applicant.find({ unit, cycleYear, status }).select('email').lean();
+    const res = await sendIntakeStatusBatchEmails({
+      unit,
+      cycleYear,
+      status,
+      emails: docs.map((d) => d.email),
+    });
+    breakdown[status] = res;
+    totalSent += res.sent;
+    totalSkipped += res.skipped;
+  }
+
+  await logAudit({
+    unit,
+    action: 'SELECTION_STATUS_EMAIL_SENT',
+    entity: 'Applicant',
+    changedBy: user?._id,
+    after: { targetStatuses, totalSent, totalSkipped },
+    reason: `Admin sent enrollment status emails for [${targetStatuses.join(', ')}]: ${totalSent} sent, ${totalSkipped} skipped.`,
+  });
+
+  return { totalSent, totalSkipped, breakdown };
 }
 
 /**
@@ -664,6 +761,32 @@ async function submitRegimentalNo(applicantId, { regimentalNo }) {
     reason: `Candidate graduated into 1st Year Central Cadet Directory (${activeBatch}) with Regimental No: ${cleanRegNo}`,
   });
 
+  // CIS-03: 3-milestone alert to common SUO/admin email (non-blocking)
+  try {
+    const [totalSelected, enrolledCount] = await Promise.all([
+      Applicant.countDocuments({
+        unit: applicant.unit,
+        cycleYear: applicant.cycleYear,
+        status: { $in: ['selected', 'enrolled'] },
+      }),
+      Applicant.countDocuments({
+        unit: applicant.unit,
+        cycleYear: applicant.cycleYear,
+        regimentalNo: { $exists: true, $nin: [null, ''] },
+      }),
+    ]);
+    await checkAndSendSuoMilestone({
+      unit: applicant.unit,
+      cycleYear: applicant.cycleYear,
+      stageKey: 'regNoSubmitted',
+      stageLabel: 'DG NCC Regimental Number Submitted',
+      submittedCount: enrolledCount,
+      totalCount: totalSelected,
+    });
+  } catch (mileErr) {
+    console.error('[MAIL][CIS-03] Milestone check failed:', mileErr.message);
+  }
+
   const applicantObj = applicant.toObject();
   delete applicantObj.password;
 
@@ -696,20 +819,37 @@ async function getSelectionSettings(unit = '3AB', cycleYear = '2026-2027') {
       unit,
       cycleYear,
       cadetBatch: '2026-2029',
+      totalVacancy: 50,
       vacancies: { sd: 35, sw: 15 },
       r1Activities: [
-        { id: 'act_1', name: '1.6km Run', maxScore: 40 },
-        { id: 'act_2', name: 'Push-ups', maxScore: 30 },
-        { id: 'act_3', name: 'Chin-ups / Sit-ups', maxScore: 30 },
+        { id: 'act_pushups', name: 'Push-ups', maxScore: 10 },
+        { id: 'act_situps', name: 'Chin-ups / Sit-ups', maxScore: 10 },
       ],
       r2MaxMarks: 50,
       r3MaxMarks: 50,
       isRegistrationOpen: true,
       nationalPortalUrl: 'https://nccauto.gov.in/enrolment',
-      guidelines: 'Candidates must report in sports attire with water bottle and college ID card.',
+      guidelines: '',
     });
   }
   return settings;
+}
+
+function sanitizeRunningStatuses(rawList) {
+  if (!Array.isArray(rawList)) return ['Ex', 'G', 'S', 'F'];
+  const cleaned = [];
+  const seen = new Set();
+  for (const item of rawList) {
+    const val = String(item || '').trim();
+    if (!val || seen.has(val.toLowerCase())) continue;
+    seen.add(val.toLowerCase());
+    cleaned.push(val);
+  }
+  return cleaned.length > 0 ? cleaned : ['Ex', 'G', 'S', 'F'];
+}
+
+function isFailRunningGrade(grade) {
+  return /^f$/i.test(String(grade || '').trim());
 }
 
 /**
@@ -717,15 +857,22 @@ async function getSelectionSettings(unit = '3AB', cycleYear = '2026-2027') {
  */
 async function getPublicSettings(unit = '3AB', cycleYear = '2026-2027') {
   const settings = await getSelectionSettings(unit, cycleYear);
+  const totalVacancy =
+    settings.totalVacancy ?? ((settings.vacancies?.sd || 0) + (settings.vacancies?.sw || 0) || 50);
   return {
     isRegistrationOpen: Boolean(settings.isRegistrationOpen),
     unit: settings.unit,
     cycleYear: settings.cycleYear,
     cadetBatch: settings.cadetBatch || '2026-2029',
+    totalVacancy,
     vacancies: settings.vacancies,
     enrollmentFormUrl: settings.enrollmentFormUrl || '',
     enrollmentFormName: settings.enrollmentFormName || '',
     guidelines: settings.guidelines || '',
+    r1RunningStatuses:
+      Array.isArray(settings.r1RunningStatuses) && settings.r1RunningStatuses.length > 0
+        ? settings.r1RunningStatuses
+        : ['Ex', 'G', 'S', 'F'],
     r1Activities: settings.r1Activities || [],
     r2MaxMarks: settings.r2MaxMarks || 50,
     r3MaxMarks: settings.r3MaxMarks || 50,
@@ -743,6 +890,9 @@ async function updateSelectionSettings(unit = '3AB', cycleYear = '2026-2027', up
 
   if (updates.cadetBatch !== undefined) {
     settings.cadetBatch = updates.cadetBatch.trim();
+  }
+  if (updates.totalVacancy !== undefined) {
+    settings.totalVacancy = Math.max(1, Number(updates.totalVacancy) || 50);
   }
   if (updates.vacancies) {
     settings.vacancies = {
@@ -764,6 +914,9 @@ async function updateSelectionSettings(unit = '3AB', cycleYear = '2026-2027', up
   }
   if (updates.guidelines !== undefined) {
     settings.guidelines = updates.guidelines;
+  }
+  if (Array.isArray(updates.r1RunningStatuses)) {
+    settings.r1RunningStatuses = sanitizeRunningStatuses(updates.r1RunningStatuses);
   }
   if (Array.isArray(updates.r1Activities)) {
     settings.r1Activities = updates.r1Activities;
@@ -879,6 +1032,7 @@ async function saveApplicantRoundScore(applicantId, { round, scoreData }, user) 
 
   if (round === 'r1') {
     const isAttended = scoreData.attended !== undefined ? Boolean(scoreData.attended) : true;
+    const runningGrade = String(scoreData.runningGrade || '').trim();
     let actScores = scoreData.activityScores || {};
     let totalAct = 0;
     if (typeof actScores === 'object') {
@@ -887,10 +1041,17 @@ async function saveApplicantRoundScore(applicantId, { round, scoreData }, user) 
       }
     }
 
+    const r1Total = !isAttended || isFailRunningGrade(runningGrade)
+      ? 0
+      : Number(scoreData.totalScore) >= 0
+      ? Number(scoreData.totalScore)
+      : totalAct;
+
     applicant.r1Physical = {
       attended: isAttended,
+      runningGrade: isAttended ? runningGrade : '',
       activityScores: actScores,
-      totalScore: !isAttended ? 0 : (Number(scoreData.totalScore) >= 0 ? Number(scoreData.totalScore) : totalAct),
+      totalScore: r1Total,
       runTime: scoreData.runTime || '',
       runScore: Number(scoreData.runScore || 0),
       pushups: Number(scoreData.pushups || 0),
@@ -970,6 +1131,7 @@ async function batchSaveRoundScores({ round, entries, unit = '3AB', cycleYear = 
 
     if (round === 'r1') {
       const isAttended = entry.attended !== undefined ? Boolean(entry.attended) : true;
+      const runningGrade = String(entry.runningGrade || '').trim();
       let actScores = entry.activityScores || {};
       let totalAct = 0;
       if (typeof actScores === 'object') {
@@ -978,10 +1140,17 @@ async function batchSaveRoundScores({ round, entries, unit = '3AB', cycleYear = 
         }
       }
 
+      const r1Total = !isAttended || isFailRunningGrade(runningGrade)
+        ? 0
+        : Number(entry.totalScore) >= 0
+        ? Number(entry.totalScore)
+        : totalAct;
+
       applicant.r1Physical = {
         attended: isAttended,
+        runningGrade: isAttended ? runningGrade : '',
         activityScores: actScores,
-        totalScore: !isAttended ? 0 : (Number(entry.totalScore) >= 0 ? Number(entry.totalScore) : totalAct),
+        totalScore: r1Total,
         runTime: entry.runTime || '',
         runScore: Number(entry.runScore || 0),
         pushups: Number(entry.pushups || 0),
@@ -1093,6 +1262,35 @@ async function togglePhysicalFormSubmitted(applicantId, { received }, user) {
     reason: `Physical form receipt marked as ${received ? 'RECEIVED' : 'PENDING'} for ${applicant.chestNo || applicant.name}`,
   });
 
+  // CIS-02: 3-milestone alert to common SUO/admin email (non-blocking)
+  if (received) {
+    try {
+      const [totalSelected, submittedCount] = await Promise.all([
+        Applicant.countDocuments({
+          unit: applicant.unit,
+          cycleYear: applicant.cycleYear,
+          status: { $in: ['selected', 'enrolled'] },
+        }),
+        Applicant.countDocuments({
+          unit: applicant.unit,
+          cycleYear: applicant.cycleYear,
+          status: { $in: ['selected', 'enrolled'] },
+          physicalFormSubmittedToSUO: true,
+        }),
+      ]);
+      await checkAndSendSuoMilestone({
+        unit: applicant.unit,
+        cycleYear: applicant.cycleYear,
+        stageKey: 'offlineForm',
+        stageLabel: 'Offline Enrollment Form Submitted to SUO',
+        submittedCount,
+        totalCount: totalSelected,
+      });
+    } catch (mileErr) {
+      console.error('[MAIL][CIS-02] Milestone check failed:', mileErr.message);
+    }
+  }
+
   return applicant;
 }
 
@@ -1125,6 +1323,94 @@ async function togglePhysicalFormForwarded(applicantId, { forwarded }, user) {
   });
 
   return applicant;
+}
+
+/**
+ * Bulk Checkbox 1: Mark/Unmark Physical Form Received for multiple applicants
+ */
+async function bulkTogglePhysicalFormSubmitted({ unit = '3AB', applicantIds, received }, user) {
+  if (!Array.isArray(applicantIds) || applicantIds.length === 0) {
+    return { modifiedCount: 0 };
+  }
+  const flag = Boolean(received);
+  const res = await Applicant.updateMany(
+    { _id: { $in: applicantIds }, unit },
+    {
+      $set: {
+        physicalFormSubmittedToSUO: flag,
+        physicalFormSubmittedAt: flag ? new Date() : null,
+        physicalFormReceivedBy: flag ? user?._id || null : null,
+      },
+    }
+  );
+
+  await logAudit({
+    unit,
+    action: 'SELECTION_PHYSICAL_FORM_BULK_VERIFIED',
+    entity: 'Applicant',
+    changedBy: user?._id,
+    after: { count: applicantIds.length, received: flag },
+    reason: `Bulk marked Physical Form as ${flag ? 'RECEIVED' : 'PENDING'} for ${applicantIds.length} candidate(s)`,
+  });
+
+  // CIS-02: 3-milestone alert on bulk receive (non-blocking)
+  if (flag) {
+    try {
+      const sample = await Applicant.findOne({ _id: { $in: applicantIds }, unit }).select('cycleYear').lean();
+      const cycleYear = sample?.cycleYear || '2026-2027';
+      const [totalSelected, submittedCount] = await Promise.all([
+        Applicant.countDocuments({ unit, cycleYear, status: { $in: ['selected', 'enrolled'] } }),
+        Applicant.countDocuments({
+          unit,
+          cycleYear,
+          status: { $in: ['selected', 'enrolled'] },
+          physicalFormSubmittedToSUO: true,
+        }),
+      ]);
+      await checkAndSendSuoMilestone({
+        unit,
+        cycleYear,
+        stageKey: 'offlineForm',
+        stageLabel: 'Offline Enrollment Form Submitted to SUO',
+        submittedCount,
+        totalCount: totalSelected,
+      });
+    } catch (mileErr) {
+      console.error('[MAIL][CIS-02][BULK] Milestone check failed:', mileErr.message);
+    }
+  }
+
+  return { modifiedCount: res.modifiedCount ?? applicantIds.length };
+}
+
+/**
+ * Bulk Checkbox 2: Mark/Unmark Dossier Forwarded to Bn HQ for multiple applicants
+ */
+async function bulkTogglePhysicalFormForwarded({ unit = '3AB', applicantIds, forwarded }, user) {
+  if (!Array.isArray(applicantIds) || applicantIds.length === 0) {
+    return { modifiedCount: 0 };
+  }
+  const flag = Boolean(forwarded);
+  const res = await Applicant.updateMany(
+    { _id: { $in: applicantIds }, unit },
+    {
+      $set: {
+        physicalFormForwardedToUnit: flag,
+        physicalFormForwardedAt: flag ? new Date() : null,
+      },
+    }
+  );
+
+  await logAudit({
+    unit,
+    action: 'SELECTION_DOSSIER_BULK_FORWARDED',
+    entity: 'Applicant',
+    changedBy: user?._id,
+    after: { count: applicantIds.length, forwarded: flag },
+    reason: `Bulk marked Bn Forwarded as ${flag ? 'FORWARDED' : 'PENDING'} for ${applicantIds.length} candidate(s)`,
+  });
+
+  return { modifiedCount: res.modifiedCount ?? applicantIds.length };
 }
 
 /**
@@ -1184,7 +1470,11 @@ async function getSelectionStats(unit = '3AB', cycleYear = '2026-2027') {
     physicalFormForwardedToUnit: true,
   });
 
+  const totalVacancy =
+    settings.totalVacancy ?? ((settings.vacancies?.sd || 0) + (settings.vacancies?.sw || 0) || 50);
+
   return {
+    totalVacancy,
     vacancies: settings.vacancies,
     totalRegistered,
     totalOnboarded,
@@ -1471,9 +1761,114 @@ async function saveRankAllocations({ allocations, unit = '3AB', cycleYear = '202
 }
 
 /**
+ * Pipeline 2 — 3rd-Year Direct Unit Rank Allotment
+ * Lists active 3rd-year cadets directly from Central Cadet Directory.
+ */
+async function getThirdYearRankCadets({ unit = '3AB', search = '' }) {
+  const query = {
+    unit,
+    status: 'active',
+    year: { $in: [3, '3'] },
+  };
+  if (search && search.trim()) {
+    const rx = new RegExp(search.trim(), 'i');
+    query.$or = [{ name: rx }, { regimentalNo: rx }];
+  }
+
+  const cadets = await Cadet.find(query)
+    .select('_id regimentalNo name rank gender department email')
+    .sort({ regimentalNo: 1 })
+    .lean();
+
+  return cadets;
+}
+
+/**
+ * Pipeline 2 — Promulgate 3rd-Year Direct Rank Allotments
+ * Only updates cadets whose rank actually changed, and optionally emails only them.
+ */
+async function promulgateThirdYearRanks({ unit = '3AB', updates = [], notifyByEmail = false }, user) {
+  const allowedRanks = new Set(['SUO', 'JUO', 'CSM', 'CQMS', 'SGT', 'CPL', 'LCPL', 'Cadet']);
+  const cleanUpdates = (Array.isArray(updates) ? updates : []).filter(
+    (u) => u && u.cadetId && allowedRanks.has(u.rank)
+  );
+  if (cleanUpdates.length === 0) {
+    const err = new Error('No valid 3rd-year rank updates provided.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const ids = cleanUpdates.map((u) => u.cadetId);
+  const cadets = await Cadet.find({ _id: { $in: ids }, unit, year: { $in: [3, '3'] } });
+  const cadetMap = new Map(cadets.map((c) => [String(c._id), c]));
+
+  const changed = [];
+  for (const item of cleanUpdates) {
+    const cadet = cadetMap.get(String(item.cadetId));
+    if (!cadet) continue;
+    const prevRank = cadet.rank || 'Cadet';
+    if (prevRank === item.rank) continue;
+
+    cadet.rank = item.rank;
+    await cadet.save();
+    changed.push({
+      cadetId: cadet._id,
+      regimentalNo: cadet.regimentalNo,
+      name: cadet.name,
+      email: cadet.email,
+      from: prevRank,
+      to: item.rank,
+    });
+  }
+
+  let emailNotification = null;
+  if (notifyByEmail && changed.length > 0) {
+    let sent = 0;
+    let skipped = 0;
+    for (const c of changed) {
+      if (!c.email) {
+        skipped += 1;
+        continue;
+      }
+      try {
+        await sendCadetStatusOrRankEmail({
+          to: c.email,
+          name: c.name,
+          regimentalNo: c.regimentalNo,
+          unit,
+          changes: [{ label: '3rd-Year Rank Allotted', from: c.from, to: c.to }],
+        });
+        sent += 1;
+      } catch (err) {
+        console.error('[MAIL][RANK-3Y] Failed sending email:', err.message);
+        skipped += 1;
+      }
+    }
+    emailNotification = { sent, skipped };
+  }
+
+  if (changed.length > 0) {
+    await logAudit({
+      unit,
+      action: 'RANK_3RD_YEAR_PROMULGATED',
+      entity: 'Cadet',
+      changedBy: user?._id,
+      after: { changedCount: changed.length, changes: changed.map(({ regimentalNo, from, to }) => ({ regimentalNo, from, to })), emailNotification },
+      reason: `Admin updated ${changed.length} 3rd-year rank allotment(s) via Rank Selection.`,
+    });
+  }
+
+  return {
+    updatedCount: changed.length,
+    changes: changed.map(({ cadetId, regimentalNo, name, from, to }) => ({ cadetId, regimentalNo, name, from, to })),
+    emailNotification,
+  };
+}
+
+/**
  * Promulgate official ranks: updates Central Cadet Directory Cadet collection
  */
-async function promulgateRanks({ unit = '3AB', cycleYear = '2026-2027' }, user) {
+async function promulgateRanks({ unit = '3AB', cycleYear = '2026-2027', notifyByEmail = false }, user) {
   const candidates = await RankCandidate.find({ unit, cycleYear });
   if (candidates.length === 0) {
     const err = new Error('No rank candidates found to promulgate.');
@@ -1517,6 +1912,7 @@ async function promulgateRanks({ unit = '3AB', cycleYear = '2026-2027' }, user) 
   }
 
   const now = new Date();
+  const promotedCadetIds = [];
   for (const candidate of candidates) {
     candidate.promulgated = true;
     candidate.promulgatedAt = now;
@@ -1526,6 +1922,49 @@ async function promulgateRanks({ unit = '3AB', cycleYear = '2026-2027' }, user) 
     await Cadet.findByIdAndUpdate(candidate.cadetId, {
       rank: candidate.allocatedRank,
     });
+    if (candidate.allocatedRank && candidate.allocatedRank !== 'Cadet') {
+      promotedCadetIds.push({ cadetId: candidate.cadetId, allocatedRank: candidate.allocatedRank });
+    }
+  }
+
+  // CIS-04: Opt-in email ONLY to promoted 2nd-year cadets
+  let emailNotification = null;
+  if (notifyByEmail && promotedCadetIds.length > 0) {
+    let sent = 0;
+    let skipped = 0;
+    try {
+      const cadetDocs = await Cadet.find({
+        _id: { $in: promotedCadetIds.map((p) => p.cadetId) },
+      })
+        .select('name email regimentalNo')
+        .lean();
+      const docMap = new Map(cadetDocs.map((d) => [String(d._id), d]));
+
+      for (const item of promotedCadetIds) {
+        const doc = docMap.get(String(item.cadetId));
+        if (!doc?.email) {
+          skipped += 1;
+          continue;
+        }
+        try {
+          await sendCadetStatusOrRankEmail({
+            to: doc.email,
+            name: doc.name,
+            regimentalNo: doc.regimentalNo,
+            unit,
+            changes: [{ label: '2nd-Year Rank Promoted', from: 'Cadet', to: item.allocatedRank }],
+          });
+          sent += 1;
+        } catch (err) {
+          console.error('[MAIL][CIS-04] Failed sending rank mail:', err.message);
+          skipped += 1;
+        }
+      }
+      emailNotification = { sent, skipped };
+    } catch (mailErr) {
+      console.error('[MAIL][CIS-04] Rank email batch error:', mailErr.message);
+      emailNotification = { sent, skipped: promotedCadetIds.length - sent, error: mailErr.message };
+    }
   }
 
   await logAudit({
@@ -1539,6 +1978,7 @@ async function promulgateRanks({ unit = '3AB', cycleYear = '2026-2027' }, user) 
         sd: { cpl: sdCpl, lcpl: sdLcpl },
         sw: { cpl: swCpl, lcpl: swLcpl },
       },
+      emailNotification,
     },
     reason: `CTO Sir promulgated 2nd Year ranks into Central Cadet Directory (3AB: 1 CPL + 2 LCPL per wing)`,
   });
@@ -1549,6 +1989,7 @@ async function promulgateRanks({ unit = '3AB', cycleYear = '2026-2027' }, user) 
       sd: { cpl: sdCpl, lcpl: sdLcpl },
       sw: { cpl: swCpl, lcpl: swLcpl },
     },
+    emailNotification,
     message: 'Official 2nd-Year ranks promulgated to Central Cadet Directory successfully!',
   };
 }
@@ -1618,8 +2059,11 @@ module.exports = {
   saveApplicantRoundScore,
   batchSaveRoundScores,
   updateApplicantStatus,
+  notifyApplicantsStatus,
   togglePhysicalFormSubmitted,
   togglePhysicalFormForwarded,
+  bulkTogglePhysicalFormSubmitted,
+  bulkTogglePhysicalFormForwarded,
   getSelectionStats,
 
   // Admin actions (Pipeline 2)
@@ -1628,6 +2072,8 @@ module.exports = {
   batchSaveRankScores,
   saveRankAllocations,
   promulgateRanks,
+  getThirdYearRankCadets,
+  promulgateThirdYearRanks,
   updatePipeline2Settings,
 };
 

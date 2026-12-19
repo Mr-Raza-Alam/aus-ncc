@@ -18,23 +18,31 @@ const selectionSettingsSchema = new mongoose.Schema(
       default: '2026-2029',
       trim: true,
     },
+    totalVacancy: {
+      type: Number,
+      default: 50,
+    },
     vacancies: {
       sd: { type: Number, default: 35 },
       sw: { type: Number, default: 15 },
     },
-    // Dynamic Physical Activities for Round 1
+    // Configurable Running grades for Round 1 (F = Fail -> Physical score = 0)
+    r1RunningStatuses: {
+      type: [String],
+      default: ['Ex', 'G', 'S', 'F'],
+    },
+    // Dynamic Physical Activities for Round 1 (numerical activities totaling 20 pts; Running is fixed status Ex/G/S/F)
     r1Activities: {
       type: [
         {
           id: { type: String, required: true },
           name: { type: String, required: true },
-          maxScore: { type: Number, default: 25 },
+          maxScore: { type: Number, default: 10 },
         },
       ],
       default: [
-        { id: 'act_1', name: '1.6km Run', maxScore: 40 },
-        { id: 'act_2', name: 'Push-ups', maxScore: 30 },
-        { id: 'act_3', name: 'Chin-ups / Sit-ups', maxScore: 30 },
+        { id: 'act_pushups', name: 'Push-ups', maxScore: 10 },
+        { id: 'act_situps', name: 'Chin-ups / Sit-ups', maxScore: 10 },
       ],
     },
     // Dynamic Max Marks for Round 2 and Round 3 (Pipeline 1)
@@ -90,12 +98,25 @@ const selectionSettingsSchema = new mongoose.Schema(
     },
     nationalPortalUrl: {
       type: String,
-      default: 'https://nccauto.gov.in/enrolment',
+      default: 'https://nccindia.gov.in/',
       trim: true,
     },
     guidelines: {
       type: String,
       default: 'Candidates must report in sports attire with water bottle and college ID card.',
+    },
+    // 3-milestone SUO email tracking flags (fires each milestone once per cycle)
+    emailMilestones: {
+      offlineForm: {
+        first: { type: Boolean, default: false },
+        half: { type: Boolean, default: false },
+        complete: { type: Boolean, default: false },
+      },
+      regNoSubmitted: {
+        first: { type: Boolean, default: false },
+        half: { type: Boolean, default: false },
+        complete: { type: Boolean, default: false },
+      },
     },
     updatedBy: {
       type: mongoose.Schema.Types.ObjectId,

@@ -13,6 +13,7 @@ const vendorSchema = new mongoose.Schema(
     unit: { type: String, enum: ['3AB', '62AB'], required: true },
     name: { type: String, required: true },
     email: { type: String, required: true, lowercase: true, trim: true },
+    emailVerified: { type: Boolean, default: false },
     mobile: { type: String, required: true, trim: true },
     password: { type: String, required: true },
     

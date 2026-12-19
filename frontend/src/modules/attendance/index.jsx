@@ -1,5 +1,5 @@
-import { useState } from 'react';
 import { useAuth } from '../../shared/auth/AuthContext';
+import { useUrlTab } from '../../shared/utils/navigation';
 import CadetAttendanceView from './views/CadetAttendanceView';
 import OfficerSessionView from './views/OfficerSessionView';
 import CadetRosterView from './views/CadetRosterView';
@@ -17,8 +17,9 @@ export default function AttendanceModule({ initialTab }) {
   // For regular cadets, always render their personal attendance view
   const isBasicCadet = !isOfficerOrSUO;
 
-  const [activeTab, setActiveTab] = useState(
-    initialTab || (isBasicCadet ? 'my-attendance' : 'session')
+  const [activeTab, setActiveTab] = useUrlTab(
+    initialTab || (isBasicCadet ? 'my-attendance' : 'session'),
+    ['my-attendance', 'session', 'roster', 'refreshment', 'reports', 'settings', 'audit']
   );
 
   if (isBasicCadet) {

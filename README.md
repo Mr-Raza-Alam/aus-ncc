@@ -112,8 +112,9 @@ Every collection carries an indexed `unit` field (`'3AB'` or `'62AB'`). Battalio
 | Backend | Node.js + Express | Modular REST API service handlers |
 | Database | MongoDB Atlas (Mongoose) | Document store with unit-scoped indexes |
 | Authentication | JWT + bcrypt + Email OTP | Stateless auth, 4-digit SHA-256 Email OTP verification, DOB password resets |
-| Email Service | Nodemailer (Gmail SMTP) | Registration OTPs, Chest Number & 5-Stage Selection emails, Cadet welcome emails |
-| File Storage | Cloudflare R2 (`@aws-sdk/client-s3`) | Geo-tagged parade photos, bill receipts, study PDFs, answer keys |
+| Email Service | Nodemailer (Gmail SMTP) | OTPs, Selection & Welcome emails, opt-in BCC status/promotion/rank alerts, 3-milestone SUO alerts |
+| Sarthi AI | Google Gemini + Sarvam AI | Question Bank MCQ drafting, test builder, event co-planner & on-demand cadet MCQ explanations |
+| File Storage | Cloudflare R2 (`@aws-sdk/client-s3`) | Geo-tagged parade photos, bill receipts, 19-subject syllabus PDFs, gallery assets |
 | Reporting | csv-writer, jsPDF, window.print | Server-side CSV exports and official Battalion military order sheets |
 
 ---
@@ -393,6 +394,9 @@ Base URL: `/api`
 | | `GET` | `/api/selection/candidates` | List selection candidates (unit-scoped) | Admin |
 | | `PATCH` | `/api/selection/candidates/:id/score`| Update trial scores | Admin |
 | | `POST` | `/api/selection/graduated` | Commission candidate to Central Directory | Admin / Self |
+| | `POST` | `/api/selection/applicants/notify-status` | Send opt-in BCC result emails (Selected / Waitlist / Not Selected) | Lead / CTO |
+| | `GET` | `/api/selection/third-year-ranks` | List active 3rd-year cadets for direct rank allotment | Admin |
+| | `POST` | `/api/selection/third-year-ranks/promulgate` | Update changed 3rd-year ranks & optional email alert | Lead / CTO |
 | **Users** | `GET` | `/api/users` | List enrolled cadets (unit-scoped) | Admin |
 | | `POST` | `/api/users/import-csv` | 3-slot batch CSV import | Admin |
 | | `POST` | `/api/users/promote-all` | Annual April 1 promotion engine | Lead Admin / CTO |
@@ -411,6 +415,9 @@ Base URL: `/api`
 | | `GET` | `/api/learning/resources`| List official study materials & syllabi | Authenticated |
 | | `POST` | `/api/learning/questions/ai-generate`| AI question generator from study PDF | Admin |
 | | `GET` | `/api/learning/tests` | List mock and assessment tests | Authenticated |
+| | `GET` | `/api/learning/cadet/tests` | Year-matched Assessment (unit) & Mock (24×7) tests | Cadet |
+| | `GET` | `/api/learning/my-submissions` | Logged-in cadet's completed attempts & review data | Cadet |
+| | `POST` | `/api/learning/explain-question` | On-demand Sarthi AI explanation for wrong MCQs | Authenticated |
 
 ---
 
@@ -423,8 +430,8 @@ Base URL: `/api`
 | **Phase 2** | Service 03: Cadet Intake & Selection Console (1st-Yr Trials & 2nd-Yr Rank Board) | ✅ Completed & Verified |
 | **Phase 3** | Service 04: Camp & Event (Camp Notices, Merit Engine, AI Studio, Squads) | ✅ Completed & Verified |
 | **Phase 4** | Service 05: Learning & Training Management (Syllabus, Question Bank, Tests, PYQ) | ✅ Completed & Verified |
-| **Phase 5** | Production Hardening — Vendor Refreshment Station, Admin Forms & Auth Polishing | ✅ Completed & Verified |
-| **Phase 6** | Cadet Dashboard Complete Renovation & Personalized Experience | 🚀 Up Next |
+| **Phase 5** | Production Hardening — Vendor Station, R2, Sarthi AI, Email Alerts (S01 & S03), Gallery CMS | ✅ Completed & Verified |
+| **Phase 6** | Cadet Dashboard Renovation — `Tests` Tab Completed; `Notice Board`, `Nominations`, `Classroom` & `Home` next | 🚧 In Progress |
 | **Handover** | Dockerization, Assam University on-prem/cloud migration, admin transfer | ⏳ Planned |
 
 ---

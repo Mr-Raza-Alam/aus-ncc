@@ -1,5 +1,6 @@
 const attendanceService = require('./attendance.service');
 const Cadet = require('../users/cadet.model');
+const { sendCadetStatusOrRankEmail } = require('../../shared/mailer');
 
 // Helper to determine effective target unit from req.unitFilter or req.user.unit
 function getTargetUnit(req) {
@@ -72,12 +73,15 @@ async function updateCadet(req, res) {
   try {
     const targetUnit = getTargetUnit(req);
     const { userId } = req.params;
-    const { name, rank, department, phone, status, emergencyContact } = req.body;
+    const { name, rank, department, phone, status, emergencyContact, notifyByEmail } = req.body;
 
     const cadet = await Cadet.findOne({ _id: userId, unit: targetUnit });
     if (!cadet) {
       return res.status(404).json({ success: false, message: 'Cadet not found in this unit.' });
     }
+
+    const prevRank = cadet.rank;
+    const prevStatus = cadet.status;
 
     if (name) cadet.name = name;
     if (rank) cadet.rank = rank;
@@ -87,7 +91,38 @@ async function updateCadet(req, res) {
     if (emergencyContact) cadet.emergencyContact = emergencyContact;
 
     await cadet.save();
-    res.json({ success: true, message: 'Cadet details updated.', data: cadet });
+
+    // CDH-01: Opt-in non-blocking notification when Rank or Status changes
+    let emailNotification = null;
+    if (notifyByEmail) {
+      const changes = [];
+      if (rank && rank !== prevRank) {
+        changes.push({ label: 'Service Rank', from: prevRank, to: rank });
+      }
+      if (status && status !== prevStatus) {
+        changes.push({ label: 'Enrollment Status', from: prevStatus, to: status });
+      }
+
+      if (changes.length > 0 && cadet.email) {
+        try {
+          await sendCadetStatusOrRankEmail({
+            to: cadet.email,
+            name: cadet.name,
+            regimentalNo: cadet.regimentalNo,
+            unit: targetUnit,
+            changes,
+          });
+          emailNotification = { sent: true, to: cadet.email };
+        } catch (mailErr) {
+          console.error('[MAIL][CDH-01] Failed to send cadet update email:', mailErr.message);
+          emailNotification = { sent: false, error: mailErr.message };
+        }
+      } else if (changes.length > 0) {
+        emailNotification = { sent: false, skipped: true, reason: 'No email on file for this cadet.' };
+      }
+    }
+
+    res.json({ success: true, message: 'Cadet details updated.', data: cadet, emailNotification });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message || 'Failed to update cadet.' });
   }
@@ -509,9 +544,12 @@ async function previewPromotion(req, res) {
 async function executePromotion(req, res) {
   try {
     const targetUnit = getTargetUnit(req);
+    const { excludedIds, notifyByEmail } = req.body || {};
     const result = await attendanceService.executeYearlyPromotion({
       unit: targetUnit,
       changedBy: req.user._id,
+      excludedIds: Array.isArray(excludedIds) ? excludedIds : [],
+      notifyByEmail: Boolean(notifyByEmail),
     });
 
     res.json({

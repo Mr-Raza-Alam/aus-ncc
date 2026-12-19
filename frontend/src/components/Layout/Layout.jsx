@@ -1,4 +1,5 @@
 import { useLocation, useNavigate } from 'react-router-dom';
+import { goBackOrFallback } from '../../shared/utils/navigation';
 import Navbar from '../Navbar/Navbar';
 import Footer from '../Footer/Footer';
 import './Layout.css';
@@ -44,7 +45,7 @@ export default function Layout({ children }) {
               <button
                 type="button"
                 className="layout-back-btn"
-                onClick={() => navigate(-1)}
+                onClick={() => goBackOrFallback(navigate, '/dashboard')}
                 title="Back to previous page"
               >
                 <span aria-hidden="true">←</span>

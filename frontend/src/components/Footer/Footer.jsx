@@ -28,7 +28,7 @@ export default function Footer() {
                 <Link to="/unit/3AB" className="footer-link">
                   3 Assam Bn NCC
                 </Link>
-                <span className="footer-link-sub">Senior Division (SD) • Army</span>
+                <span className="footer-link-sub">SD &amp; SW • Army Wing</span>
               </li>
               <li>
                 <Link to="/unit/62AB" className="footer-link">
@@ -55,7 +55,17 @@ export default function Footer() {
                   rel="noopener noreferrer"
                   className="footer-link"
                 >
-                  DG NCC Headquarters
+                  DG NCC Official Portal
+                </a>
+              </li>
+              <li>
+                <a
+                  href="https://nccauto.gov.in"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="footer-link"
+                >
+                  DG NCC Enrollment (nccauto)
                 </a>
               </li>
               <li>
@@ -70,13 +80,18 @@ export default function Footer() {
               </li>
               <li>
                 <a
-                  href="http://www.aus.ac.in"
+                  href="https://www.aus.ac.in"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="footer-link"
                 >
                   Assam University Portal
                 </a>
+              </li>
+              <li>
+                <Link to="/quick-links#sports" className="footer-link">
+                  Assam &amp; National Sports
+                </Link>
               </li>
             </ul>
           </div>
@@ -86,39 +101,38 @@ export default function Footer() {
             <h4 className="footer-col-heading">Contact &amp; Connect</h4>
             <div className="footer-contact-block">
               <div className="footer-contact-item">
-                <span className="contact-label">Official Email:</span>
-                <code>aus_ncc@aus.ac.in</code>
+                <span className="contact-label">NCC Office:</span>
+                <span className="contact-val">War Museum, Assam University</span>
               </div>
               <div className="footer-contact-item">
-                <span className="contact-label">SUO Helpline Desk:</span>
-                <span className="contact-val">+91 98765 43210</span>
+                <span className="contact-label">Official Email:</span>
+                <code>aus_ncc@aus.ac.in</code>
               </div>
             </div>
 
             <div className="footer-social-section">
-              <span className="social-heading">Follow Us:</span>
+              <span className="social-heading">Social Handles:</span>
               <div className="footer-social-row">
-                <a
-                  href="https://instagram.com"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="social-icon-btn"
-                  title="Instagram - Assam University"
-                  aria-label="Instagram"
+                <button
+                  type="button"
+                  className="social-icon-btn social-coming-soon"
+                  title="AUS-NCC Instagram (Coming Soon)"
+                  aria-label="Instagram Coming Soon"
+                  disabled
                 >
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect>
                     <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path>
                     <line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line>
                   </svg>
-                </a>
+                </button>
                 <a
-                  href="https://twitter.com"
+                  href="https://x.com/nccner"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="social-icon-btn"
-                  title="Twitter / X - Assam University"
-                  aria-label="Twitter / X"
+                  title="NCC NER Directorate on X (@nccner)"
+                  aria-label="NCC NER Directorate on X"
                 >
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
                     <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"></path>
@@ -133,16 +147,16 @@ export default function Footer() {
             <h4 className="footer-col-heading">Portal &amp; Governance</h4>
             <ul className="footer-links-list">
               <li>
-                <a href="#about" className="footer-link">About the Portal</a>
+                <a href="/#about" className="footer-link">About the Portal</a>
               </li>
               <li>
-                <span className="footer-link footer-static-link">Privacy &amp; Policy</span>
+                <Link to="/privacy-policy" className="footer-link">Privacy &amp; Policy</Link>
               </li>
               <li>
-                <span className="footer-link footer-static-link">Terms &amp; Conditions</span>
+                <Link to="/terms-conditions" className="footer-link">Terms &amp; Conditions</Link>
               </li>
               <li>
-                <Link to="/quick-links" className="footer-link">Cadet Help Desk</Link>
+                <Link to="/quick-links" className="footer-link">Cadet Resource Desk</Link>
               </li>
             </ul>
           </div>

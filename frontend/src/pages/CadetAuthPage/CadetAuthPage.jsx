@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../shared/auth/AuthContext';
+import { goBackOrFallback } from '../../shared/utils/navigation';
 import FormInput from '../../components/FormInput/FormInput';
 import InstitutionalTopbar from '../../components/Navbar/InstitutionalTopbar';
 import './CadetAuthPage.css';
@@ -36,9 +37,7 @@ export default function CadetAuthPage() {
   const initialMode = searchParams.get('mode');
 
   useEffect(() => {
-    if (initialMode === 'login') {
-      setAuthMode('login');
-    }
+    setAuthMode(initialMode === 'login' ? 'login' : 'register');
   }, [initialMode]);
 
   // Save selected unit to session so it persists across refreshes/re-renders
@@ -171,9 +170,13 @@ export default function CadetAuthPage() {
         <div className="cadet-auth-card">
           {/* ── Top Navigation Row: Back Link + Mode Switcher ──── */}
           <div className="cadet-top-nav-row">
-            <Link to="/entry-gate" className="change-battalion-link">
+            <button
+              type="button"
+              className="change-battalion-link"
+              onClick={() => goBackOrFallback(navigate, '/entry-gate')}
+            >
               ← Back
-            </Link>
+            </button>
             {authMode === 'register' ? (
               <button
                 type="button"
@@ -183,6 +186,7 @@ export default function CadetAuthPage() {
                   setOtpStep(false);
                   setError('');
                   setOtpInfo('');
+                  navigate(`/login/cadet?unit=${preferredUnit}&mode=login`);
                 }}
               >
                 Already Registered? Login →
@@ -194,6 +198,7 @@ export default function CadetAuthPage() {
                 onClick={() => {
                   setAuthMode('register');
                   setError('');
+                  navigate(`/login/cadet?unit=${preferredUnit}&mode=register`);
                 }}
               >
                 1st Time? Register →
@@ -321,15 +326,6 @@ export default function CadetAuthPage() {
               </form>
             ) : (
               <form onSubmit={handleRegisterSubmit} className="cadet-auth-form">
-                {otpInfo && (
-                  <div
-                    className="badge badge-success"
-                    style={{ width: '100%', padding: '10px 14px', marginBottom: '12px', textAlign: 'left' }}
-                  >
-                    {otpInfo}
-                  </div>
-                )}
-
                 <FormInput
                   label="Enter 4-Digit Email OTP *"
                   name="otp"
@@ -365,7 +361,7 @@ export default function CadetAuthPage() {
                       setOtpInfo('');
                     }}
                   >
-                    ← Edit Details
+                    ← Change Email
                   </button>
 
                   <button

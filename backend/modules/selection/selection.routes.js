@@ -5,7 +5,7 @@ const jwt = require('jsonwebtoken');
 const router = express.Router();
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 15 * 1024 * 1024 }, // 15MB max for PDF forms
+  limits: { fileSize: 10 * 1024 * 1024 }, // 10MB max for PDF forms
 });
 
 const Applicant = require('./models/applicant.model');
@@ -121,6 +121,29 @@ router.patch(
   selectionController.updateStatus
 );
 
+// Bulk SUO & CTO Checkpoints (placed before parameterized :applicantId routes)
+router.post(
+  '/applicants/notify-status',
+  authenticate,
+  requireLeadOrCTO,
+  scopeToUnit,
+  selectionController.notifyStatusEmails
+);
+router.patch(
+  '/applicants/bulk-physical-form',
+  authenticate,
+  requireSUOOrAbove,
+  scopeToUnit,
+  selectionController.bulkTogglePhysicalVerification
+);
+router.patch(
+  '/applicants/bulk-forward-unit',
+  authenticate,
+  requireLeadOrCTO,
+  scopeToUnit,
+  selectionController.bulkToggleUnitForwarded
+);
+
 // SUO Checkpoint: Physical Form received at NCC Office
 router.patch(
   '/applicants/:applicantId/physical-form',
@@ -213,6 +236,23 @@ router.post(
   requireLeadOrCTO,
   scopeToUnit,
   selectionController.promulgateRankDecisions
+);
+
+// 3rd-Year Direct Unit Rank Allotment (SUO, JUO, CSM, CQMS, SGT)
+router.get(
+  '/third-year-ranks',
+  authenticate,
+  requireSUOOrAbove,
+  scopeToUnit,
+  selectionController.listThirdYearRankCadets
+);
+
+router.post(
+  '/third-year-ranks/promulgate',
+  authenticate,
+  requireLeadOrCTO,
+  scopeToUnit,
+  selectionController.promulgateThirdYearRanks
 );
 
 router.put(

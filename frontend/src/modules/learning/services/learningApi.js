@@ -52,6 +52,53 @@ export const learningApi = {
     } catch (err) { throw new Error(extractError(err)); }
   },
 
+  // ── Syllabus Subjects (19 Pre-Seeded Curriculum Slots + Presigned R2) ──
+  getSyllabusSubjects: async (params = {}) => {
+    try {
+      const res = await adminApi.get('/syllabus-subjects', { params });
+      return res.data;
+    } catch (err) { throw new Error(extractError(err)); }
+  },
+
+  getUploadUrl: async (payload) => {
+    try {
+      const res = await adminApi.post('/upload-url', payload);
+      return res.data;
+    } catch (err) { throw new Error(extractError(err)); }
+  },
+
+  uploadToPresignedUrl: async (uploadUrl, file) => {
+    const response = await fetch(uploadUrl, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/pdf' },
+      body: file,
+    });
+    if (!response.ok) {
+      throw new Error(`Cloudflare R2 upload failed (${response.status}). Check bucket CORS policy.`);
+    }
+  },
+
+  saveTopicUpload: async (subjectCode, payload) => {
+    try {
+      const res = await adminApi.post(`/syllabus-subjects/${subjectCode}/topics/save`, payload);
+      return res.data;
+    } catch (err) { throw new Error(extractError(err)); }
+  },
+
+  removeTopicFile: async (subjectCode, topicCode) => {
+    try {
+      const res = await adminApi.delete(`/syllabus-subjects/${subjectCode}/topics/${topicCode}`);
+      return res.data;
+    } catch (err) { throw new Error(extractError(err)); }
+  },
+
+  clearSubjectFiles: async (subjectCode) => {
+    try {
+      const res = await adminApi.delete(`/syllabus-subjects/${subjectCode}/clear`);
+      return res.data;
+    } catch (err) { throw new Error(extractError(err)); }
+  },
+
   // ── Syllabus & Study Resources ─────────────────────────────────────
   getResources: async (params = {}) => {
     try {
@@ -140,6 +187,13 @@ export const learningApi = {
     } catch (err) { throw new Error(extractError(err)); }
   },
 
+  checkQuestionRedundancy: async (subjectCode = 'all') => {
+    try {
+      const res = await adminApi.get('/questions/redundancy', { params: { subjectCode } });
+      return res.data;
+    } catch (err) { throw new Error(extractError(err)); }
+  },
+
   // ── Mock & Unit Tests ──────────────────────────────────────────────
   getTests: async (params = {}) => {
     try {
@@ -186,6 +240,35 @@ export const learningApi = {
   submitTestAttempt: async (testId, payload) => {
     try {
       const res = await cadetApi.post(`/tests/${testId}/submit`, payload);
+      return res.data;
+    } catch (err) { throw new Error(extractError(err)); }
+  },
+
+  // ── Cadet Portal Tests ─────────────────────────────────────────────
+  getCadetTests: async () => {
+    try {
+      const res = await cadetApi.get('/cadet/tests');
+      return res.data;
+    } catch (err) { throw new Error(extractError(err)); }
+  },
+
+  getCadetTestById: async (id) => {
+    try {
+      const res = await cadetApi.get(`/tests/${id}`);
+      return res.data;
+    } catch (err) { throw new Error(extractError(err)); }
+  },
+
+  getMySubmissions: async () => {
+    try {
+      const res = await cadetApi.get('/my-submissions');
+      return res.data;
+    } catch (err) { throw new Error(extractError(err)); }
+  },
+
+  explainQuestion: async (payload) => {
+    try {
+      const res = await cadetApi.post('/explain-question', payload);
       return res.data;
     } catch (err) { throw new Error(extractError(err)); }
   },

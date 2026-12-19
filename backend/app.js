@@ -14,6 +14,7 @@ const selectionRoutes = require('./modules/selection/selection.routes');
 const learningRoutes = require('./modules/learning/learning.routes');
 const eventsRoutes = require('./modules/events/events.routes');
 const vendorRoutes = require('./modules/users/vendor.routes');
+const galleryRoutes = require('./modules/gallery/gallery.routes');
 
 const app = express();
 
@@ -59,6 +60,7 @@ app.use('/api/selection', selectionRoutes);
 app.use('/api/learning', learningRoutes);
 app.use('/api/events', eventsRoutes);
 app.use('/api/vendor', vendorRoutes);
+app.use('/api/gallery', galleryRoutes);
 
 // 404 handler
 app.use((_req, res) => {

@@ -1,39 +1,117 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import api from '../../../shared/api/axios';
+import { useAuth } from '../../../shared/auth/AuthContext';
 import Loader from '../../../components/Loader/Loader';
 import Modal from '../../../components/Modal/Modal';
 import './YearlyPromotionView.css';
 
-export default function YearlyPromotionView() {
+export default function YearlyPromotionView({ onPromotionComplete }) {
+  const { activeUnit } = useAuth();
   const [loading, setLoading] = useState(true);
   const [previewData, setPreviewData] = useState(null);
+  const [excludedIds, setExcludedIds] = useState(() => new Set());
   const [confirmModalOpen, setConfirmModalOpen] = useState(false);
+  const [notifyByEmail, setNotifyByEmail] = useState(false);
   const [executing, setExecuting] = useState(false);
   const [resultMsg, setResultMsg] = useState('');
 
   const fetchPreview = useCallback(async () => {
+    setLoading(true);
     try {
       const res = await api.get('/api/attendance/promote/preview');
       setPreviewData(res.data.data);
+      setExcludedIds(new Set());
     } catch (err) {
       console.error('Failed to load promotion preview:', err);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [activeUnit]);
 
   useEffect(() => {
     fetchPreview();
   }, [fetchPreview]);
 
+  const cohorts = useMemo(
+    () => ({
+      firstToSecond: previewData?.preview?.firstToSecond || [],
+      secondToThird: previewData?.preview?.secondToThird || [],
+      thirdToAlumni: previewData?.preview?.thirdToAlumni || [],
+    }),
+    [previewData]
+  );
+
+  const selectedCounts = useMemo(() => {
+    const first = cohorts.firstToSecond.filter((c) => !excludedIds.has(String(c.id))).length;
+    const second = cohorts.secondToThird.filter((c) => !excludedIds.has(String(c.id))).length;
+    const third = cohorts.thirdToAlumni.filter((c) => !excludedIds.has(String(c.id))).length;
+    const totalAvailable =
+      cohorts.firstToSecond.length +
+      cohorts.secondToThird.length +
+      cohorts.thirdToAlumni.length;
+    const totalSelected = first + second + third;
+    return {
+      firstToSecond: first,
+      secondToThird: second,
+      thirdToAlumni: third,
+      totalSelected,
+      totalAvailable,
+      retainedCount: totalAvailable - totalSelected,
+    };
+  }, [cohorts, excludedIds]);
+
+  const toggleCadetSelection = (id) => {
+    const key = String(id);
+    setExcludedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) {
+        next.delete(key);
+      } else {
+        next.add(key);
+      }
+      return next;
+    });
+  };
+
+  const toggleCohortAll = (list) => {
+    const allChecked = list.every((c) => !excludedIds.has(String(c.id)));
+    setExcludedIds((prev) => {
+      const next = new Set(prev);
+      list.forEach((c) => {
+        const key = String(c.id);
+        if (allChecked) {
+          next.add(key);
+        } else {
+          next.delete(key);
+        }
+      });
+      return next;
+    });
+  };
+
   const handleExecutePromotion = async () => {
     setExecuting(true);
     setResultMsg('');
     try {
-      const res = await api.post('/api/attendance/promote');
-      setResultMsg(res.data.message || 'Promotion successfully executed.');
+      const res = await api.post('/api/attendance/promote', {
+        excludedIds: Array.from(excludedIds),
+        notifyByEmail,
+      });
+      const promoted = res.data?.data?.promotedCounts?.totalAffected ?? selectedCounts.totalSelected;
+      const retained = res.data?.data?.promotedCounts?.retainedCount ?? selectedCounts.retainedCount;
+      const mailInfo = res.data?.data?.emailNotification;
+      const mailSuffix = mailInfo
+        ? mailInfo.error
+          ? ` Email alert failed: ${mailInfo.error}`
+          : ` Email sent to ${mailInfo.sent} cadet(s)${mailInfo.skipped ? ` (${mailInfo.skipped} skipped)` : ''}.`
+        : '';
+      setResultMsg(
+        `Promotion completed: ${promoted} cadet(s) promoted${retained > 0 ? `, ${retained} retained in current year` : ''}.${mailSuffix}`
+      );
+      setNotifyByEmail(false);
       setConfirmModalOpen(false);
-      fetchPreview();
+      await fetchPreview();
+      if (onPromotionComplete) onPromotionComplete();
     } catch (err) {
       alert(err.response?.data?.message || 'Failed to execute promotion.');
     } finally {
@@ -43,115 +121,142 @@ export default function YearlyPromotionView() {
 
   if (loading) return <Loader text="Generating 1 April Promotion Preview…" />;
 
-  const counts = previewData?.counts || {
-    firstToSecond: 0,
-    secondToThird: 0,
-    thirdToAlumni: 0,
-    totalAffected: 0,
+  const renderCohortColumn = (title, list, targetLabel) => {
+    const selectedInCol = list.filter((c) => !excludedIds.has(String(c.id))).length;
+    const allChecked = list.length > 0 && selectedInCol === list.length;
+
+    return (
+      <div className="cohort-col">
+        <div className="cohort-col-header">
+          <div>
+            <h3>{title}</h3>
+            <span className="cohort-col-count">
+              {selectedInCol} of {list.length} selected ({targetLabel})
+            </span>
+          </div>
+          {list.length > 0 && (
+            <button
+              type="button"
+              className="cohort-toggle-all-btn"
+              onClick={() => toggleCohortAll(list)}
+            >
+              {allChecked ? 'Uncheck All' : 'Select All'}
+            </button>
+          )}
+        </div>
+
+        <div className="cohort-list">
+          {list.map((c) => {
+            const isSelected = !excludedIds.has(String(c.id));
+            return (
+              <label
+                key={c.id}
+                className={`cohort-item cohort-check-row ${
+                  isSelected ? 'cohort-item--selected' : 'cohort-item--retained'
+                }`}
+              >
+                <div className="cohort-check-left">
+                  <input
+                    type="checkbox"
+                    className="cohort-checkbox"
+                    checked={isSelected}
+                    onChange={() => toggleCadetSelection(c.id)}
+                  />
+                  <div className="cohort-cadet-meta">
+                    <strong>{c.name}</strong>
+                    <span>{c.regimentalNo}</span>
+                  </div>
+                </div>
+              </label>
+            );
+          })}
+          {list.length === 0 && (
+            <div className="cohort-empty">No eligible cadets found in this cohort.</div>
+          )}
+        </div>
+      </div>
+    );
   };
 
   return (
     <div className="promotion-page">
-      <div className="promotion-header card">
-        <div className="promotion-title-row">
-          <div>
-            <span className="unit-indicator-badge">1 April Annual Milestone</span>
-            <h1>Cadet Yearly Promotion (1 April)</h1>
-            <p className="promotion-subtext">
-              Advances active cadet cohorts to their subsequent training year. Third-year cadets are archived into read-only Alumni status.
+      {resultMsg && <div className="alert-box alert-success">{resultMsg}</div>}
+
+      {/* ── Main Split Layout: Left Summary (20%) | Right Dry-Run Preview (80%) ── */}
+      <div className="promotion-main-grid">
+        {/* Left Card: Compact Cohort Summary + Bottom Promote Button */}
+        <aside className="card promo-summary-panel">
+          <div className="promo-summary-top">
+            <span className="promo-panel-tag">1 April Milestone</span>
+            <h2>Summary</h2>
+          </div>
+
+          <div className="promo-summary-list">
+            <div className="promo-summary-row">
+              <div className="promo-row-text">
+                <span className="promo-shift-name">1st → 2nd Year</span>
+                <span className="promo-shift-sub">Next training year</span>
+              </div>
+              <span className="promo-row-count">
+                {selectedCounts.firstToSecond} / {cohorts.firstToSecond.length}
+              </span>
+            </div>
+
+            <div className="promo-summary-row">
+              <div className="promo-row-text">
+                <span className="promo-shift-name">2nd → 3rd Year</span>
+                <span className="promo-shift-sub">Senior leadership year</span>
+              </div>
+              <span className="promo-row-count">
+                {selectedCounts.secondToThird} / {cohorts.secondToThird.length}
+              </span>
+            </div>
+
+            <div className="promo-summary-row">
+              <div className="promo-row-text">
+                <span className="promo-shift-name">3rd → Alumni</span>
+                <span className="promo-shift-sub">Archived read-only</span>
+              </div>
+              <span className="promo-row-count">
+                {selectedCounts.thirdToAlumni} / {cohorts.thirdToAlumni.length}
+              </span>
+            </div>
+          </div>
+
+          <div className="promo-summary-footer">
+            <div className="promo-footer-stat">
+              <span>Ready to Promote</span>
+              <strong className="promo-footer-ready">{selectedCounts.totalSelected}</strong>
+            </div>
+            <div className="promo-footer-stat">
+              <span>Retained</span>
+              <strong className="promo-footer-retained">{selectedCounts.retainedCount}</strong>
+            </div>
+
+            <button
+              type="button"
+              className="btn btn-primary btn-promote-bottom"
+              onClick={() => setConfirmModalOpen(true)}
+              disabled={selectedCounts.totalSelected === 0}
+            >
+              Promote Selected ({selectedCounts.totalSelected})
+            </button>
+          </div>
+        </aside>
+
+        {/* Right Card: Dry-Run Transition Preview with Checkboxes */}
+        <div className="card promo-preview-card">
+          <div className="card-header">
+            <h2>Dry-Run Transition Preview</h2>
+            <p className="text-secondary" style={{ fontSize: '0.85rem' }}>
+              Checked cadets will be promoted. Uncheck any cadet to retain them in their current year.
             </p>
           </div>
 
-          <button
-            type="button"
-            className="btn btn-primary btn-promote-all"
-            onClick={() => setConfirmModalOpen(true)}
-            disabled={counts.totalAffected === 0}
-          >
-            Promote All Cadets Now
-          </button>
-        </div>
-      </div>
-
-      {resultMsg && <div className="alert-box alert-success">{resultMsg}</div>}
-
-      {/* ── Summary Count Cards ────────────────────────────── */}
-      <div className="promotion-summary-grid">
-        <div className="card promo-card">
-          <div className="promo-tag">1st Year Cadets</div>
-          <div className="promo-shift-label">1st → 2nd Year</div>
-          <div className="promo-count">{counts.firstToSecond} Cadets</div>
-          <div className="promo-desc">Will advance to 2nd year training curriculum</div>
-        </div>
-
-        <div className="card promo-card">
-          <div className="promo-tag">2nd Year Cadets</div>
-          <div className="promo-shift-label">2nd → 3rd Year</div>
-          <div className="promo-count">{counts.secondToThird} Cadets</div>
-          <div className="promo-desc">Will advance to Senior Cadet leadership year</div>
-        </div>
-
-        <div className="card promo-card">
-          <div className="promo-tag">3rd Year Cadets</div>
-          <div className="promo-shift-label">3rd → Alumni</div>
-          <div className="promo-count">{counts.thirdToAlumni} Cadets</div>
-          <div className="promo-desc">Will be archived as read-only Alumni (never deleted)</div>
-        </div>
-      </div>
-
-      {/* ── Transition Preview Lists ───────────────────────── */}
-      <div className="card promo-preview-card">
-        <div className="card-header">
-          <h2>Dry-Run Transition Preview</h2>
-          <p className="text-secondary" style={{ fontSize: '0.85rem' }}>
-            Review all cadets who will be updated upon confirmation.
-          </p>
-        </div>
-
-        <div className="cohort-columns-grid">
-          <div className="cohort-col">
-            <h3>1st → 2nd Year ({previewData?.preview?.firstToSecond?.length || 0})</h3>
-            <div className="cohort-list">
-              {previewData?.preview?.firstToSecond?.map((c) => (
-                <div key={c.id} className="cohort-item">
-                  <strong>{c.name}</strong>
-                  <span>{c.regimentalNo}</span>
-                </div>
-              ))}
-              {(!previewData?.preview?.firstToSecond || previewData.preview.firstToSecond.length === 0) && (
-                <div className="cohort-empty">No 1st-year cadets found.</div>
-              )}
-            </div>
-          </div>
-
-          <div className="cohort-col">
-            <h3>2nd → 3rd Year ({previewData?.preview?.secondToThird?.length || 0})</h3>
-            <div className="cohort-list">
-              {previewData?.preview?.secondToThird?.map((c) => (
-                <div key={c.id} className="cohort-item">
-                  <strong>{c.name}</strong>
-                  <span>{c.regimentalNo}</span>
-                </div>
-              ))}
-              {(!previewData?.preview?.secondToThird || previewData.preview.secondToThird.length === 0) && (
-                <div className="cohort-empty">No 2nd-year cadets found.</div>
-              )}
-            </div>
-          </div>
-
-          <div className="cohort-col">
-            <h3>3rd → Alumni ({previewData?.preview?.thirdToAlumni?.length || 0})</h3>
-            <div className="cohort-list">
-              {previewData?.preview?.thirdToAlumni?.map((c) => (
-                <div key={c.id} className="cohort-item">
-                  <strong>{c.name}</strong>
-                  <span>{c.regimentalNo}</span>
-                </div>
-              ))}
-              {(!previewData?.preview?.thirdToAlumni || previewData.preview.thirdToAlumni.length === 0) && (
-                <div className="cohort-empty">No 3rd-year cadets found.</div>
-              )}
-            </div>
+          <div className="cohort-columns-grid">
+            {renderCohortColumn('1st → 2nd Year', cohorts.firstToSecond, 'Year 2')}
+            {renderCohortColumn('2nd → 3rd Year', cohorts.secondToThird, 'Year 3')}
+            {renderCohortColumn('3rd → Alumni', cohorts.thirdToAlumni, 'Alumni')}
           </div>
         </div>
       </div>
@@ -163,16 +268,48 @@ export default function YearlyPromotionView() {
         title="Confirm 1 April Annual Cadet Promotion"
       >
         <p style={{ lineHeight: '1.5', color: '#334155' }}>
-          You are about to advance <strong>{counts.totalAffected}</strong> cadets across all three batches:
+          You are about to promote <strong>{selectedCounts.totalSelected}</strong> selected cadet(s):
         </p>
         <ul style={{ margin: '12px 0 16px 20px', fontSize: '0.9rem', color: '#334155' }}>
-          <li>• <strong>{counts.firstToSecond}</strong> 1st Year Cadets will become 2nd Year.</li>
-          <li>• <strong>{counts.secondToThird}</strong> 2nd Year Cadets will become 3rd Year.</li>
-          <li>• <strong>{counts.thirdToAlumni}</strong> 3rd Year Cadets will become Alumni (archived).</li>
+          <li>• <strong>{selectedCounts.firstToSecond}</strong> 1st Year Cadets → 2nd Year</li>
+          <li>• <strong>{selectedCounts.secondToThird}</strong> 2nd Year Cadets → 3rd Year</li>
+          <li>• <strong>{selectedCounts.thirdToAlumni}</strong> 3rd Year Cadets → Alumni</li>
+          {selectedCounts.retainedCount > 0 && (
+            <li style={{ color: '#b45309', marginTop: '6px' }}>
+              • <strong>{selectedCounts.retainedCount}</strong> unchecked cadet(s) will remain in their current year.
+            </li>
+          )}
         </ul>
         <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
           This action writes a permanent entry to the audit log. Do you wish to proceed?
         </p>
+
+        <label
+          style={{
+            display: 'flex',
+            alignItems: 'flex-start',
+            gap: '8px',
+            fontSize: '0.875rem',
+            color: '#1e293b',
+            background: '#f8fafc',
+            border: '1px solid #cbd5e1',
+            borderRadius: '6px',
+            padding: '10px 12px',
+            marginTop: '14px',
+            cursor: 'pointer',
+          }}
+        >
+          <input
+            type="checkbox"
+            checked={notifyByEmail}
+            onChange={(e) => setNotifyByEmail(e.target.checked)}
+            style={{ marginTop: '3px' }}
+          />
+          <span>
+            Also send <strong>promotion emails (BCC by cohort)</strong> to all{' '}
+            <strong>{selectedCounts.totalSelected}</strong> promoted / alumni cadet(s)
+          </span>
+        </label>
 
         <div className="modal-actions" style={{ marginTop: '20px' }}>
           <button
@@ -181,12 +318,13 @@ export default function YearlyPromotionView() {
             onClick={handleExecutePromotion}
             disabled={executing}
           >
-            {executing ? 'Executing Promotion…' : 'Yes, Confirm Promotion'}
+            {executing ? 'Executing Promotion…' : 'Confirm & Promote Selected'}
           </button>
           <button
             type="button"
             className="btn btn-outline"
             onClick={() => setConfirmModalOpen(false)}
+            disabled={executing}
           >
             Cancel
           </button>
@@ -195,4 +333,3 @@ export default function YearlyPromotionView() {
     </div>
   );
 }
-

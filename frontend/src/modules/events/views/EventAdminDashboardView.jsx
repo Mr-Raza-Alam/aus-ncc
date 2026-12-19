@@ -164,7 +164,7 @@ export default function EventAdminDashboardView({ onBanner = () => {} }) {
         customPrompt,
       });
       setAiResult(res);
-      onBanner('success', `AI Strategy generated for ${currentEvt?.name || 'Event'}!`);
+      onBanner('success', `Sarthi AI strategy generated for ${currentEvt?.name || 'Event'}!`);
     } catch (err) {
       onBanner('error', err.message);
     } finally {
@@ -204,7 +204,7 @@ export default function EventAdminDashboardView({ onBanner = () => {} }) {
         id: 'msg-init-' + Date.now(),
         sender: 'ai',
         title: `Planning: ${evt.name}`,
-        text: `Jai Hind, Admin! 🇮🇳\n\nYou have selected **${evt.name}** (${evt.category}).\n\nI am your AI Event Planning Assistant. What would you like to brainstorm or structure for this event?`,
+        text: `Jai Hind, Admin! 🇮🇳\n\nYou have selected **${evt.name}** (${evt.category}).\n\nI am Sarthi AI, your event planning assistant. What would you like to brainstorm or structure for this event?`,
         options: [
           { label: '🎯 Suggest Creative Activities', action: 'ideation' },
           { label: '👥 Plan Squad Roles & Workload', action: 'duties' },
@@ -218,7 +218,7 @@ export default function EventAdminDashboardView({ onBanner = () => {} }) {
       chatScrollRef.current.scrollTop = 0;
     }
     if (showToast) {
-      onBanner('info', 'AI Chat session reset to initial state.');
+      onBanner('info', 'Sarthi AI chat session reset to initial state.');
     }
   }, [onBanner]);
 
@@ -362,11 +362,21 @@ export default function EventAdminDashboardView({ onBanner = () => {} }) {
         eventName: currentEvt?.name || selectedEventKey,
         promptType: 'comprehensive',
         customPrompt: query,
+        currentPlan: aiResult || undefined,
       });
 
       setAiResult(res);
 
-      const replyText = `💡 **Custom Recommendation for "${query}":**\n\n• Tailored for ${currentEvt?.name}: Scheduled at ${res.timeline?.[0] || 'morning'} with backup venue ready.\n• **Recommended Duty Force:** ${res.dutyAppointments?.slice(0, 4).join(', ') || 'Core Pilot Squad'}\n• **Turnout:** ${res.dressCode || 'Uniform No. 1'}`;
+      const segmentsText = Array.isArray(res.taskSegments) && res.taskSegments.length > 0
+        ? `\n\n👥 **Task Segments & SPOCs:**\n${res.taskSegments.map(s => `• ${s.segmentName} — Lead: ${s.leadRole} (${s.volunteerCount || 4} volunteers)`).join('\n')}`
+        : '';
+      const logisticsText = Array.isArray(res.logisticsItems) && res.logisticsItems.length > 0
+        ? `\n\n📦 **External Items & Logistics:** ${res.logisticsItems.join(', ')}`
+        : '';
+
+      const replyText = res.replySummary
+        ? `${res.replySummary}${segmentsText}${logisticsText}`
+        : `💡 **Custom Recommendation for "${query}":**\n\n• Tailored for ${currentEvt?.name}: Scheduled at ${res.timeline?.[0] || 'morning'} with backup venue ready.\n• **Recommended Duty Force:** ${res.dutyAppointments?.slice(0, 4).join(', ') || 'Core Pilot Squad'}\n• **Turnout:** ${res.dressCode || 'Uniform No. 1'}${segmentsText}${logisticsText}`;
 
       setChatMessages((prev) => [
         ...prev,
@@ -554,7 +564,7 @@ export default function EventAdminDashboardView({ onBanner = () => {} }) {
               className={`btn-event-quick-tab ${activeTab === 'ai_studio' ? 'active' : ''}`}
               onClick={() => setActiveTab('ai_studio')}
             >
-              AI Studio
+              Sarthi AI
             </button>
             <button
               type="button"
@@ -580,7 +590,7 @@ export default function EventAdminDashboardView({ onBanner = () => {} }) {
           className={`camp-tab-btn${activeTab === 'ai_studio' ? ' active' : ''}`}
           onClick={() => setActiveTab('ai_studio')}
         >
-          🤖 Event AI Studio
+          🤖 Sarthi AI
         </button>
 
         <button
@@ -802,9 +812,9 @@ export default function EventAdminDashboardView({ onBanner = () => {} }) {
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <span style={{ fontSize: '1.4rem' }}>🤖</span>
                 <div>
-                  <div style={{ fontSize: '0.95rem', fontWeight: 700 }}>Event AI Assistant Deck</div>
+                  <div style={{ fontSize: '0.95rem', fontWeight: 700 }}>Sarthi AI</div>
                   <div style={{ fontSize: '0.72rem', opacity: 0.85 }}>
-                    Adjutant Planning Bot • Active for {CLASSIFIED_EVENTS.find((e) => e.key === selectedEventKey)?.name}
+                    Event Planning Mode • Active for {CLASSIFIED_EVENTS.find((e) => e.key === selectedEventKey)?.name}
                   </div>
                 </div>
               </div>
@@ -823,7 +833,7 @@ export default function EventAdminDashboardView({ onBanner = () => {} }) {
                   transition: 'all 0.15s ease',
                 }}
                 onClick={() => initChatForEvent(selectedEventKey, true)}
-                title="Clear conversation and reset AI suggestions"
+                title="Clear conversation and reset Sarthi AI suggestions"
               >
                 🔄 Reset Chat
               </button>
@@ -1005,7 +1015,7 @@ export default function EventAdminDashboardView({ onBanner = () => {} }) {
               </div>
               <div className="camp-empty-sub">
                 {activeEvents.length === 0
-                  ? 'There are no active events right now. Go to Event AI Studio tab to plan and publish an event first.'
+                  ? 'There are no active events right now. Go to Sarthi AI tab to plan and publish an event first.'
                   : 'Choose an active event from the dropdown above to manage squad roster & roll call.'}
               </div>
             </div>

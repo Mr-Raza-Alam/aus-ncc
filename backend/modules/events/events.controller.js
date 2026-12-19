@@ -195,9 +195,8 @@ async function getCalendar(req, res, next) {
 
 async function listInstitutionalEvents(req, res, next) {
   try {
-    const unit = req.query.unit || req.effectiveUnit || '3AB';
     const { status, eventType } = req.query;
-    const data = await eventsService.getInstitutionalEvents({ unit, status, eventType });
+    const data = await eventsService.getInstitutionalEvents({ status, eventType });
     res.json({ success: true, data, count: data.length });
   } catch (err) {
     next(err);
@@ -206,9 +205,8 @@ async function listInstitutionalEvents(req, res, next) {
 
 async function getInstitutionalEventDetails(req, res, next) {
   try {
-    const unit = req.query.unit || req.effectiveUnit || '3AB';
     const { id } = req.params;
-    const data = await eventsService.getInstitutionalEventById(id, unit);
+    const data = await eventsService.getInstitutionalEventById(id);
     res.json({ success: true, data });
   } catch (err) {
     next(err);
@@ -353,8 +351,8 @@ async function deleteInstitutionalEvent(req, res, next) {
 
 async function generateAIEventPlan(req, res, next) {
   try {
-    const { eventKey, eventName, promptType, customPrompt } = req.body;
-    const data = await eventsService.generateAIEventPlan({ eventKey, eventName, promptType, customPrompt });
+    const { eventKey, eventName, promptType, customPrompt, currentPlan } = req.body;
+    const data = await eventsService.generateAIEventPlan({ eventKey, eventName, promptType, customPrompt, currentPlan });
     res.json(data);
   } catch (err) {
     next(err);

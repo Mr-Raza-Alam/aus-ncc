@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useSearchParams } from 'react-router-dom';
 import api from '../../shared/api/axios';
 import { useAuth } from '../../shared/auth/AuthContext';
+import { useUrlTab } from '../../shared/utils/navigation';
 import Loader from '../../components/Loader/Loader';
 import Modal from '../../components/Modal/Modal';
 import FormInput from '../../components/FormInput/FormInput';
@@ -137,12 +137,16 @@ function BatchUploadSlot({ year, title, onImportSuccess }) {
 
 export default function CentralCadetDirectory() {
   const { user, isAdmin, activeUnit } = useAuth();
-  const [searchParams, setSearchParams] = useSearchParams();
-  const initialTab = searchParams.get('tab') || 'directory';
-  const [activeTab, setActiveTab] = useState(initialTab);
+  const [activeTab, handleTabChange] = useUrlTab('directory', ['directory', 'upload', 'promote']);
 
   const [loading, setLoading] = useState(true);
   const [cadets, setCadets] = useState([]);
+  const [summaryCounts, setSummaryCounts] = useState({
+    year1: 0,
+    year2: 0,
+    year3: 0,
+    total: 0,
+  });
   const [search, setSearch] = useState('');
   const [filterYear, setFilterYear] = useState('all');
   const [filterRank, setFilterRank] = useState('all');
@@ -160,6 +164,24 @@ export default function CentralCadetDirectory() {
   const currentUnit = isAdmin ? activeUnit : user?.unit || '3AB';
   const unitDisplayName = currentUnit === '62AB' ? '62 Assam Girls Bn NCC' : '3 Assam Bn NCC';
 
+  // Static unit-wide Demography summary (unaffected by table search/year/rank filters)
+  const fetchSummaryCounts = useCallback(async () => {
+    try {
+      const res = await api.get('/api/attendance/roster', {
+        params: { status: 'active' },
+      });
+      const allActive = res.data.data || [];
+      setSummaryCounts({
+        year1: allActive.filter((c) => c.year === 1 || c.year === '1').length,
+        year2: allActive.filter((c) => c.year === 2 || c.year === '2').length,
+        year3: allActive.filter((c) => c.year === 3 || c.year === '3').length,
+        total: allActive.length,
+      });
+    } catch (err) {
+      console.error('Failed to load unit demography counts:', err);
+    }
+  }, [currentUnit]);
+
   const fetchRoster = useCallback(async () => {
     try {
       const res = await api.get('/api/attendance/roster', {
@@ -176,17 +198,20 @@ export default function CentralCadetDirectory() {
     } finally {
       setLoading(false);
     }
-  }, [search, filterYear, filterRank, filterStatus]);
+  }, [search, filterYear, filterRank, filterStatus, currentUnit]);
+
+  const refreshAll = useCallback(() => {
+    fetchRoster();
+    fetchSummaryCounts();
+  }, [fetchRoster, fetchSummaryCounts]);
+
+  useEffect(() => {
+    fetchSummaryCounts();
+  }, [fetchSummaryCounts]);
 
   useEffect(() => {
     fetchRoster();
   }, [fetchRoster]);
-
-  // Keep tab state synchronized with URL query params
-  const handleTabChange = (tab) => {
-    setActiveTab(tab);
-    setSearchParams({ tab });
-  };
 
   const openEditModal = (cadet) => {
     setEditingCadet(cadet);
@@ -210,18 +235,13 @@ export default function CentralCadetDirectory() {
         status: editStatus,
       });
       setEditModalOpen(false);
-      fetchRoster();
+      refreshAll();
     } catch (err) {
       alert(err.response?.data?.message || 'Failed to update cadet.');
     } finally {
       setEditSubmitting(false);
     }
   };
-
-  // Compute batch breakdown
-  const year1Count = cadets.filter((c) => c.year === 1 || c.year === '1').length;
-  const year2Count = cadets.filter((c) => c.year === 2 || c.year === '2').length;
-  const year3Count = cadets.filter((c) => c.year === 3 || c.year === '3').length;
 
   if (loading) return <Loader text="Loading Central Cadet Directory…" />;
 
@@ -242,10 +262,10 @@ export default function CentralCadetDirectory() {
             </div>
           </div>
           <div className="demography-stats-row">
-            <span className="batch-stat-pill">1st Year: <strong>{year1Count}</strong></span>
-            <span className="batch-stat-pill">2nd Year: <strong>{year2Count}</strong></span>
-            <span className="batch-stat-pill">3rd Year: <strong>{year3Count}</strong></span>
-            <span className="batch-stat-pill total">Total Enrolled: <strong>{cadets.length}</strong></span>
+            <span className="batch-stat-pill">1st Year: <strong>{summaryCounts.year1}</strong></span>
+            <span className="batch-stat-pill">2nd Year: <strong>{summaryCounts.year2}</strong></span>
+            <span className="batch-stat-pill">3rd Year: <strong>{summaryCounts.year3}</strong></span>
+            <span className="batch-stat-pill total">Total Enrolled: <strong>{summaryCounts.total}</strong></span>
           </div>
         </div>
 
@@ -265,7 +285,7 @@ export default function CentralCadetDirectory() {
                 <span className="tabdeck-icon">👥</span>
                 <span className="tabdeck-btn-title">Master Cadet Directory</span>
               </div>
-              <span className="tabdeck-badge">{cadets.length}</span>
+              <span className="tabdeck-badge">{summaryCounts.total}</span>
             </button>
 
             <button
@@ -428,24 +448,24 @@ export default function CentralCadetDirectory() {
             <BatchUploadSlot
               year={1}
               title="1st Year Cadets Intake"
-              onImportSuccess={fetchRoster}
+              onImportSuccess={refreshAll}
             />
             <BatchUploadSlot
               year={2}
               title="2nd Year Cadets Batch"
-              onImportSuccess={fetchRoster}
+              onImportSuccess={refreshAll}
             />
             <BatchUploadSlot
               year={3}
               title="3rd Year Cadets Batch"
-              onImportSuccess={fetchRoster}
+              onImportSuccess={refreshAll}
             />
           </div>
         </div>
       )}
 
       {/* ── Tab 3: 1 April Annual Promotion ─────────────────── */}
-      {activeTab === 'promote' && <YearlyPromotionView />}
+      {activeTab === 'promote' && <YearlyPromotionView onPromotionComplete={refreshAll} />}
 
       {/* ── Edit Cadet Modal ────────────────────────────────── */}
       <Modal

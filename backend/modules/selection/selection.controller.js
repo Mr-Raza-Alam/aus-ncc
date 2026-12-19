@@ -285,6 +285,24 @@ async function updateStatus(req, res, next) {
   }
 }
 
+async function notifyStatusEmails(req, res, next) {
+  try {
+    const unit = req.effectiveUnit || req.body?.unit || '3AB';
+    const { cycleYear = '2026-2027', statuses = [] } = req.body || {};
+    const data = await selectionService.notifyApplicantsStatus(
+      { unit, cycleYear, statuses },
+      req.user
+    );
+    res.json({
+      success: true,
+      message: `Status emails sent: ${data.totalSent} delivered${data.totalSkipped ? `, ${data.totalSkipped} skipped` : ''}.`,
+      data,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
 async function togglePhysicalVerification(req, res, next) {
   try {
     const { applicantId } = req.params;
@@ -321,6 +339,42 @@ async function toggleUnitForwarded(req, res, next) {
       success: true,
       message: `Dossier forwarded status updated to: ${forwarded ? 'Forwarded' : 'Pending'}`,
       data: updated,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function bulkTogglePhysicalVerification(req, res, next) {
+  try {
+    const unit = req.effectiveUnit || '3AB';
+    const { applicantIds, received } = req.body;
+    const data = await selectionService.bulkTogglePhysicalFormSubmitted(
+      { unit, applicantIds, received },
+      req.user
+    );
+    res.json({
+      success: true,
+      message: `Updated Form Received status for ${applicantIds?.length || 0} candidate(s).`,
+      data,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function bulkToggleUnitForwarded(req, res, next) {
+  try {
+    const unit = req.effectiveUnit || '3AB';
+    const { applicantIds, forwarded } = req.body;
+    const data = await selectionService.bulkTogglePhysicalFormForwarded(
+      { unit, applicantIds, forwarded },
+      req.user
+    );
+    res.json({
+      success: true,
+      message: `Updated Bn Forwarded status for ${applicantIds?.length || 0} candidate(s).`,
+      data,
     });
   } catch (err) {
     next(err);
@@ -538,11 +592,43 @@ async function saveRankAllocations(req, res, next) {
 
 async function promulgateRankDecisions(req, res, next) {
   try {
-    const { unit = '3AB', cycleYear = '2026-2027' } = req.body;
-    const result = await selectionService.promulgateRanks({ unit, cycleYear }, req.user);
+    const { unit = '3AB', cycleYear = '2026-2027', notifyByEmail = false } = req.body;
+    const result = await selectionService.promulgateRanks(
+      { unit, cycleYear, notifyByEmail: Boolean(notifyByEmail) },
+      req.user
+    );
     res.json({
       success: true,
       message: result.message,
+      data: result,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function listThirdYearRankCadets(req, res, next) {
+  try {
+    const unit = req.effectiveUnit || req.query.unit || '3AB';
+    const { search = '' } = req.query;
+    const data = await selectionService.getThirdYearRankCadets({ unit, search });
+    res.json({ success: true, count: data.length, data });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function promulgateThirdYearRanks(req, res, next) {
+  try {
+    const unit = req.effectiveUnit || req.body?.unit || '3AB';
+    const { updates = [], notifyByEmail = false } = req.body || {};
+    const result = await selectionService.promulgateThirdYearRanks(
+      { unit, updates, notifyByEmail: Boolean(notifyByEmail) },
+      req.user
+    );
+    res.json({
+      success: true,
+      message: `${result.updatedCount} 3rd-year rank(s) updated in Central Cadet Directory.`,
       data: result,
     });
   } catch (err) {
@@ -587,8 +673,11 @@ module.exports = {
   saveScore,
   batchSaveScores,
   updateStatus,
+  notifyStatusEmails,
   togglePhysicalVerification,
   toggleUnitForwarded,
+  bulkTogglePhysicalVerification,
+  bulkToggleUnitForwarded,
   getSettings,
   updateSettings,
   uploadEnrollmentPdf,
@@ -600,6 +689,8 @@ module.exports = {
   batchSaveRankScores,
   saveRankAllocations,
   promulgateRankDecisions,
+  listThirdYearRankCadets,
+  promulgateThirdYearRanks,
   updatePipeline2Settings,
 };
 

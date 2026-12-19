@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import selectionApi from '../services/selectionApi';
+import { goBackOrFallback } from '../../../shared/utils/navigation';
 import InstitutionalTopbar from '../../../components/Navbar/InstitutionalTopbar';
 import Footer from '../../../components/Footer/Footer';
 import './CandidateRegisterView.css';
@@ -160,7 +161,7 @@ export default function CandidateRegisterView() {
       if (res.success && res.data) {
         localStorage.setItem('aus_ncc_candidate_token', res.data.token);
         localStorage.setItem('aus_ncc_candidate', JSON.stringify(res.data.applicant));
-        navigate(`/selection/onboarding?unit=${selectedUnit}`);
+        navigate(`/selection/onboarding?unit=${selectedUnit}`, { replace: true });
       }
     } catch (err) {
       setError(
@@ -180,9 +181,13 @@ export default function CandidateRegisterView() {
       <main className="candidate-page-main">
         <div className="candidate-auth-card">
           <div className="candidate-top-nav-row">
-            <Link to="/selection/select-unit" className="candidate-top-back-link">
+            <button
+              type="button"
+              className="candidate-top-back-link"
+              onClick={() => goBackOrFallback(navigate, '/selection/select-unit')}
+            >
               ← Back
-            </Link>
+            </button>
             <Link to={`/selection/login?unit=${selectedUnit}`} className="candidate-top-switch-link">
               Already Registered? Login →
             </Link>

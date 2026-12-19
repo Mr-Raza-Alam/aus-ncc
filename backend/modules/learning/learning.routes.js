@@ -18,6 +18,13 @@ const upload = multer({
 router.get('/overview', authenticate, scopeToUnit, learningController.getOverview);
 router.get('/subjects', authenticate, learningController.getSubjects);
 
+// ── Syllabus Subjects (19 Pre-Seeded Curriculum Slots + Presigned R2) ─
+router.get('/syllabus-subjects', authenticate, learningController.listSyllabusSubjects);
+router.post('/upload-url', authenticate, requireSUOOrAbove, learningController.createUploadUrl);
+router.post('/syllabus-subjects/:subjectCode/topics/save', authenticate, requireSUOOrAbove, learningController.saveTopicUpload);
+router.delete('/syllabus-subjects/:subjectCode/topics/:topicCode', authenticate, requireSUOOrAbove, learningController.removeTopicFile);
+router.delete('/syllabus-subjects/:subjectCode/clear', authenticate, requireLeadOrCTO, learningController.clearSubjectFiles);
+
 // ── Resources (Syllabus & Notes) ────────────────────────────────────
 router.get('/resources', authenticate, scopeToUnit, learningController.listResources);
 router.post('/resources', authenticate, requireSUOOrAbove, scopeToUnit, learningController.createResource);
@@ -28,6 +35,7 @@ router.post('/resources/:id/download', authenticate, learningController.recordRe
 
 // ── Question Bank ───────────────────────────────────────────────────
 router.get('/questions', authenticate, scopeToUnit, learningController.listQuestions);
+router.get('/questions/redundancy', authenticate, requireSUOOrAbove, learningController.checkRedundancy);
 router.post('/questions', authenticate, requireSUOOrAbove, scopeToUnit, learningController.createQuestion);
 router.post('/questions/bulk', authenticate, requireSUOOrAbove, scopeToUnit, learningController.bulkCreateQuestions);
 router.put('/questions/:id', authenticate, requireSUOOrAbove, scopeToUnit, learningController.updateQuestion);
@@ -35,6 +43,9 @@ router.delete('/questions/:id', authenticate, requireLeadOrCTO, scopeToUnit, lea
 router.post('/questions/ai-generate', authenticate, requireSUOOrAbove, scopeToUnit, learningController.generateAIQuestions);
 
 // ── Tests & Submissions ─────────────────────────────────────────────
+router.get('/cadet/tests', authenticate, learningController.listCadetTests);
+router.get('/my-submissions', authenticate, learningController.listMySubmissions);
+router.post('/explain-question', authenticate, learningController.explainQuestion);
 router.get('/tests', authenticate, scopeToUnit, learningController.listTests);
 router.get('/tests/:testId', authenticate, scopeToUnit, learningController.getTestDetails);
 router.post('/tests', authenticate, requireLeadOrCTO, scopeToUnit, learningController.createTest);

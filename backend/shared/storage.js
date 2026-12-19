@@ -3,6 +3,7 @@ const {
   PutObjectCommand,
   DeleteObjectCommand,
 } = require('@aws-sdk/client-s3');
+const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
 
 let s3;
 
@@ -75,4 +76,42 @@ async function deleteFile(key) {
   );
 }
 
-module.exports = { uploadFile, deleteFile };
+function getPublicUrl(key) {
+  const publicBase = process.env.R2_PUBLIC_URL || 'https://assets.ausncc.in';
+  return `${publicBase.replace(/\/$/, '')}/${key}`;
+}
+
+/**
+ * Generates a short-lived presigned PUT URL for direct browser-to-R2 uploads.
+ * @param {string} key
+ * @param {string} contentType
+ * @param {number} expiresInSeconds
+ * @returns {Promise<{ uploadUrl: string, publicUrl: string, r2Key: string }>}
+ */
+async function getPresignedUploadUrl(key, contentType = 'application/pdf', expiresInSeconds = 120) {
+  if (
+    !process.env.R2_ACCOUNT_ID ||
+    !process.env.R2_ACCESS_KEY_ID ||
+    process.env.R2_ACCOUNT_ID === 'your_account_id'
+  ) {
+    const err = new Error('Cloudflare R2 credentials are not configured in backend/.env.');
+    err.statusCode = 503;
+    throw err;
+  }
+
+  const client = getClient();
+  const command = new PutObjectCommand({
+    Bucket: process.env.R2_BUCKET_NAME,
+    Key: key,
+    ContentType: contentType,
+  });
+
+  const uploadUrl = await getSignedUrl(client, command, { expiresIn: expiresInSeconds });
+  return {
+    uploadUrl,
+    r2Key: key,
+    publicUrl: getPublicUrl(key),
+  };
+}
+
+module.exports = { uploadFile, deleteFile, getPresignedUploadUrl, getPublicUrl };

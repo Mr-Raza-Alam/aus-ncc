@@ -94,7 +94,11 @@ export default function VendorOnboardingView() {
       if (res.success) {
         const updatedUser = { ...storedUser, ...res.vendor, isOnboarded: true };
         localStorage.setItem('aus_ncc_vendor_user', JSON.stringify(updatedUser));
-        navigate(`/vendor/dashboard?unit=${selectedUnit}`);
+        navigate(`/vendor/dashboard?unit=${selectedUnit}`, {
+          state: {
+            flashMessage: 'Profile completed! Check your email for your official AUS-NCC Vendor Welcome Note.',
+          },
+        });
       } else {
         setError(res.message || 'Onboarding update failed.');
       }

@@ -35,6 +35,12 @@ export default function RankSelectionTab({ unit = '3AB', cycleYear = '2026-2027'
 
   const [savingBatch, setSavingBatch] = useState(false);
   const [promulgating, setPromulgating] = useState(false);
+  const [notifyPromotedByEmail, setNotifyPromotedByEmail] = useState(false);
+  const [rankYear, setRankYear] = useState('2nd'); // '2nd' | '3rd'
+  const [thirdYearCadets, setThirdYearCadets] = useState([]);
+  const [thirdYearDrafts, setThirdYearDrafts] = useState({});
+  const [thirdYearLoading, setThirdYearLoading] = useState(false);
+  const [thirdYearSearch, setThirdYearSearch] = useState('');
   const [syncing, setSyncing] = useState(false);
   const [showPrintModal, setShowPrintModal] = useState(false);
   const [isEditingRecords, setIsEditingRecords] = useState(false);
@@ -293,15 +299,90 @@ export default function RankSelectionTab({ unit = '3AB', cycleYear = '2026-2027'
 
       await handleSaveAllocations();
 
-      const res = await selectionApi.promulgateRanks({ unit, cycleYear });
+      const res = await selectionApi.promulgateRanks({
+        unit,
+        cycleYear,
+        notifyByEmail: notifyPromotedByEmail,
+      });
       if (res.success) {
+        const mailInfo = res.data?.emailNotification;
+        const mailSuffix = mailInfo
+          ? mailInfo.error
+            ? ` (Email error: ${mailInfo.error})`
+            : ` • Email sent to ${mailInfo.sent} promoted cadet(s)${mailInfo.skipped ? ` (${mailInfo.skipped} skipped)` : ''}.`
+          : '';
         setActionMessage(
-          `Official Promulgation Complete! ${res.data.promulgatedCount} cadet rank records updated in Central Directory.`
+          `Official Promulgation Complete! ${res.data.promulgatedCount} cadet rank records updated in Central Directory.${mailSuffix}`
         );
+        setNotifyPromotedByEmail(false);
         await loadData();
       }
     } catch (err) {
       setError(err.response?.data?.message || 'Rank Promulgation failed. Please verify quota rules.');
+    } finally {
+      setPromulgating(false);
+    }
+  };
+
+  // Load 3rd-year cadets directly from Central Directory when 3rd-year view is active
+  const loadThirdYearCadets = useCallback(async () => {
+    try {
+      setThirdYearLoading(true);
+      const res = await selectionApi.getThirdYearRankCadets({ unit, search: thirdYearSearch });
+      if (res.success) {
+        const list = res.data || [];
+        setThirdYearCadets(list);
+        const drafts = {};
+        list.forEach((c) => {
+          drafts[c._id] = c.rank || 'Cadet';
+        });
+        setThirdYearDrafts(drafts);
+      }
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to load 3rd-year cadets.');
+    } finally {
+      setThirdYearLoading(false);
+    }
+  }, [unit, thirdYearSearch]);
+
+  useEffect(() => {
+    if (activeTab === 'master' && rankYear === '3rd') {
+      loadThirdYearCadets();
+    }
+  }, [activeTab, rankYear, loadThirdYearCadets]);
+
+  const thirdYearChanges = thirdYearCadets
+    .filter((c) => thirdYearDrafts[c._id] && thirdYearDrafts[c._id] !== (c.rank || 'Cadet'))
+    .map((c) => ({ cadetId: c._id, rank: thirdYearDrafts[c._id] }));
+
+  const handlePromulgateThirdYear = async () => {
+    if (thirdYearChanges.length === 0) return;
+    const confirmed = window.confirm(
+      `Update ${thirdYearChanges.length} 3rd-year cadet rank(s) in the Central Cadet Directory?` +
+        (notifyPromotedByEmail ? '\n\nSelected cadets will also receive an email notification.' : '')
+    );
+    if (!confirmed) return;
+
+    try {
+      setPromulgating(true);
+      setError('');
+      setActionMessage('');
+      const res = await selectionApi.promulgateThirdYearRanks({
+        unit,
+        updates: thirdYearChanges,
+        notifyByEmail: notifyPromotedByEmail,
+      });
+      if (res.success) {
+        const mailInfo = res.data?.emailNotification;
+        const mailSuffix = mailInfo
+          ? ` • Email sent to ${mailInfo.sent} cadet(s)${mailInfo.skipped ? ` (${mailInfo.skipped} skipped)` : ''}.`
+          : '';
+        setActionMessage(`${res.data.updatedCount} 3rd-year rank(s) updated successfully.${mailSuffix}`);
+        setNotifyPromotedByEmail(false);
+        await loadThirdYearCadets();
+      }
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to update 3rd-year ranks.');
     } finally {
       setPromulgating(false);
     }
@@ -359,80 +440,245 @@ export default function RankSelectionTab({ unit = '3AB', cycleYear = '2026-2027'
       {actionMessage && <div className="admin-alert success">{actionMessage}</div>}
       {error && <div className="admin-alert error">{error}</div>}
 
-      {/* ── Standard Sub-Tabs Navigation (Clean Text, No Emojis) ─ */}
+      {/* ── Standard Sub-Tabs Navigation (Clean Short Tabs) ─────── */}
       <div className="selection-tabs-nav no-print" style={{ marginBottom: '20px' }}>
         <button
           type="button"
           className={`tab-btn ${activeTab === 'master' ? 'active' : ''}`}
           onClick={() => setActiveTab('master')}
         >
-          Master Promotion Table
+          Rank Table
         </button>
         <button
           type="button"
           className={`tab-btn ${activeTab === 'r1' ? 'active' : ''}`}
           onClick={() => setActiveTab('r1')}
         >
-          Round 1: Physical Evaluation
+          Physical Test
         </button>
         <button
           type="button"
           className={`tab-btn ${activeTab === 'r2' ? 'active' : ''}`}
           onClick={() => setActiveTab('r2')}
         >
-          Round 2: Interview Evaluation
+          Interview
         </button>
         <button
           type="button"
           className={`tab-btn ${activeTab === 'settings' ? 'active' : ''}`}
           onClick={() => setActiveTab('settings')}
         >
-          Activities Configuration
+          Rank Setting
         </button>
       </div>
 
-      {/* ── Tab Content: Master Promotion Table ─────────────────── */}
+      {/* ── Tab Content: Rank Table (2nd Year / 3rd Year Switcher) ── */}
       {activeTab === 'master' && (
         <section className="tab-pane-card">
           <div className="scoring-toolbar-header">
-            <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
               <h3 style={{ margin: 0, fontSize: '1.15rem', color: 'var(--navy, #002147)' }}>
-                Master Promotion &amp; Merit Table
+                {rankYear === '2nd' ? '2nd-Year Rank Merit' : '3rd-Year Rank Allotment'}
               </h3>
+
+              {/* Compact Sub-Switcher: [ 2nd Year ] [ 3rd Year ] */}
+              <div
+                style={{
+                  display: 'inline-flex',
+                  background: '#e2e8f0',
+                  borderRadius: '8px',
+                  padding: '3px',
+                  gap: '2px',
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setRankYear('2nd')}
+                  style={{
+                    border: 'none',
+                    borderRadius: '6px',
+                    padding: '4px 12px',
+                    fontSize: '0.82rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    background: rankYear === '2nd' ? '#1a237e' : 'transparent',
+                    color: rankYear === '2nd' ? '#ffffff' : '#334155',
+                  }}
+                >
+                  2nd Year
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRankYear('3rd')}
+                  style={{
+                    border: 'none',
+                    borderRadius: '6px',
+                    padding: '4px 12px',
+                    fontSize: '0.82rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    background: rankYear === '3rd' ? '#1a237e' : 'transparent',
+                    color: rankYear === '3rd' ? '#ffffff' : '#334155',
+                  }}
+                >
+                  3rd Year
+                </button>
+              </div>
             </div>
 
-            {/* Official Action Toolbar: [ PDF ] [ Save as Draft ] [ Promulgate Rank to Directory ] */}
+            {/* Official Action Toolbar */}
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                onClick={() => setShowPrintModal(true)}
-                className="btn-quick-export btn-pdf"
-                title="Print Promotion Order Sheet (PDF)"
-              >
-                PDF
-              </button>
+              {rankYear === '2nd' && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setShowPrintModal(true)}
+                    className="btn-quick-export btn-pdf"
+                    title="Print Promotion Order Sheet (PDF)"
+                  >
+                    PDF
+                  </button>
 
-              <button
-                type="button"
-                onClick={handleSaveAllocations}
-                disabled={savingBatch}
-                className="btn-quick-export btn-draft"
-                title="Save current rank allocations without publishing"
-              >
-                {savingBatch ? 'Saving...' : 'Save as Draft'}
-              </button>
+                  <button
+                    type="button"
+                    onClick={handleSaveAllocations}
+                    disabled={savingBatch}
+                    className="btn-quick-export btn-draft"
+                    title="Save current rank allocations without publishing"
+                  >
+                    {savingBatch ? 'Saving...' : 'Save as Draft'}
+                  </button>
+                </>
+              )}
 
-              <button
-                type="button"
-                onClick={handlePromulgate}
-                disabled={promulgating}
-                className="btn-promulgate-gazette"
-                title="Promulgate approved appointments to Central Directory"
+              <label
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  fontSize: '0.82rem',
+                  color: '#1e293b',
+                  background: '#f8fafc',
+                  border: '1px solid #cbd5e1',
+                  borderRadius: '6px',
+                  padding: '5px 10px',
+                  cursor: 'pointer',
+                }}
+                title="When checked, only promoted cadets receive an email"
               >
-                {promulgating ? 'Promulgating...' : 'Promulgate Rank to Directory'}
-              </button>
+                <input
+                  type="checkbox"
+                  checked={notifyPromotedByEmail}
+                  onChange={(e) => setNotifyPromotedByEmail(e.target.checked)}
+                />
+                <span>Notify promoted cadets by email</span>
+              </label>
+
+              {rankYear === '2nd' ? (
+                <button
+                  type="button"
+                  onClick={handlePromulgate}
+                  disabled={promulgating}
+                  className="btn-promulgate-gazette"
+                  title="Promulgate approved appointments to Central Directory"
+                >
+                  {promulgating ? 'Promulgating...' : 'Promulgate Rank to Directory'}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handlePromulgateThirdYear}
+                  disabled={promulgating || thirdYearChanges.length === 0}
+                  className="btn-promulgate-gazette"
+                  title="Update changed 3rd-year ranks in Central Directory"
+                >
+                  {promulgating ? 'Saving...' : `Save & Promulgate (${thirdYearChanges.length})`}
+                </button>
+              )}
             </div>
           </div>
+
+          {rankYear === '3rd' ? (
+            <div style={{ marginTop: '12px' }}>
+              <div className="table-controls-bar" style={{ marginBottom: '12px', justifyContent: 'flex-end' }}>
+                <div className="search-group">
+                  <input
+                    type="text"
+                    placeholder="Search Reg. No. or Name..."
+                    value={thirdYearSearch}
+                    onChange={(e) => setThirdYearSearch(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="selection-table-wrapper">
+                <table className="selection-table">
+                  <thead>
+                    <tr>
+                      <th style={{ width: '28%' }}>Reg. No.</th>
+                      <th style={{ width: '42%' }}>Name</th>
+                      <th style={{ width: '30%' }}>Rank</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {thirdYearLoading ? (
+                      <tr>
+                        <td colSpan={3} style={{ textAlign: 'center', padding: '24px', color: '#64748b' }}>
+                          Loading 3rd-year cadets...
+                        </td>
+                      </tr>
+                    ) : thirdYearCadets.length === 0 ? (
+                      <tr>
+                        <td colSpan={3} style={{ textAlign: 'center', padding: '24px', color: '#64748b' }}>
+                          No active 3rd-year cadets found in Cadet Directory Hub for this unit.
+                        </td>
+                      </tr>
+                    ) : (
+                      thirdYearCadets.map((c) => {
+                        const currentRank = c.rank || 'Cadet';
+                        const selectedRank = thirdYearDrafts[c._id] ?? currentRank;
+                        const isChanged = selectedRank !== currentRank;
+                        const rankOptions = Array.from(
+                          new Set([currentRank, 'SUO', 'JUO', 'CSM', 'CQMS', 'SGT'])
+                        );
+                        return (
+                          <tr key={c._id} style={isChanged ? { background: '#eef2ff' } : undefined}>
+                            <td style={{ fontWeight: 600 }}>{c.regimentalNo || '—'}</td>
+                            <td>{c.name}</td>
+                            <td>
+                              <select
+                                value={selectedRank}
+                                onChange={(e) =>
+                                  setThirdYearDrafts((prev) => ({
+                                    ...prev,
+                                    [c._id]: e.target.value,
+                                  }))
+                                }
+                                style={{
+                                  padding: '6px 10px',
+                                  borderRadius: '6px',
+                                  border: isChanged ? '1.5px solid #1a237e' : '1px solid #cbd5e1',
+                                  fontWeight: isChanged ? 700 : 500,
+                                  minWidth: '130px',
+                                }}
+                              >
+                                {rankOptions.map((r) => (
+                                  <option key={r} value={r}>
+                                    {r}
+                                  </option>
+                                ))}
+                              </select>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ) : (
+          <>
 
           {/* Unified Controls & Filter Bar: Filters (Left) + View Mode Toggle (Right) */}
           <div className="table-controls-bar">
@@ -495,24 +741,22 @@ export default function RankSelectionTab({ unit = '3AB', cycleYear = '2026-2027'
             <table className="modern-table master-table">
               <thead>
                 <tr>
-                  <th>Regimental No</th>
-                  <th>Cadet Name</th>
-                  <th>Gender / Wing</th>
-                  <th>Academic Dept</th>
-                  <th style={{ textAlign: 'center' }} title="Synced from Service 01 Attendance Board">Parade Attd %</th>
-                  <th>Camps Attended</th>
-                  <th>Key Achievements</th>
-                  <th style={{ textAlign: 'center' }}>R1 Physical</th>
-                  <th style={{ textAlign: 'center' }}>R2 Interview</th>
-                  <th style={{ textAlign: 'center' }}>Total Merit</th>
-                  <th style={{ textAlign: 'center', minWidth: '160px' }}>CTO Rank Assignment</th>
+                  <th>Regt. No</th>
+                  <th>Name</th>
+                  <th style={{ textAlign: 'center' }} title="Synced from Service 01 Attendance Board">Attd %</th>
+                  <th>Camps</th>
+                  <th>Achievements</th>
+                  <th style={{ textAlign: 'center' }}>Physical</th>
+                  <th style={{ textAlign: 'center' }}>Interview</th>
+                  <th style={{ textAlign: 'center' }}>Total</th>
+                  <th style={{ textAlign: 'center', minWidth: '120px' }}>Rank</th>
                 </tr>
               </thead>
               <tbody>
                 {candidates.length === 0 ? (
                   <tr>
-                    <td colSpan="11" className="empty-table-state">
-                      No 2nd-year cadets found in current view. Click <strong>🔄 Sync Cadet Directory</strong> above to refresh.
+                    <td colSpan="9" className="empty-table-state">
+                      No 2nd-year cadets found in current view. Click <strong>Sync Cadet Record</strong> above to refresh.
                     </td>
                   </tr>
                 ) : (
@@ -534,12 +778,6 @@ export default function RankSelectionTab({ unit = '3AB', cycleYear = '2026-2027'
                         <td>
                           <strong>{c.name}</strong>
                         </td>
-                        <td>
-                          <span className={`badge ${c.gender === 'SD' ? 'badge-sd' : 'badge-sw'}`}>
-                            {c.gender === 'SD' ? 'Senior Div (SD)' : 'Senior Wing (SW)'}
-                          </span>
-                        </td>
-                        <td style={{ fontSize: '0.85rem' }}>{c.department || '—'}</td>
                         <td style={{ textAlign: 'center' }}>
                           <span
                             style={{
@@ -650,9 +888,9 @@ export default function RankSelectionTab({ unit = '3AB', cycleYear = '2026-2027'
                               cursor: 'pointer',
                             }}
                           >
-                            <option value="Cadet">Cadet (Retain)</option>
-                            <option value="LCPL">Lance Corporal (LCPL)</option>
-                            <option value="CPL">Corporal (CPL)</option>
+                            <option value="Cadet">Cadet</option>
+                            <option value="LCPL">LCPL</option>
+                            <option value="CPL">CPL</option>
                           </select>
                         </td>
                       </tr>
@@ -662,6 +900,8 @@ export default function RankSelectionTab({ unit = '3AB', cycleYear = '2026-2027'
               </tbody>
             </table>
           </div>
+          </>
+          )}
         </section>
       )}
 
@@ -691,9 +931,8 @@ export default function RankSelectionTab({ unit = '3AB', cycleYear = '2026-2027'
             <table className="modern-table">
               <thead>
                 <tr>
-                  <th style={{ width: '140px' }}>Regimental No</th>
-                  <th>Cadet Name</th>
-                  <th style={{ width: '80px', textAlign: 'center' }}>Wing</th>
+                  <th style={{ width: '150px' }}>Regt. No</th>
+                  <th>Name</th>
                   <th style={{ width: '65px', textAlign: 'center' }}>Attd</th>
                   {(settings?.p2R1Activities || []).map((act) => (
                     <th key={act.id} style={{ textAlign: 'center' }}>
@@ -703,13 +942,13 @@ export default function RankSelectionTab({ unit = '3AB', cycleYear = '2026-2027'
                       </span>
                     </th>
                   ))}
-                  <th style={{ textAlign: 'center', width: '110px' }}>R1 Total</th>
+                  <th style={{ textAlign: 'center', width: '110px' }}>Total</th>
                 </tr>
               </thead>
               <tbody>
                 {candidates.length === 0 ? (
                   <tr>
-                    <td colSpan="8" className="empty-table-state">
+                    <td colSpan="7" className="empty-table-state">
                       No 2nd-year cadets found.
                     </td>
                   </tr>
@@ -729,11 +968,6 @@ export default function RankSelectionTab({ unit = '3AB', cycleYear = '2026-2027'
                         </td>
                         <td>
                           <strong>{c.name}</strong>
-                        </td>
-                        <td style={{ textAlign: 'center' }}>
-                          <span className={`badge ${c.gender === 'SD' ? 'badge-sd' : 'badge-sw'}`}>
-                            {c.gender}
-                          </span>
                         </td>
                         <td style={{ textAlign: 'center' }}>
                           <button
@@ -825,9 +1059,8 @@ export default function RankSelectionTab({ unit = '3AB', cycleYear = '2026-2027'
             <table className="modern-table">
               <thead>
                 <tr>
-                  <th style={{ width: '160px' }}>Regimental No</th>
-                  <th>Cadet Name</th>
-                  <th style={{ width: '100px', textAlign: 'center' }}>Wing</th>
+                  <th style={{ width: '160px' }}>Regt. No</th>
+                  <th>Name</th>
                   <th style={{ width: '80px', textAlign: 'center' }}>Attd</th>
                   <th style={{ textAlign: 'center', width: '160px' }}>
                     Interview Marks <br />
@@ -840,7 +1073,7 @@ export default function RankSelectionTab({ unit = '3AB', cycleYear = '2026-2027'
               <tbody>
                 {candidates.length === 0 ? (
                   <tr>
-                    <td colSpan="5" className="empty-table-state">
+                    <td colSpan="4" className="empty-table-state">
                       No 2nd-year cadets found.
                     </td>
                   </tr>
@@ -856,11 +1089,6 @@ export default function RankSelectionTab({ unit = '3AB', cycleYear = '2026-2027'
                         </td>
                         <td>
                           <strong>{c.name}</strong>
-                        </td>
-                        <td style={{ textAlign: 'center' }}>
-                          <span className={`badge ${c.gender === 'SD' ? 'badge-sd' : 'badge-sw'}`}>
-                            {c.gender}
-                          </span>
                         </td>
                         <td style={{ textAlign: 'center' }}>
                           <button
@@ -912,139 +1140,91 @@ export default function RankSelectionTab({ unit = '3AB', cycleYear = '2026-2027'
         </section>
       )}
 
-      {/* ── Tab Content: Activities Configuration (Zero Redundant Quota Box) ─ */}
+      {/* ── Tab Content: Rank Setting (Compact Structured Layout) ─ */}
       {activeTab === 'settings' && (
-        <section className="tab-pane-card">
-          <div className="scoring-toolbar-header">
+        <section className="tab-pane-card rank-settings-card" style={{ maxWidth: '680px' }}>
+          <div className="scoring-toolbar-header" style={{ marginBottom: '16px' }}>
             <div>
-              <h3 style={{ margin: 0, fontSize: '1.15rem', color: 'var(--navy, #1a237e)' }}>
-                Physical Activities &amp; Interview Configuration
-              </h3>
+              <h3 style={{ margin: 0, fontSize: '1.1rem' }}>Rank Trial &amp; Evaluation Settings</h3>
               <p style={{ margin: '4px 0 0', fontSize: '0.84rem', color: '#64748b' }}>
-                Customize the physical trial activities and maximum interview marks evaluated on AU Ground.
+                Configure physical trial activities (1 to 4) and interview max marks.
               </p>
             </div>
           </div>
 
-          <form onSubmit={handleSaveSettings} className="settings-form-layout" style={{ maxWidth: '780px', marginTop: '16px' }}>
-            {/* Dynamic Physical Activities */}
-            <div className="settings-section-card">
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
-                <div>
-                  <h4 style={{ margin: 0, fontSize: '1rem', color: 'var(--navy, #1a237e)' }}>
-                    Round 1 Physical Trial Activities (1 to 4)
-                  </h4>
-                  <p style={{ margin: '2px 0 0', fontSize: '0.8rem', color: '#64748b' }}>
-                    Activity names and maximum points evaluated during Round 1.
-                  </p>
+          <form onSubmit={handleSaveSettings} className="settings-form">
+            <div className="round-section">
+              <div className="dyn-box-header">
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <span className="round-section-title">Physical Test Activities</span>
+                  <span className="round-pts-pill ok">
+                    Total:{' '}
+                    {settingsDraft.p2R1Activities.reduce(
+                      (s, a) => s + Number(a.maxScore || 0),
+                      0
+                    )}{' '}
+                    pts
+                  </span>
                 </div>
                 {settingsDraft.p2R1Activities.length < 4 && (
-                  <button
-                    type="button"
-                    onClick={handleAddActivity}
-                    className="btn"
-                    style={{
-                      padding: '5px 12px',
-                      fontSize: '0.82rem',
-                      background: 'var(--navy, #1a237e)',
-                      color: '#ffffff',
-                      border: 'none',
-                      borderRadius: '4px',
-                      cursor: 'pointer',
-                    }}
-                  >
+                  <button type="button" onClick={handleAddActivity} className="btn-add-act">
                     + Add Activity
                   </button>
                 )}
               </div>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                {settingsDraft.p2R1Activities.map((act, index) => (
-                  <div
-                    key={act.id}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '12px',
-                      background: '#f8fafc',
-                      padding: '10px 14px',
-                      borderRadius: '6px',
-                      border: '1px solid #e2e8f0',
-                    }}
-                  >
-                    <span style={{ fontWeight: '700', color: '#64748b', minWidth: '24px' }}>
-                      #{index + 1}
-                    </span>
+              {settingsDraft.p2R1Activities.map((act, index) => (
+                <div key={act.id} className="dyn-act-row" style={{ gap: '10px', marginBottom: '8px' }}>
+                  <span className="rank-act-idx">#{index + 1}</span>
+                  <input
+                    type="text"
+                    value={act.name}
+                    onChange={(e) => handleActivityChange(index, 'name', e.target.value)}
+                    placeholder="Activity Name (e.g. Drill Bearing)"
+                    style={{ maxWidth: '380px' }}
+                    required
+                  />
+                  <div className="dyn-act-pts">
                     <input
-                      type="text"
-                      value={act.name}
-                      onChange={(e) => handleActivityChange(index, 'name', e.target.value)}
-                      placeholder="Activity Name (e.g. Drill Bearing)"
-                      style={{
-                        flex: 1,
-                        padding: '6px 10px',
-                        fontSize: '0.88rem',
-                        border: '1px solid #cbd5e1',
-                        borderRadius: '4px',
-                      }}
+                      type="number"
+                      min="5"
+                      max="100"
+                      value={act.maxScore}
+                      onChange={(e) =>
+                        handleActivityChange(index, 'maxScore', Number(e.target.value) || 25)
+                      }
+                      style={{ width: '72px' }}
                       required
                     />
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <span style={{ fontSize: '0.82rem', color: '#475569' }}>Max Pts:</span>
-                      <input
-                        type="number"
-                        min="5"
-                        max="100"
-                        value={act.maxScore}
-                        onChange={(e) =>
-                          handleActivityChange(index, 'maxScore', Number(e.target.value) || 25)
-                        }
-                        style={{
-                          width: '70px',
-                          padding: '6px',
-                          textAlign: 'center',
-                          fontSize: '0.88rem',
-                          border: '1px solid #cbd5e1',
-                          borderRadius: '4px',
-                        }}
-                        required
-                      />
-                    </div>
-                    {settingsDraft.p2R1Activities.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveActivity(act.id)}
-                        className="btn"
-                        style={{
-                          padding: '4px 8px',
-                          color: '#dc2626',
-                          background: 'transparent',
-                          border: 'none',
-                          cursor: 'pointer',
-                          fontSize: '1rem',
-                        }}
-                        title="Remove activity"
-                      >
-                        ✕
-                      </button>
-                    )}
+                    <span>pts</span>
                   </div>
-                ))}
-              </div>
+                  {settingsDraft.p2R1Activities.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveActivity(act.id)}
+                      className="btn-del-act"
+                      title="Remove activity"
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
+              ))}
             </div>
 
-            {/* Round 2 Max Marks */}
-            <div className="settings-section-card" style={{ marginTop: '20px' }}>
-              <h4 style={{ margin: '0 0 4px', fontSize: '1rem', color: 'var(--navy, #1a237e)' }}>
-                Round 2 Interview Configuration
-              </h4>
-              <p style={{ margin: '0 0 12px', fontSize: '0.8rem', color: '#64748b' }}>
-                Set maximum marks for the officer interview assessment.
-              </p>
-              <div style={{ maxWidth: '240px' }}>
-                <label style={{ fontSize: '0.84rem', fontWeight: '600', color: '#475569' }}>
-                  Interview Maximum Marks:
-                </label>
+            <hr className="settings-divider" style={{ margin: '18px 0' }} />
+
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'flex-end',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: '16px',
+              }}
+            >
+              <div className="form-group" style={{ marginBottom: 0 }}>
+                <label>Interview Max Marks</label>
                 <input
                   type="number"
                   min="10"
@@ -1056,34 +1236,18 @@ export default function RankSelectionTab({ unit = '3AB', cycleYear = '2026-2027'
                       p2R2MaxMarks: Number(e.target.value) || 50,
                     })
                   }
-                  style={{
-                    width: '100%',
-                    padding: '8px 12px',
-                    fontSize: '0.9rem',
-                    border: '1px solid #cbd5e1',
-                    borderRadius: '4px',
-                    marginTop: '4px',
-                  }}
+                  style={{ width: '120px' }}
                   required
                 />
               </div>
-            </div>
 
-            <div style={{ marginTop: '24px', display: 'flex', justifyContent: 'center' }}>
               <button
                 type="submit"
                 disabled={savingBatch}
-                className="btn-batch-save-primary"
-                style={{
-                  minWidth: '160px',
-                  padding: '10px 28px',
-                  fontSize: '0.92rem',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
+                className="btn-save-settings"
+                style={{ width: 'auto', minWidth: '175px', padding: '9px 20px' }}
               >
-                {savingBatch ? 'Saving...' : 'Save'}
+                {savingBatch ? 'Saving...' : 'Update Rank Settings'}
               </button>
             </div>
           </form>

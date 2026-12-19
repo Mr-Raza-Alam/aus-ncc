@@ -1,32 +1,44 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { learningApi } from '../services/learningApi';
+import { useUrlTab } from '../../../shared/utils/navigation';
 import './LearningAdminDashboardView.css';
 
-// ─── Constants & Official NCC Taxonomy ─────────────────────────────────────────
+// ─── Constants & Official NCC Taxonomy (19 Subjects: 13 Common + 6 Specialised) ─
 const NCC_COMMON_SUBJECTS = [
-  { code: 'NCC_GEN', name: 'NCC General & Organisation' },
-  { code: 'NAT_INT', name: 'National Integration & Awareness' },
-  { code: 'DRILL', name: 'Foot Drill & Arms Drill' },
-  { code: 'WEAPON', name: 'Weapon Training (WT)' },
-  { code: 'LEAD', name: 'Personality Development & Leadership' },
-  { code: 'DISASTER', name: 'Disaster Management & Civil Defense' },
-  { code: 'SOCIAL', name: 'Social Service & Community Development' },
-  { code: 'HEALTH', name: 'Health, Hygiene & First Aid' },
-  { code: 'ADVENTURE', name: 'Adventure Training & Obstacle Course' },
-  { code: 'ENVIR', name: 'Environment Awareness & Conservation' },
+  { code: 'N', name: 'NCC General' },
+  { code: 'NI', name: 'National Integration and Awareness' },
+  { code: 'D', name: 'Drill' },
+  { code: 'WT', name: 'Weapon Training' },
+  { code: 'P', name: 'Personality Development' },
+  { code: 'LD', name: 'Leadership Development' },
+  { code: 'DM', name: 'Disaster Management' },
+  { code: 'SS', name: 'Social Service and Community Development' },
+  { code: 'HH', name: 'Health and Hygiene' },
+  { code: 'ADV', name: 'Adventure Training' },
+  { code: 'E', name: 'Environmental Awareness and Conservation' },
+  { code: 'OT', name: 'Obstacle Training' },
+  { code: 'GA', name: 'General Awareness' },
 ];
 
 const NCC_SPECIALISED_SUBJECTS = [
-  { code: 'ARMED_FORCES', name: 'Armed Forces & Military Structure' },
-  { code: 'MAP_READING', name: 'Map Reading (MR)' },
-  { code: 'FC_BC', name: 'Field Craft & Battle Craft (FC & BC)' },
-  { code: 'INF_WEAPONS', name: 'Infantry Weapons & Equipment' },
-  { code: 'MIL_HISTORY', name: 'Military History' },
-  { code: 'COMMUNICATION', name: 'Field Communication & Radio' },
+  { code: 'AF', name: 'Armed Forces' },
+  { code: 'MR', name: 'Map Reading' },
+  { code: 'FCBC', name: 'Field Craft and Battle Craft' },
+  { code: 'INF', name: 'Introduction to Infantry Weapons and Equipment' },
+  { code: 'MH', name: 'Military History' },
+  { code: 'COM', name: 'Communication' },
 ];
 
 const ALL_NCC_SUBJECTS = [...NCC_COMMON_SUBJECTS, ...NCC_SPECIALISED_SUBJECTS];
 const NCC_SUBJECTS = ALL_NCC_SUBJECTS.map(s => s.name);
+
+async function computeFileSha256(file) {
+  const buffer = await file.arrayBuffer();
+  const hashBuffer = await window.crypto.subtle.digest('SHA-256', buffer);
+  return Array.from(new Uint8Array(hashBuffer))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
 
 const DIFFICULTIES = ['Easy', 'Medium', 'Hard'];
 const CERT_OPTIONS = ['B', 'C', 'All'];
@@ -111,24 +123,28 @@ function Toggle({ checked, onChange }) {
 // ═══════════════════════════════════════════════════════════════════════════════
 function ResourcesTab({ onBanner }) {
   const [resources, setResources] = useState([]);
+  const [syllabusSubjects, setSyllabusSubjects] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState('all'); // 'all' | 'common' | 'specialised'
-  const [subjectFilter, setSubjectFilter] = useState('all');
-  const [yearFilter, setYearFilter] = useState('all');
+
+  // Consolidated Filter Popover state
+  const [filterOpen, setFilterOpen] = useState(false);
+  const filterRef = useRef(null);
+  const [yearFilter, setYearFilter] = useState('All'); // 'All' | '1st Year' | '2nd Year' | '3rd Year'
+  const [categoryFilter, setCategoryFilter] = useState('All'); // 'All' | 'Common' | 'Specialised'
+  const [subjectFilter, setSubjectFilter] = useState('All'); // 'All' | subjectCode
 
   const [showUploadModal, setShowUploadModal] = useState(false);
-  const [modalMode, setModalMode] = useState('study_material'); // 'syllabus' | 'study_material'
-  const [uploadMode, setUploadMode] = useState('file'); // 'file' (upload from PC) | 'url' (external link)
+  const [uploadMode, setUploadMode] = useState('file');
   const [selectedFile, setSelectedFile] = useState(null);
   const [uploadingFile, setUploadingFile] = useState(false);
+  const [syllabusTargetInfo, setSyllabusTargetInfo] = useState({ year: '2', cert: 'B', label: 'B-Certificate (2nd Year)' });
 
   const EMPTY_FORM = {
     title: '',
     description: '',
-    resourceType: 'study_material',
-    isMasterSyllabus: false,
-    subjectCode: 'NCC_GEN',
+    resourceType: 'syllabus',
+    isMasterSyllabus: true,
+    subjectCode: 'SYLLABUS',
     topic: '',
     targetYear: 'all',
     targetCert: 'all',
@@ -141,24 +157,58 @@ function ResourcesTab({ onBanner }) {
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
 
+  // Right-Hand Manage Drawer state
+  const [activeSubjectCode, setActiveSubjectCode] = useState(null);
+  const [uploadingSlotCode, setUploadingSlotCode] = useState(null);
+  const [showCustomForm, setShowCustomForm] = useState(false);
+  const [customTopicForm, setCustomTopicForm] = useState({ title: '', targetYear: 'All Years', file: null });
+  const [savingCustom, setSavingCustom] = useState(false);
+
+  // Clear Subject Confirmation Modal
+  const [clearTargetSubj, setClearTargetSubj] = useState(null);
+  const [clearingSubj, setClearingSubj] = useState(false);
+
+  useEffect(() => {
+    if (!filterOpen) return undefined;
+    const handleOutside = (e) => {
+      if (filterRef.current && !filterRef.current.contains(e.target)) {
+        setFilterOpen(false);
+      }
+    };
+    const handleEsc = (e) => {
+      if (e.key === 'Escape') setFilterOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [filterOpen]);
+
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await learningApi.getResources({
-        category: categoryFilter !== 'all' ? categoryFilter : undefined,
-        subjectCode: subjectFilter !== 'all' ? subjectFilter : undefined,
-        targetYear: yearFilter !== 'all' ? yearFilter : undefined,
-        search: search.trim() || undefined,
-      });
-      setResources(Array.isArray(data) ? data : data.data || []);
+      const [sylRes, resData] = await Promise.all([
+        learningApi.getSyllabusSubjects({
+          category: categoryFilter !== 'All' ? categoryFilter : undefined,
+          targetYear: yearFilter !== 'All' ? yearFilter : undefined,
+          subjectCode: subjectFilter !== 'All' ? subjectFilter : undefined,
+        }),
+        learningApi.getResources({ isMasterSyllabus: true }),
+      ]);
+      setSyllabusSubjects(Array.isArray(sylRes) ? sylRes : sylRes.data || []);
+      setResources(Array.isArray(resData) ? resData : resData.data || []);
     } catch (err) {
       onBanner('error', err.message);
     } finally {
       setLoading(false);
     }
-  }, [categoryFilter, subjectFilter, yearFilter, search, onBanner]);
+  }, [categoryFilter, yearFilter, subjectFilter, onBanner]);
 
   useEffect(() => { load(); }, [load]);
+
+  const activeSubject = syllabusSubjects.find((s) => s.subjectCode === activeSubjectCode) || null;
 
   const handleDelete = async (id, title) => {
     if (!window.confirm(`Delete "${title || 'this resource'}"?`)) return;
@@ -169,10 +219,7 @@ function ResourcesTab({ onBanner }) {
     } catch (err) { onBanner('error', err.message); }
   };
 
-  const [syllabusTargetInfo, setSyllabusTargetInfo] = useState({ year: '2', cert: 'B', label: 'B-Certificate (2nd Year)' });
-
   const openSyllabusModal = (cert = 'B', year = '2', label = 'B-Certificate (2nd Year)') => {
-    setModalMode('syllabus');
     setUploadMode('file');
     setSelectedFile(null);
     setSyllabusTargetInfo({ year, cert, label });
@@ -192,23 +239,6 @@ function ResourcesTab({ onBanner }) {
       subjectCode: 'SYLLABUS',
       title: defaultTitle,
       topic: 'Full Year Official Curriculum & Exam Mark Distribution',
-    });
-    setShowUploadModal(true);
-  };
-
-  const openStudyMaterialModal = () => {
-    setModalMode('study_material');
-    setUploadMode('file');
-    setSelectedFile(null);
-    setForm({
-      ...EMPTY_FORM,
-      resourceType: 'study_material',
-      isMasterSyllabus: false,
-      subjectCode: 'WEAPON',
-      title: '',
-      topic: '',
-      targetYear: 'all',
-      targetCert: 'all',
     });
     setShowUploadModal(true);
   };
@@ -233,19 +263,16 @@ function ResourcesTab({ onBanner }) {
       let finalFileSize = form.fileSize || 0;
       let finalFileType = form.fileType || 'pdf';
 
-      // 1. If file mode is active and user selected a local file, upload it first
       if (uploadMode === 'file') {
         if (!selectedFile && !form.fileUrl) {
-          onBanner('error', 'Please choose a document or PDF file to upload.');
+          onBanner('error', 'Please choose a PDF file to upload.');
           setSaving(false);
           return;
         }
-
         if (selectedFile) {
           setUploadingFile(true);
           const uploadData = new FormData();
           uploadData.append('file', selectedFile);
-
           const upRes = await learningApi.uploadResourceFile(uploadData);
           if (!upRes.success || !upRes.data) {
             throw new Error(upRes.message || 'File upload failed.');
@@ -256,27 +283,22 @@ function ResourcesTab({ onBanner }) {
           finalFileType = upRes.data.fileType;
           setUploadingFile(false);
         }
-      } else {
-        if (!form.fileUrl || !form.fileUrl.startsWith('http')) {
-          onBanner('error', 'Please provide a valid external URL (starting with http:// or https://)');
-          setSaving(false);
-          return;
-        }
+      } else if (!form.fileUrl || !form.fileUrl.startsWith('http')) {
+        onBanner('error', 'Please provide a valid external URL (starting with http:// or https://)');
+        setSaving(false);
+        return;
       }
 
-      // 2. Create the resource record in DB
-      const payload = {
+      await learningApi.createResource({
         ...form,
-        resourceType: modalMode,
-        isMasterSyllabus: modalMode === 'syllabus',
+        resourceType: 'syllabus',
+        isMasterSyllabus: true,
         fileUrl: finalFileUrl,
         fileName: finalFileName,
         fileSize: finalFileSize,
         fileType: finalFileType,
-      };
-
-      await learningApi.createResource(payload);
-      onBanner('success', modalMode === 'syllabus' ? `Official ${syllabusTargetInfo.label} Syllabus uploaded!` : 'Study material uploaded successfully!');
+      });
+      onBanner('success', `Official ${syllabusTargetInfo.label} Syllabus uploaded!`);
       setShowUploadModal(false);
       setSelectedFile(null);
       setForm(EMPTY_FORM);
@@ -289,11 +311,136 @@ function ResourcesTab({ onBanner }) {
     }
   };
 
+  const uploadPdfToSlot = async ({ subjectCode, topicCode, title, targetYear, file, isCustom = false }) => {
+    if (!file) return;
+    if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+      onBanner('error', 'Only PDF files (.pdf) are allowed.');
+      return;
+    }
+    const maxBytes = targetYear === 'All Years' ? 10 * 1024 * 1024 : 5 * 1024 * 1024;
+    if (file.size > maxBytes) {
+      onBanner('error', `PDF exceeds the ${maxBytes / (1024 * 1024)} MB limit for this slot.`);
+      return;
+    }
+
+    const fileHash = await computeFileSha256(file);
+    const urlRes = await learningApi.getUploadUrl({
+      subjectCode,
+      targetYear,
+      fileName: file.name,
+      mimeType: 'application/pdf',
+      fileSizeBytes: file.size,
+      fileHash,
+      isHandbook: targetYear === 'All Years',
+    });
+
+    const { uploadUrl, r2Key } = urlRes.data || urlRes;
+    await learningApi.uploadToPresignedUrl(uploadUrl, file);
+
+    await learningApi.saveTopicUpload(subjectCode, {
+      topicCode,
+      title,
+      targetYear,
+      r2Key,
+      fileName: file.name,
+      fileSizeKB: Math.max(1, Math.round(file.size / 1024)),
+      fileHash,
+      isCustom,
+    });
+  };
+
+  const handleSlotFilePick = async (subj, topic, file) => {
+    if (!file) return;
+    setUploadingSlotCode(topic.topicCode);
+    try {
+      await uploadPdfToSlot({
+        subjectCode: subj.subjectCode,
+        topicCode: topic.topicCode,
+        title: topic.title,
+        targetYear: topic.targetYear,
+        file,
+        isCustom: topic.isCustom,
+      });
+      onBanner('success', `Uploaded "${file.name}" for ${topic.title}.`);
+      load();
+    } catch (err) {
+      onBanner('error', err.message);
+    } finally {
+      setUploadingSlotCode(null);
+    }
+  };
+
+  const handleRemoveTopicFile = async (subj, topic) => {
+    if (!window.confirm(`Remove "${topic.fileName || topic.title}" from Cloudflare R2 and this slot?`)) return;
+    setUploadingSlotCode(topic.topicCode);
+    try {
+      await learningApi.removeTopicFile(subj.subjectCode, topic.topicCode);
+      onBanner('success', 'PDF removed from Cloudflare R2 and slot cleared.');
+      load();
+    } catch (err) {
+      onBanner('error', err.message);
+    } finally {
+      setUploadingSlotCode(null);
+    }
+  };
+
+  const handleCustomTopicSubmit = async (e) => {
+    e.preventDefault();
+    if (!activeSubject || !customTopicForm.title.trim() || !customTopicForm.file) {
+      onBanner('error', 'Please enter a topic title and select a PDF file.');
+      return;
+    }
+    setSavingCustom(true);
+    try {
+      await uploadPdfToSlot({
+        subjectCode: activeSubject.subjectCode,
+        title: customTopicForm.title.trim(),
+        targetYear: customTopicForm.targetYear,
+        file: customTopicForm.file,
+        isCustom: true,
+      });
+      onBanner('success', `Custom topic "${customTopicForm.title.trim()}" added & uploaded.`);
+      setCustomTopicForm({ title: '', targetYear: 'All Years', file: null });
+      setShowCustomForm(false);
+      load();
+    } catch (err) {
+      onBanner('error', err.message);
+    } finally {
+      setSavingCustom(false);
+    }
+  };
+
+  const handleConfirmClearSubject = async () => {
+    if (!clearTargetSubj) return;
+    setClearingSubj(true);
+    try {
+      await learningApi.clearSubjectFiles(clearTargetSubj.subjectCode);
+      onBanner('success', `Cleared all uploaded PDFs for ${clearTargetSubj.subjectName}.`);
+      setClearTargetSubj(null);
+      load();
+    } catch (err) {
+      onBanner('error', err.message);
+    } finally {
+      setClearingSubj(false);
+    }
+  };
+
   const setF = (k, v) => setForm(prev => ({ ...prev, [k]: v }));
 
   // Separate master syllabus from general study notes
   const syllabusList = resources.filter(r => r.isMasterSyllabus || r.resourceType === 'syllabus' || r.subjectCode === 'SYLLABUS');
-  const studyMaterialsList = resources.filter(r => !r.isMasterSyllabus && r.resourceType !== 'syllabus' && r.subjectCode !== 'SYLLABUS');
+
+  const activeFilterCount =
+    (yearFilter !== 'All' ? 1 : 0) +
+    (categoryFilter !== 'All' ? 1 : 0) +
+    (subjectFilter !== 'All' ? 1 : 0);
+
+  const narrowedSubjectOptions =
+    categoryFilter === 'Common'
+      ? NCC_COMMON_SUBJECTS
+      : categoryFilter === 'Specialised'
+      ? NCC_SPECIALISED_SUBJECTS
+      : ALL_NCC_SUBJECTS;
 
   // Find syllabus for specific slots
   const bCertSyllabus = syllabusList.find(r => r.targetCert === 'B' || r.targetYear === '2');
@@ -442,380 +589,450 @@ function ResourcesTab({ onBanner }) {
         </div>
       </div>
 
-      {/* ── 2. Subject Study Materials & Handbooks Section ─────────────── */}
-      <div className="tab-section-header">
+      {/* ── 2. 19-Subject Curriculum Repository Table + Filter Popover ───── */}
+      <div className="tab-section-header" style={{ marginTop: 10 }}>
         <div>
-          <h3 className="tab-section-title">📚 Subject Study Materials & Handbooks</h3>
+          <h3 className="tab-section-title">📚 Subject Study Materials (19 DG NCC Subjects)</h3>
           <p style={{ margin: '2px 0 0', fontSize: '0.82rem', color: '#64748b' }}>
-            Notes, firing tables, map reading guides & reference handbooks uploaded for cadet preparation.
+            Shared across 3 Assam Bn &amp; 62 Assam Bn. Manage topic-wise PDFs or generate Sarthi AI MCQs directly from uploaded notes.
           </p>
         </div>
-        <button className="btn-primary" onClick={openStudyMaterialModal}>
-          ⬆ Upload Subject Study Material
-        </button>
-      </div>
 
-      {/* Category Pills (All vs Common vs Specialised) */}
-      <div className="category-pill-group">
-        <button
-          className={`category-pill${categoryFilter === 'all' ? ' active' : ''}`}
-          onClick={() => { setCategoryFilter('all'); setSubjectFilter('all'); }}>
-          All Subjects ({studyMaterialsList.length})
-        </button>
-        <button
-          className={`category-pill${categoryFilter === 'common' ? ' active' : ''}`}
-          onClick={() => { setCategoryFilter('common'); setSubjectFilter('all'); }}>
-          🛡️ Part I: Common Subjects
-        </button>
-        <button
-          className={`category-pill${categoryFilter === 'specialised' ? ' active' : ''}`}
-          onClick={() => { setCategoryFilter('specialised'); setSubjectFilter('all'); }}>
-          🎖️ Part II: Specialised Army Wing
-        </button>
-      </div>
+        <div className="syl-filter-controls" ref={filterRef}>
+          <button
+            type="button"
+            className={`qbank-filter-icon-btn${activeFilterCount > 0 ? ' active' : ''}`}
+            onClick={() => setFilterOpen((prev) => !prev)}
+            aria-expanded={filterOpen}
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+            </svg>
+            <span>Filter{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</span>
+          </button>
 
-      {/* Filters Toolbar */}
-      <div className="tab-toolbar" style={{ marginBottom: 20 }}>
-        <input
-          className="search-input"
-          placeholder="🔍 Search notes, handbooks, topics…"
-          value={search}
-          onChange={e => setSearch(e.target.value)}
-        />
-
-        {/* Subject Dropdown */}
-        <select
-          className="filter-select"
-          value={subjectFilter}
-          onChange={e => setSubjectFilter(e.target.value)}>
-          <option value="all">All Subjects Dropdown</option>
-          {categoryFilter !== 'specialised' && (
-            <optgroup label="Part I: Common Subjects">
-              {NCC_COMMON_SUBJECTS.map(s => (
-                <option key={s.code} value={s.code}>{s.name}</option>
-              ))}
-            </optgroup>
+          {yearFilter !== 'All' && (
+            <button type="button" className="syl-filter-chip" onClick={() => setYearFilter('All')}>
+              {yearFilter} <span>×</span>
+            </button>
           )}
-          {categoryFilter !== 'common' && (
-            <optgroup label="Part II: Specialised Army Wing">
-              {NCC_SPECIALISED_SUBJECTS.map(s => (
-                <option key={s.code} value={s.code}>{s.name}</option>
-              ))}
-            </optgroup>
+          {categoryFilter !== 'All' && (
+            <button
+              type="button"
+              className="syl-filter-chip"
+              onClick={() => { setCategoryFilter('All'); setSubjectFilter('All'); }}>
+              {categoryFilter} <span>×</span>
+            </button>
           )}
-        </select>
+          {subjectFilter !== 'All' && (
+            <button type="button" className="syl-filter-chip" onClick={() => setSubjectFilter('All')}>
+              {ALL_NCC_SUBJECTS.find((s) => s.code === subjectFilter)?.name || subjectFilter} <span>×</span>
+            </button>
+          )}
 
-        {/* Year Filter */}
-        <select
-          className="filter-select"
-          value={yearFilter}
-          onChange={e => setYearFilter(e.target.value)}>
-          <option value="all">All Cadets (1st, 2nd, 3rd Yr)</option>
-          <option value="1">1st Year Only</option>
-          <option value="2">2nd Year (B-Cert)</option>
-          <option value="3">3rd Year (C-Cert)</option>
-        </select>
-      </div>
-
-      {/* Materials Grid */}
-      {loading ? (
-        <div className="loading-row"><Spinner /> Loading study resources…</div>
-      ) : studyMaterialsList.length === 0 ? (
-        <div className="empty-state">
-          <div className="empty-state-icon">📚</div>
-          <div className="empty-state-text">No study materials found under this filter.</div>
-        </div>
-      ) : (
-        <div className="resources-grid">
-          {studyMaterialsList.map(r => (
-            <div key={r._id} className="resource-card">
-              <div className="resource-card-top">
-                <span className="resource-file-icon">{fileIcon(r.fileType)}</span>
-                <div className="resource-info">
-                  <p className="resource-title">{r.title}</p>
-                  {r.topic && <p style={{ margin: '0 0 3px', fontSize: '0.78rem', color: '#1a237e', fontWeight: 600 }}>Topic: {r.topic}</p>}
-                  {r.description && <p className="resource-desc">{r.description}</p>}
-                </div>
+          {filterOpen && (
+            <div className="syl-filter-popover">
+              <div className="syl-filter-field">
+                <label className="form-label">Year / Certificate</label>
+                <select className="form-select" value={yearFilter} onChange={(e) => setYearFilter(e.target.value)}>
+                  <option value="All">All Years</option>
+                  <option value="1st Year">1st Year</option>
+                  <option value="2nd Year">2nd Year (B-Cert)</option>
+                  <option value="3rd Year">3rd Year (C-Cert)</option>
+                </select>
               </div>
-              <div className="resource-meta">
-                <span className="badge badge-navy">{r.subjectName || r.subjectCode}</span>
-                {r.targetYear && r.targetYear !== 'all' && (
-                  <span className="badge badge-blue">Year {r.targetYear}</span>
-                )}
-                {r.targetCert && r.targetCert !== 'all' && certBadge(r.targetCert)}
-                <span style={{ fontSize: '0.75rem', color: '#64748b' }}>{formatBytes(r.fileSize)}</span>
-                <span className="download-count">⬇ {r.downloadCount || 0}</span>
+              <div className="syl-filter-field">
+                <label className="form-label">Category</label>
+                <select
+                  className="form-select"
+                  value={categoryFilter}
+                  onChange={(e) => {
+                    setCategoryFilter(e.target.value);
+                    setSubjectFilter('All');
+                  }}>
+                  <option value="All">All (Common &amp; Specialised)</option>
+                  <option value="Common">Common Subjects (13)</option>
+                  <option value="Specialised">Specialised Army Wing (6)</option>
+                </select>
               </div>
-              <div className="resource-actions">
-                <a
-                  href={r.fileUrl} target="_blank" rel="noopener noreferrer"
-                  className="btn-secondary" style={{ fontSize: '0.8rem', padding: '6px 12px' }}>
-                  👁 View
-                </a>
-                <a
-                  href={r.fileUrl} download={r.fileName || 'study_notes.pdf'}
-                  className="btn-icon" style={{ textDecoration: 'none' }}>
-                  ⬇ Download
-                </a>
-                <button className="btn-danger" style={{ marginLeft: 'auto' }} onClick={() => handleDelete(r._id, r.title)}>
-                  🗑 Delete
+              <div className="syl-filter-field">
+                <label className="form-label">Subject</label>
+                <select className="form-select" value={subjectFilter} onChange={(e) => setSubjectFilter(e.target.value)}>
+                  <option value="All">All Subjects</option>
+                  {narrowedSubjectOptions.map((s) => (
+                    <option key={s.code} value={s.code}>{s.name} ({s.code})</option>
+                  ))}
+                </select>
+              </div>
+              <div className="syl-filter-popover-footer">
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  style={{ padding: '5px 10px', fontSize: '0.78rem' }}
+                  onClick={() => {
+                    setYearFilter('All');
+                    setCategoryFilter('All');
+                    setSubjectFilter('All');
+                  }}>
+                  Reset
+                </button>
+                <button
+                  type="button"
+                  className="btn-primary"
+                  style={{ padding: '5px 12px', fontSize: '0.78rem' }}
+                  onClick={() => setFilterOpen(false)}>
+                  Apply
                 </button>
               </div>
             </div>
-          ))}
+          )}
+        </div>
+      </div>
+
+      {/* 19-Subject Table */}
+      {loading ? (
+        <div className="loading-row"><Spinner /> Loading 19 NCC curriculum subjects…</div>
+      ) : (
+        <div className="qbank-table-wrap">
+          <table className="qbank-table syl-subjects-table">
+            <thead>
+              <tr>
+                <th style={{ width: 60 }}>Sno.</th>
+                <th>Subject</th>
+                <th style={{ width: 170 }}>Document</th>
+                <th style={{ width: 220, textAlign: 'right' }}>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {syllabusSubjects.map((subj) => {
+                const hasFiles = subj.uploadedCount > 0;
+                return (
+                  <tr key={subj.subjectCode}>
+                    <td style={{ color: '#64748b', fontWeight: 700 }}>{subj.order}</td>
+                    <td>
+                      <div className="syl-subj-name">{subj.subjectName}</div>
+                      <div className="syl-subj-meta">
+                        <span className="syl-code-tag">{subj.subjectCode}</span>
+                        <span>• {subj.category}</span>
+                      </div>
+                    </td>
+                    <td>
+                      {hasFiles && subj.primaryFileUrl ? (
+                        <a
+                          href={subj.primaryFileUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="syl-doc-pill has-files"
+                          title="Preview primary PDF">
+                          📄 {subj.uploadedCount} / {subj.totalTopics} PDF{subj.uploadedCount !== 1 ? 's' : ''}
+                        </a>
+                      ) : (
+                        <span className="syl-doc-pill empty-files">
+                          0 / {subj.totalTopics} PDFs
+                        </span>
+                      )}
+                    </td>
+                    <td>
+                      <div className="syl-action-cell">
+                        <button
+                          type="button"
+                          className="btn-secondary syl-action-btn"
+                          onClick={() => {
+                            setActiveSubjectCode(subj.subjectCode);
+                            setShowCustomForm(false);
+                          }}
+                          title="Manage topic PDFs">
+                          📂 Manage
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-icon-plain"
+                          disabled={!hasFiles}
+                          onClick={() => setClearTargetSubj(subj)}
+                          title={hasFiles ? 'Clear uploaded PDFs for this subject' : 'No files to clear'}
+                          aria-label="Clear subject files">
+                          🗑️
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       )}
 
-      {/* ── 3. Ultra-Clean Upload Modal ──────────────────────────────────── */}
+      {/* ── 3. Right-Hand Slide-Over Drawer (Topic Slots) ────────────────── */}
+      {activeSubject && (
+        <div className="syl-drawer-backdrop" onClick={() => setActiveSubjectCode(null)}>
+          <aside className="syl-drawer-panel" onClick={(e) => e.stopPropagation()} aria-label="Manage Subject Topics">
+            <div className="syl-drawer-header">
+              <div>
+                <div className="syl-drawer-eyebrow">
+                  {activeSubject.subjectCode} • {activeSubject.category} Subject • Shared (3AB &amp; 62AB)
+                </div>
+                <h3 className="syl-drawer-title">{activeSubject.subjectName}</h3>
+              </div>
+              <button type="button" className="modal-close-btn" onClick={() => setActiveSubjectCode(null)}>✕</button>
+            </div>
+
+            <div className="syl-drawer-body">
+              <div className="syl-drawer-stats">
+                <span>Uploaded: <strong>{activeSubject.uploadedCount} / {activeSubject.totalTopics}</strong> topic slots</span>
+                <span>Max: 5 MB/topic • 10 MB handbook (PDF)</span>
+              </div>
+
+              <div className="syl-topic-list">
+                {(activeSubject.topics || []).map((topic) => {
+                  const isBusy = uploadingSlotCode === topic.topicCode;
+                  return (
+                    <div key={topic.topicCode} className={`syl-topic-slot${topic.r2Key ? ' uploaded' : ''}`}>
+                      <div className="syl-topic-top">
+                        <div>
+                          <div className="syl-topic-title">{topic.title}</div>
+                          <div className="syl-topic-badges">
+                            <span className="badge badge-blue">{topic.targetYear}</span>
+                            {topic.isCustom && <span className="badge badge-gold">Custom</span>}
+                            {topic.r2Key && topic.fileSizeKB > 0 && (
+                              <span className="syl-topic-size">{topic.fileSizeKB} KB</span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="syl-topic-actions">
+                        {isBusy ? (
+                          <span className="syl-slot-busy"><Spinner sm /> Processing…</span>
+                        ) : topic.r2Key ? (
+                          <>
+                            <a
+                              href={topic.fileUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="btn-secondary syl-slot-btn">
+                              👁 Preview
+                            </a>
+                            <label className="btn-secondary syl-slot-btn" style={{ cursor: 'pointer' }}>
+                              🔄 Replace
+                              <input
+                                type="file"
+                                accept="application/pdf,.pdf"
+                                style={{ display: 'none' }}
+                                onChange={(e) => {
+                                  const f = e.target.files?.[0];
+                                  e.target.value = '';
+                                  handleSlotFilePick(activeSubject, topic, f);
+                                }}
+                              />
+                            </label>
+                            <button
+                              type="button"
+                              className="btn-danger syl-slot-btn"
+                              onClick={() => handleRemoveTopicFile(activeSubject, topic)}>
+                              🗑 Remove
+                            </button>
+                          </>
+                        ) : (
+                          <label className="btn-primary syl-slot-btn" style={{ cursor: 'pointer' }}>
+                            ⬆ Upload PDF
+                            <input
+                              type="file"
+                              accept="application/pdf,.pdf"
+                              style={{ display: 'none' }}
+                              onChange={(e) => {
+                                const f = e.target.files?.[0];
+                                e.target.value = '';
+                                handleSlotFilePick(activeSubject, topic, f);
+                              }}
+                            />
+                          </label>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* + Add Custom Topic */}
+              <div className="syl-custom-topic-box">
+                {!showCustomForm ? (
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    style={{ width: '100%' }}
+                    onClick={() => setShowCustomForm(true)}>
+                    + Add Custom Topic
+                  </button>
+                ) : (
+                  <form onSubmit={handleCustomTopicSubmit} className="syl-custom-form">
+                    <div className="form-group">
+                      <label className="form-label">Custom Topic / Handbook Title *</label>
+                      <input
+                        className="form-input"
+                        required
+                        value={customTopicForm.title}
+                        onChange={(e) => setCustomTopicForm((p) => ({ ...p, title: e.target.value }))}
+                        placeholder="e.g. Complete Subject Reference Handbook"
+                      />
+                    </div>
+                    <div className="form-group">
+                      <label className="form-label">Target Year</label>
+                      <select
+                        className="form-select"
+                        value={customTopicForm.targetYear}
+                        onChange={(e) => setCustomTopicForm((p) => ({ ...p, targetYear: e.target.value }))}>
+                        <option value="All Years">All Years (Full Handbook, up to 10 MB)</option>
+                        <option value="1st Year">1st Year</option>
+                        <option value="2nd Year">2nd Year</option>
+                        <option value="3rd Year">3rd Year</option>
+                      </select>
+                    </div>
+                    <div className="form-group">
+                      <label className="form-label">PDF File *</label>
+                      <input
+                        type="file"
+                        accept="application/pdf,.pdf"
+                        onChange={(e) => setCustomTopicForm((p) => ({ ...p, file: e.target.files?.[0] || null }))}
+                      />
+                    </div>
+                    <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+                      <button type="button" className="btn-secondary" onClick={() => setShowCustomForm(false)}>
+                        Cancel
+                      </button>
+                      <button type="submit" className="btn-primary" disabled={savingCustom}>
+                        {savingCustom ? 'Uploading…' : 'Upload & Save Topic'}
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {/* ── 4. Clear Subject Confirmation Modal ──────────────────────────── */}
+      {clearTargetSubj && (
+        <Modal title="Clear Uploaded Study Materials?" onClose={() => setClearTargetSubj(null)}>
+          <p style={{ fontSize: '0.9rem', color: '#334155', lineHeight: 1.5 }}>
+            This will permanently delete all <strong>{clearTargetSubj.uploadedCount}</strong> uploaded PDF(s) for{' '}
+            <strong>{clearTargetSubj.subjectName}</strong> from Cloudflare R2 and reset its topic slots.
+            The subject row and pre-seeded curriculum topics will remain intact.
+          </p>
+          <div className="modal-footer">
+            <button type="button" className="btn-secondary" onClick={() => setClearTargetSubj(null)} disabled={clearingSubj}>
+              Cancel
+            </button>
+            <button type="button" className="btn-danger" onClick={handleConfirmClearSubject} disabled={clearingSubj}>
+              {clearingSubj ? 'Clearing…' : 'Confirm Clear PDFs'}
+            </button>
+          </div>
+        </Modal>
+      )}
+
+      {/* ── 5. Master Syllabus Upload Modal ──────────────────────────────── */}
       {showUploadModal && (
         <Modal
-          title={modalMode === 'syllabus' ? `📜 Upload ${syllabusTargetInfo.label} Syllabus` : '⬆ Upload Subject Study Material'}
+          title={`📜 Upload ${syllabusTargetInfo.label} Syllabus`}
           onClose={() => setShowUploadModal(false)}>
           <form onSubmit={handleUploadSubmit}>
-            {modalMode === 'syllabus' ? (
-              /* ── Form A: Ultra-Clean Syllabus Modal (Pre-locked, 2 fields only) ── */
-              <div>
-                <div style={{
-                  background: '#f8fafc',
-                  border: '1.5px solid #cbd5e1',
-                  borderLeft: '4px solid var(--navy, #1a237e)',
-                  borderRadius: '8px',
-                  padding: '12px 16px',
-                  marginBottom: '18px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  flexWrap: 'wrap',
-                  gap: '8px'
-                }}>
+            <div>
+              <div style={{
+                background: '#f8fafc',
+                border: '1.5px solid #cbd5e1',
+                borderLeft: '4px solid var(--navy, #1a237e)',
+                borderRadius: '8px',
+                padding: '12px 16px',
+                marginBottom: '18px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: '8px'
+              }}>
+                <div>
+                  <div style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--navy, #1a237e)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                    Target Army Wing Cadets
+                  </div>
+                  <div style={{ fontSize: '1rem', fontWeight: 800, color: '#0f172a', marginTop: '2px' }}>
+                    {syllabusTargetInfo.label}
+                  </div>
+                </div>
+                <span className="badge badge-navy">Official DG NCC Curriculum</span>
+              </div>
+
+              <div className="form-group full-width" style={{ marginBottom: 16 }}>
+                <label className="form-label">Syllabus Document Title *</label>
+                <input
+                  className="form-input"
+                  required
+                  value={form.title}
+                  onChange={e => setF('title', e.target.value)}
+                  placeholder="e.g. DG NCC B-Certificate Army Wing Revised Syllabus 2026-2027"
+                />
+              </div>
+
+              <div className="form-group full-width">
+                <label className="form-label">Syllabus PDF File *</label>
+                <div className="upload-mode-toggle" style={{ marginBottom: 12 }}>
+                  <button
+                    type="button"
+                    className={`upload-mode-btn${uploadMode === 'file' ? ' active' : ''}`}
+                    onClick={() => setUploadMode('file')}>
+                    📁 Upload PDF from Computer
+                  </button>
+                  <button
+                    type="button"
+                    className={`upload-mode-btn${uploadMode === 'url' ? ' active' : ''}`}
+                    onClick={() => setUploadMode('url')}>
+                    🔗 Or Provide Google Drive / Web Link
+                  </button>
+                </div>
+
+                {uploadMode === 'file' ? (
                   <div>
-                    <div style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--navy, #1a237e)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                      Target Army Wing Cadets
-                    </div>
-                    <div style={{ fontSize: '1rem', fontWeight: 800, color: '#0f172a', marginTop: '2px' }}>
-                      {syllabusTargetInfo.label}
-                    </div>
-                  </div>
-                  <span className="badge badge-navy">Official DG NCC Curriculum</span>
-                </div>
-
-                <div className="form-group full-width" style={{ marginBottom: 16 }}>
-                  <label className="form-label">Syllabus Document Title *</label>
-                  <input
-                    className="form-input"
-                    required
-                    value={form.title}
-                    onChange={e => setF('title', e.target.value)}
-                    placeholder="e.g. DG NCC B-Certificate Army Wing Revised Syllabus 2026-2027"
-                  />
-                </div>
-
-                {/* File Attachment */}
-                <div className="form-group full-width">
-                  <label className="form-label">Syllabus PDF File *</label>
-                  <div className="upload-mode-toggle" style={{ marginBottom: 12 }}>
-                    <button
-                      type="button"
-                      className={`upload-mode-btn${uploadMode === 'file' ? ' active' : ''}`}
-                      onClick={() => setUploadMode('file')}>
-                      📁 Upload PDF from Computer
-                    </button>
-                    <button
-                      type="button"
-                      className={`upload-mode-btn${uploadMode === 'url' ? ' active' : ''}`}
-                      onClick={() => setUploadMode('url')}>
-                      🔗 Or Provide Google Drive / Web Link
-                    </button>
-                  </div>
-
-                  {uploadMode === 'file' ? (
-                    <div>
-                      {selectedFile ? (
-                        <div className="file-selected-box">
-                          <div className="file-selected-left">
-                            <span className="file-selected-icon">📄</span>
-                            <div>
-                              <div className="file-selected-name">{selectedFile.name}</div>
-                              <div className="file-selected-size">
-                                Size: {formatBytes(selectedFile.size)} • Ready to publish
-                              </div>
+                    {selectedFile ? (
+                      <div className="file-selected-box">
+                        <div className="file-selected-left">
+                          <span className="file-selected-icon">📄</span>
+                          <div>
+                            <div className="file-selected-name">{selectedFile.name}</div>
+                            <div className="file-selected-size">
+                              Size: {formatBytes(selectedFile.size)} • Ready to publish
                             </div>
                           </div>
-                          <button
-                            type="button"
-                            className="btn-remove-file"
-                            onClick={() => setSelectedFile(null)}>
-                            ✕ Change File
-                          </button>
                         </div>
-                      ) : (
-                        <label className="file-dropzone">
-                          <input
-                            type="file"
-                            accept=".pdf,.doc,.docx"
-                            style={{ display: 'none' }}
-                            onChange={handleFileChange}
-                          />
-                          <span className="file-dropzone-icon">📤</span>
-                          <div className="file-dropzone-text">Click here to browse Syllabus PDF from your computer</div>
-                          <div className="file-dropzone-sub">Supported format: PDF up to 25 MB</div>
-                        </label>
-                      )}
-                    </div>
-                  ) : (
-                    <div>
-                      <input
-                        className="form-input"
-                        type="url"
-                        required={uploadMode === 'url'}
-                        value={form.fileUrl}
-                        onChange={e => setF('fileUrl', e.target.value)}
-                        placeholder="https://drive.google.com/file/... or https://..."
-                      />
-                    </div>
-                  )}
-                </div>
-              </div>
-            ) : (
-              /* ── Form B: Detailed Subject Study Material Form ── */
-              <div className="form-grid">
-                <div className="form-group full-width">
-                  <label className="form-label">Document Title *</label>
-                  <input
-                    className="form-input"
-                    required
-                    value={form.title}
-                    onChange={e => setF('title', e.target.value)}
-                    placeholder="e.g. 7.62mm SLR Handling & Firing Manual"
-                  />
-                </div>
-
-                <div className="form-group full-width">
-                  <label className="form-label">NCC Subject *</label>
-                  <select
-                    className="form-select"
-                    required
-                    value={form.subjectCode}
-                    onChange={e => setF('subjectCode', e.target.value)}>
-                    <optgroup label="Part I: Common Subjects">
-                      {NCC_COMMON_SUBJECTS.map(s => (
-                        <option key={s.code} value={s.code}>{s.name}</option>
-                      ))}
-                    </optgroup>
-                    <optgroup label="Part II: Specialised Army Wing Subjects">
-                      {NCC_SPECIALISED_SUBJECTS.map(s => (
-                        <option key={s.code} value={s.code}>{s.name}</option>
-                      ))}
-                    </optgroup>
-                  </select>
-                </div>
-
-                <div className="form-group full-width">
-                  <label className="form-label">Target Cadets / Examination</label>
-                  <select
-                    className="form-select"
-                    value={
-                      form.targetYear === '1' ? '1'
-                      : form.targetYear === '2' ? '2'
-                      : form.targetYear === '3' ? '3'
-                      : 'all'
-                    }
-                    onChange={e => {
-                      const val = e.target.value;
-                      if (val === '1') {
-                        setForm(prev => ({ ...prev, targetYear: '1', targetCert: 'all' }));
-                      } else if (val === '2') {
-                        setForm(prev => ({ ...prev, targetYear: '2', targetCert: 'B' }));
-                      } else if (val === '3') {
-                        setForm(prev => ({ ...prev, targetYear: '3', targetCert: 'C' }));
-                      } else {
-                        setForm(prev => ({ ...prev, targetYear: 'all', targetCert: 'all' }));
-                      }
-                    }}>
-                    <option value="all">All Cadets (1st, 2nd & 3rd Year)</option>
-                    <option value="1">1st Year Cadets (Basic Induction Training)</option>
-                    <option value="2">2nd Year Cadets (B-Certificate Examination)</option>
-                    <option value="3">3rd Year Cadets (C-Certificate Examination)</option>
-                  </select>
-                </div>
-
-                <div className="form-group full-width">
-                  <label className="form-label">Topic / Chapter Name (Optional)</label>
-                  <input
-                    className="form-input"
-                    value={form.topic}
-                    onChange={e => setF('topic', e.target.value)}
-                    placeholder="e.g. Chapter 4: Stripping, Assembling & Safety (or leave blank for full subject notes)"
-                  />
-                </div>
-
-                <div className="form-group full-width" style={{ marginTop: 6 }}>
-                  <label className="form-label">Attachment Source *</label>
-
-                  <div className="upload-mode-toggle" style={{ marginBottom: 12 }}>
-                    <button
-                      type="button"
-                      className={`upload-mode-btn${uploadMode === 'file' ? ' active' : ''}`}
-                      onClick={() => setUploadMode('file')}>
-                      📁 Upload Document from Computer
-                    </button>
-                    <button
-                      type="button"
-                      className={`upload-mode-btn${uploadMode === 'url' ? ' active' : ''}`}
-                      onClick={() => setUploadMode('url')}>
-                      🔗 Or Provide Google Drive / External Link
-                    </button>
+                        <button type="button" className="btn-remove-file" onClick={() => setSelectedFile(null)}>
+                          ✕ Change File
+                        </button>
+                      </div>
+                    ) : (
+                      <label className="file-dropzone">
+                        <input
+                          type="file"
+                          accept=".pdf,.doc,.docx"
+                          style={{ display: 'none' }}
+                          onChange={handleFileChange}
+                        />
+                        <span className="file-dropzone-icon">📤</span>
+                        <div className="file-dropzone-text">Click here to browse Syllabus PDF from your computer</div>
+                        <div className="file-dropzone-sub">Supported format: PDF up to 25 MB</div>
+                      </label>
+                    )}
                   </div>
-
-                  {uploadMode === 'file' ? (
-                    <div>
-                      {selectedFile ? (
-                        <div className="file-selected-box">
-                          <div className="file-selected-left">
-                            <span className="file-selected-icon">📄</span>
-                            <div>
-                              <div className="file-selected-name">{selectedFile.name}</div>
-                              <div className="file-selected-size">
-                                Size: {formatBytes(selectedFile.size)} • Ready to upload
-                              </div>
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            className="btn-remove-file"
-                            onClick={() => setSelectedFile(null)}>
-                            ✕ Change File
-                          </button>
-                        </div>
-                      ) : (
-                        <label className="file-dropzone">
-                          <input
-                            type="file"
-                            accept=".pdf,.doc,.docx,.ppt,.pptx"
-                            style={{ display: 'none' }}
-                            onChange={handleFileChange}
-                          />
-                          <span className="file-dropzone-icon">📤</span>
-                          <div className="file-dropzone-text">Click here to browse Document from your computer</div>
-                          <div className="file-dropzone-sub">Supported formats: PDF, Word (.docx), PowerPoint (.pptx) up to 25 MB</div>
-                        </label>
-                      )}
-                    </div>
-                  ) : (
-                    <div>
-                      <input
-                        className="form-input"
-                        type="url"
-                        required={uploadMode === 'url'}
-                        value={form.fileUrl}
-                        onChange={e => setF('fileUrl', e.target.value)}
-                        placeholder="https://drive.google.com/file/... or https://..."
-                      />
-                    </div>
-                  )}
-                </div>
+                ) : (
+                  <input
+                    className="form-input"
+                    type="url"
+                    required={uploadMode === 'url'}
+                    value={form.fileUrl}
+                    onChange={e => setF('fileUrl', e.target.value)}
+                    placeholder="https://drive.google.com/file/... or https://..."
+                  />
+                )}
               </div>
-            )}
+            </div>
 
             <div className="modal-footer" style={{ marginTop: 20 }}>
               <button
@@ -834,7 +1051,7 @@ function ResourcesTab({ onBanner }) {
                 ) : saving ? (
                   <><Spinner sm /> Saving…</>
                 ) : (
-                  modalMode === 'syllabus' ? '📜 Publish Official Syllabus' : '⬆ Upload Study Material'
+                  '📜 Publish Official Syllabus'
                 )}
               </button>
             </div>
@@ -884,7 +1101,35 @@ function QuestionBankTab({ onBanner }) {
   const [showManual, setShowManual] = useState(false);
   const [showBulk, setShowBulk] = useState(false);
   const [showAI, setShowAI] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const [diffFilterOpen, setDiffFilterOpen] = useState(false);
+  const toolsRef = useRef(null);
+  const diffFilterRef = useRef(null);
   const [editQ, setEditQ] = useState(null);
+
+  useEffect(() => {
+    if (!toolsOpen && !diffFilterOpen) return undefined;
+    const handleOutside = (e) => {
+      if (toolsRef.current && !toolsRef.current.contains(e.target)) {
+        setToolsOpen(false);
+      }
+      if (diffFilterRef.current && !diffFilterRef.current.contains(e.target)) {
+        setDiffFilterOpen(false);
+      }
+    };
+    const handleEsc = (e) => {
+      if (e.key === 'Escape') {
+        setToolsOpen(false);
+        setDiffFilterOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [toolsOpen, diffFilterOpen]);
   const [form, setForm] = useState(EMPTY_Q_FORM);
   const [saving, setSaving] = useState(false);
 
@@ -894,25 +1139,56 @@ function QuestionBankTab({ onBanner }) {
   const [bulkFile, setBulkFile] = useState(null);
   const [importing, setImporting] = useState(false);
 
-  // AI generator state
-  const [availableResources, setAvailableResources] = useState([]);
+  // AI generator state (Preview -> Save to Bank)
+  const [syllabusSubjects, setSyllabusSubjects] = useState([]);
   const [aiForm, setAiForm] = useState({
-    resourceId: 'none',
-    subject: NCC_SUBJECTS[0],
+    subjectCode: 'N',
+    targetYear: 'all',
     cert: 'All',
+    difficulty: 'mixed',
     count: 5,
+    focusNote: '',
   });
+  const [aiTopicCodes, setAiTopicCodes] = useState([]);
   const [aiLoading, setAiLoading] = useState(false);
   const [aiResults, setAiResults] = useState([]);
+  const [aiSelectedIdx, setAiSelectedIdx] = useState([]);
+  const [aiSavingBank, setAiSavingBank] = useState(false);
+
+  // Redundancy Summary Modal state
+  const [showRedundancy, setShowRedundancy] = useState(false);
+  const [redundancyLoading, setRedundancyLoading] = useState(false);
+  const [redundancyData, setRedundancyData] = useState({ totalScanned: 0, redundantPairsCount: 0, pairs: [] });
 
   const openAIModal = async () => {
     setAiResults([]);
+    setAiSelectedIdx([]);
     setShowAI(true);
     try {
-      const resData = await learningApi.getResources({ limit: 50 });
-      setAvailableResources(safeArray(resData, 'resources'));
+      const sylRes = await learningApi.getSyllabusSubjects();
+      const list = Array.isArray(sylRes) ? sylRes : sylRes.data || [];
+      setSyllabusSubjects(list);
+      const currentSubj = list.find((s) => s.subjectCode === aiForm.subjectCode) || list[0];
+      if (currentSubj) {
+        const uploaded = (currentSubj.topics || []).filter((t) => Boolean(t.r2Key)).map((t) => t.topicCode);
+        setAiForm((p) => ({ ...p, subjectCode: currentSubj.subjectCode }));
+        setAiTopicCodes(uploaded);
+      }
     } catch {
       // non-critical
+    }
+  };
+
+  const openRedundancyModal = async () => {
+    setShowRedundancy(true);
+    setRedundancyLoading(true);
+    try {
+      const res = await learningApi.checkQuestionRedundancy(filterSubject !== 'All' ? filterSubject : 'all');
+      setRedundancyData(res.data || res);
+    } catch (err) {
+      onBanner('error', err.message);
+    } finally {
+      setRedundancyLoading(false);
     }
   };
 
@@ -1008,20 +1284,51 @@ function QuestionBankTab({ onBanner }) {
   const handleGenerate = async () => {
     setAiLoading(true);
     setAiResults([]);
+    setAiSelectedIdx([]);
     try {
-      const selectedSubjCode = ALL_NCC_SUBJECTS.find(s => s.name === aiForm.subject)?.code || 'NCC_GEN';
-      const data = await learningApi.generateAIQuestions({
-        resourceId: aiForm.resourceId !== 'none' ? aiForm.resourceId : undefined,
-        subjectCode: selectedSubjCode,
+      const res = await learningApi.generateAIQuestions({
+        subjectCode: aiForm.subjectCode,
+        topicCodes: aiTopicCodes,
+        targetYear: aiForm.targetYear,
         targetCert: aiForm.cert === 'All' ? 'both' : aiForm.cert,
+        difficulty: aiForm.difficulty,
         count: aiForm.count,
+        focusNote: aiForm.focusNote,
+        saveToBank: false,
       });
-      const generatedList = Array.isArray(data) ? data : data.questions || [];
+      const payload = res.data || res;
+      const generatedList = Array.isArray(payload) ? payload : payload.questions || [];
       setAiResults(generatedList);
-      onBanner('success', data.message || `Generated & added ${generatedList.length} verified questions to bank!`);
+      setAiSelectedIdx(
+        generatedList.map((q, idx) => (!q.isRedundant ? idx : -1)).filter((idx) => idx >= 0)
+      );
+      onBanner('success', res.message || `Drafted ${generatedList.length} MCQs for preview.`);
+    } catch (err) {
+      onBanner('error', err.message);
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
+  const handleSaveAiDraftsToBank = async () => {
+    const selected = aiResults.filter((_, idx) => aiSelectedIdx.includes(idx));
+    if (selected.length === 0) {
+      onBanner('error', 'Select at least 1 drafted question to save.');
+      return;
+    }
+    setAiSavingBank(true);
+    try {
+      await learningApi.bulkCreateQuestions(selected);
+      onBanner('success', `Saved ${selected.length} drafted MCQ(s) to Question Bank!`);
+      setShowAI(false);
+      setAiResults([]);
+      setAiSelectedIdx([]);
       load();
-    } catch (err) { onBanner('error', err.message); }
-    finally { setAiLoading(false); }
+    } catch (err) {
+      onBanner('error', err.message);
+    } finally {
+      setAiSavingBank(false);
+    }
   };
 
   // Sample templates download
@@ -1124,31 +1431,120 @@ function QuestionBankTab({ onBanner }) {
     <div>
       {/* Toolbar */}
       <div className="tab-section-header">
-        <div className="tab-toolbar" style={{ marginBottom: 0, flex: 1, flexWrap: 'wrap' }}>
-          <input className="search-input" placeholder="🔍 Search questions…" value={search}
+        <div className="tab-toolbar qbank-toolbar" style={{ marginBottom: 0, flex: 1, flexWrap: 'wrap' }}>
+          <input className="search-input qbank-search-input" placeholder="🔍 Search questions…" value={search}
             onChange={e => setSearch(e.target.value)} />
-          <select className="filter-select" value={filterSubject}
+          <select className="filter-select qbank-subject-select" value={filterSubject}
             onChange={e => setFilterSubject(e.target.value)}>
             <option value="All">All Subjects</option>
-            {NCC_SUBJECTS.map(s => <option key={s} value={s}>{s}</option>)}
+            <optgroup label="Part I: Common Subjects">
+              {NCC_COMMON_SUBJECTS.map(s => <option key={s.code} value={s.code}>{s.name}</option>)}
+            </optgroup>
+            <optgroup label="Part II: Specialised Army Wing">
+              {NCC_SPECIALISED_SUBJECTS.map(s => <option key={s.code} value={s.code}>{s.name}</option>)}
+            </optgroup>
           </select>
-          <div className="filter-btn-group">
-            {['All', ...DIFFICULTIES].map(d => (
-              <button key={d} className={`filter-btn${filterDiff === d ? ' active' : ''}`}
-                onClick={() => setFilterDiff(d)}>{d}</button>
-            ))}
+
+          <div className="qbank-filter-wrap" ref={diffFilterRef}>
+            <button
+              type="button"
+              className={`qbank-filter-icon-btn${filterDiff !== 'All' ? ' active' : ''}`}
+              onClick={() => setDiffFilterOpen((prev) => !prev)}
+              title="Filter by Difficulty"
+              aria-expanded={diffFilterOpen}
+              aria-label="Filter by Difficulty"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+              </svg>
+              <span>{filterDiff === 'All' ? 'Filter' : filterDiff}</span>
+            </button>
+
+            {diffFilterOpen && (
+              <div className="qbank-filter-menu" role="menu">
+                {['All', ...DIFFICULTIES].map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+                    role="menuitem"
+                    className={`qbank-filter-option${filterDiff === d ? ' active' : ''}`}
+                    onClick={() => {
+                      setFilterDiff(d);
+                      setDiffFilterOpen(false);
+                    }}
+                  >
+                    <span>{d === 'All' ? 'All Difficulties' : d}</span>
+                    {filterDiff === d && <span aria-hidden="true">✓</span>}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         </div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button className="btn-primary" onClick={() => { setEditQ(null); setForm(EMPTY_Q_FORM); setShowManual(true); }}>
-            ➕ Add Single MCQ
+        <div className="qbank-tools-wrap" ref={toolsRef}>
+          <button
+            type="button"
+            className="btn-primary qbank-tools-btn"
+            onClick={() => setToolsOpen((prev) => !prev)}
+            aria-expanded={toolsOpen}
+          >
+            Tools <span className="qbank-tools-caret" aria-hidden="true">▾</span>
           </button>
-          <button className="btn-secondary" onClick={() => setShowBulk(true)}>
-            📁 Bulk Import (JSON/CSV)
-          </button>
-          <button className="btn-secondary" onClick={openAIModal}>
-            ⚡ AI Question Generator
-          </button>
+
+          {toolsOpen && (
+            <div className="qbank-tools-menu" role="menu">
+              <button
+                type="button"
+                className="qbank-tools-item"
+                role="menuitem"
+                onClick={() => {
+                  setToolsOpen(false);
+                  setEditQ(null);
+                  setForm(EMPTY_Q_FORM);
+                  setShowManual(true);
+                }}
+              >
+                <span>➕</span>
+                <span>Add Single MCQ</span>
+              </button>
+              <button
+                type="button"
+                className="qbank-tools-item"
+                role="menuitem"
+                onClick={() => {
+                  setToolsOpen(false);
+                  setShowBulk(true);
+                }}
+              >
+                <span>📁</span>
+                <span>Bulk Import (CSV / JSON)</span>
+              </button>
+              <button
+                type="button"
+                className="qbank-tools-item ai-item"
+                role="menuitem"
+                onClick={() => {
+                  setToolsOpen(false);
+                  openAIModal();
+                }}
+              >
+                <span>⚡</span>
+                <span>Draft via Sarthi AI</span>
+              </button>
+              <button
+                type="button"
+                className="qbank-tools-item"
+                role="menuitem"
+                onClick={() => {
+                  setToolsOpen(false);
+                  openRedundancyModal();
+                }}
+              >
+                <span>🔍</span>
+                <span>Check Redundancy</span>
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
@@ -1158,7 +1554,11 @@ function QuestionBankTab({ onBanner }) {
       ) : questions.length === 0 ? (
         <div className="empty-state">
           <div className="empty-state-icon">🎯</div>
-          <div className="empty-state-text">No questions yet in bank. Import in bulk, generate with AI, or add manually.</div>
+          <div className="empty-state-text">
+            {filterSubject !== 'All' || filterDiff !== 'All' || search.trim()
+              ? `No questions found${filterSubject !== 'All' ? ` for ${ALL_NCC_SUBJECTS.find(s => s.code === filterSubject)?.name || filterSubject}` : ''}${filterDiff !== 'All' ? ` (${filterDiff})` : ''}. Use Tools to add or draft via Sarthi AI.`
+              : 'No questions yet in bank. Use Tools to add, import, or draft via Sarthi AI.'}
+          </div>
         </div>
       ) : (
         <div className="qbank-table-wrap">
@@ -1167,8 +1567,6 @@ function QuestionBankTab({ onBanner }) {
               <tr>
                 <th>#</th>
                 <th>Question</th>
-                <th>Subject</th>
-                <th>Difficulty</th>
                 <th>Ans</th>
                 <th>Marks</th>
                 <th>Cert</th>
@@ -1187,15 +1585,29 @@ function QuestionBankTab({ onBanner }) {
                       </div>
                     )}
                   </td>
-                  <td><span className="badge badge-navy" style={{ fontSize: '0.68rem' }}>{q.subjectName || q.subject || q.subjectCode}</span></td>
-                  <td>{difficultyBadge(q.difficulty ? q.difficulty.charAt(0).toUpperCase() + q.difficulty.slice(1) : 'Medium')}</td>
                   <td><span className="badge badge-green">{q.correctOption || q.correctAnswer}</span></td>
                   <td style={{ fontWeight: 700 }}>{q.marks || 1}</td>
                   <td>{certBadge(q.targetCert || 'All')}</td>
                   <td>
                     <div className="action-cell">
-                      <button className="btn-icon" onClick={() => openEdit(q)}>✏ Edit</button>
-                      <button className="btn-danger" onClick={() => handleDelete(q._id)}>🗑</button>
+                      <button
+                        type="button"
+                        className="btn-icon-plain"
+                        onClick={() => openEdit(q)}
+                        title="Edit Question"
+                        aria-label="Edit Question"
+                      >
+                        ✏️
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-icon-plain"
+                        onClick={() => handleDelete(q._id)}
+                        title="Delete Question"
+                        aria-label="Delete Question"
+                      >
+                        🗑️
+                      </button>
                     </div>
                   </td>
                 </tr>
@@ -1357,118 +1769,236 @@ function QuestionBankTab({ onBanner }) {
         </Modal>
       )}
 
-      {/* ── 3. AI Question Generator Modal ── */}
-      {showAI && (
-        <Modal title="⚡ AI Question Generator" large onClose={() => { setShowAI(false); setAiResults([]); }}>
-          <div className="form-grid">
-            {/* Source Study Material Selector */}
-            <div className="form-group full-width">
-              <label className="form-label">Source Study Material (Uploaded in Tab 1) *</label>
-              <select
-                className="form-select"
-                value={aiForm.resourceId}
-                onChange={e => {
-                  const rId = e.target.value;
-                  const chosenRes = availableResources.find(r => r._id === rId);
-                  setAiForm(p => ({
-                    ...p,
-                    resourceId: rId,
-                    subject: chosenRes?.subjectName || chosenRes?.subjectCode || p.subject,
-                    cert: chosenRes?.targetCert && chosenRes.targetCert !== 'all' ? chosenRes.targetCert : p.cert,
-                  }));
-                }}>
-                <option value="none">🌐 General DG NCC Syllabus Standards</option>
-                {availableResources.length > 0 && (
-                  <optgroup label="Uploaded Study Materials & Handbooks">
-                    {availableResources.map(r => (
-                      <option key={r._id} value={r._id}>
-                        📄 {r.title} ({r.subjectName || r.subjectCode || 'General'})
-                      </option>
-                    ))}
+      {/* ── 3. Sarthi AI Question Drafter Modal (Preview -> Save) ── */}
+      {showAI && (() => {
+        const activeSylSubj = syllabusSubjects.find((s) => s.subjectCode === aiForm.subjectCode);
+        const uploadedTopics = (activeSylSubj?.topics || []).filter((t) => Boolean(t.r2Key));
+
+        return (
+          <Modal title="⚡ Sarthi AI — Question Drafter" large onClose={() => { setShowAI(false); setAiResults([]); }}>
+            <div className="form-grid">
+              <div className="form-group">
+                <label className="form-label">Subject *</label>
+                <select
+                  className="form-select"
+                  value={aiForm.subjectCode}
+                  onChange={(e) => {
+                    const code = e.target.value;
+                    const found = syllabusSubjects.find((s) => s.subjectCode === code);
+                    const up = (found?.topics || []).filter((t) => Boolean(t.r2Key)).map((t) => t.topicCode);
+                    setAiForm((p) => ({ ...p, subjectCode: code }));
+                    setAiTopicCodes(up);
+                  }}>
+                  <optgroup label="Part I: Common Subjects (13)">
+                    {NCC_COMMON_SUBJECTS.map((s) => <option key={s.code} value={s.code}>{s.name}</option>)}
                   </optgroup>
+                  <optgroup label="Part II: Specialised Army Wing (6)">
+                    {NCC_SPECIALISED_SUBJECTS.map((s) => <option key={s.code} value={s.code}>{s.name}</option>)}
+                  </optgroup>
+                </select>
+              </div>
+
+              <div className="form-group">
+                <label className="form-label">Target Year / Batch</label>
+                <select
+                  className="form-select"
+                  value={aiForm.targetYear}
+                  onChange={(e) => setAiForm((p) => ({ ...p, targetYear: e.target.value }))}>
+                  <option value="all">All Years</option>
+                  <option value="1">1st Year (Induction)</option>
+                  <option value="2">2nd Year (B-Cert)</option>
+                  <option value="3">3rd Year (C-Cert)</option>
+                </select>
+              </div>
+
+              <div className="form-group">
+                <label className="form-label">Difficulty</label>
+                <select
+                  className="form-select"
+                  value={aiForm.difficulty}
+                  onChange={(e) => setAiForm((p) => ({ ...p, difficulty: e.target.value }))}>
+                  <option value="mixed">Mixed (Easy / Medium / Hard)</option>
+                  <option value="easy">Easy</option>
+                  <option value="medium">Medium</option>
+                  <option value="hard">Hard</option>
+                </select>
+              </div>
+
+              <div className="form-group">
+                <label className="form-label">Number of MCQs (1–15)</label>
+                <input
+                  className="form-input"
+                  type="number"
+                  min="1"
+                  max="15"
+                  value={aiForm.count}
+                  onChange={(e) => setAiForm((p) => ({ ...p, count: Number(e.target.value) }))}
+                />
+              </div>
+
+              <div className="form-group full-width">
+                <label className="form-label">
+                  Uploaded Topic PDFs for This Subject ({uploadedTopics.length} available)
+                </label>
+                {uploadedTopics.length > 0 ? (
+                  <div className="syl-ai-topic-checklist">
+                    {uploadedTopics.map((t) => {
+                      const checked = aiTopicCodes.includes(t.topicCode);
+                      return (
+                        <label key={t.topicCode} className="syl-ai-topic-item">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() =>
+                              setAiTopicCodes((prev) =>
+                                checked ? prev.filter((c) => c !== t.topicCode) : [...prev, t.topicCode]
+                              )
+                            }
+                          />
+                          <span>{t.title}</span>
+                          <span className="badge badge-blue" style={{ marginLeft: 'auto' }}>{t.targetYear}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div style={{ fontSize: '0.78rem', color: '#64748b', background: '#f8fafc', padding: '10px 12px', borderRadius: 8, border: '1px solid #e2e8f0' }}>
+                    No PDFs uploaded yet for this subject — Sarthi AI will draft from official DG NCC Syllabus standards.
+                  </div>
                 )}
-              </select>
-              <span style={{ fontSize: '0.76rem', color: '#1a237e', display: 'block', marginTop: 4, fontWeight: 600 }}>
-                {aiForm.resourceId !== 'none'
-                  ? `⚡ Questions will be extracted directly from "${availableResources.find(r => r._id === aiForm.resourceId)?.title}".`
-                  : '⚡ Questions will be generated from the official DG NCC syllabus standard.'}
-              </span>
+              </div>
+
+              <div className="form-group full-width">
+                <label className="form-label">Topic / Chapter Focus (Optional, max 200 chars)</label>
+                <input
+                  className="form-input"
+                  maxLength={200}
+                  value={aiForm.focusNote}
+                  onChange={(e) => setAiForm((p) => ({ ...p, focusNote: e.target.value }))}
+                  placeholder="e.g. Focus on .22 Rifle safety precautions and firing positions"
+                />
+              </div>
             </div>
 
-            <div className="form-group">
-              <label className="form-label">Subject</label>
-              <select className="form-select" value={aiForm.subject}
-                disabled={aiForm.resourceId !== 'none'}
-                onChange={e => setAiForm(p => ({ ...p, subject: e.target.value }))}>
-                {NCC_SUBJECTS.map(s => <option key={s} value={s}>{s}</option>)}
-              </select>
+            <div style={{ marginTop: 14, display: 'flex', gap: 10 }}>
+              <button className="btn-primary" onClick={handleGenerate} disabled={aiLoading}>
+                {aiLoading ? <><Spinner sm /> Drafting Preview…</> : '⚡ Draft Questions'}
+              </button>
             </div>
-            <div className="form-group">
-              <label className="form-label">Target Certificate</label>
-              <select className="form-select" value={aiForm.cert}
-                disabled={aiForm.resourceId !== 'none'}
-                onChange={e => setAiForm(p => ({ ...p, cert: e.target.value }))}>
-                {CERT_OPTIONS.map(c => <option key={c} value={c}>{c === 'All' ? 'All (B & C)' : `${c}-Cert`}</option>)}
-              </select>
-            </div>
-            <div className="form-group">
-              <label className="form-label">Number of Questions (1–10)</label>
-              <input className="form-input" type="number" min="1" max="10"
-                value={aiForm.count}
-                onChange={e => setAiForm(p => ({ ...p, count: Number(e.target.value) }))} />
-            </div>
-          </div>
-          <div style={{ marginTop: 16, display: 'flex', gap: 10 }}>
-            <button className="btn-primary" onClick={handleGenerate} disabled={aiLoading}>
-              {aiLoading ? <><Spinner sm /> Generating…</> : '⚡ Generate Questions'}
-            </button>
-          </div>
-          {aiResults.length > 0 && (
-            <>
-              <div style={{ marginTop: 20 }}>
-                <div style={{ fontWeight: 700, color: '#16a34a', marginBottom: 10, fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <span>✓</span>
-                  <span>Generated and added {aiResults.length} question{aiResults.length !== 1 ? 's' : ''} to Bank:</span>
-                </div>
-                <div className="ai-generated-list">
-                  {aiResults.map((q, i) => (
-                    <div key={i} className="ai-question-preview">
-                      <div className="q-text">{i + 1}. {q.questionText}</div>
-                      {q.options && (
-                        <div className="q-options">
-                          {Array.isArray(q.options)
-                            ? q.options.map(o => (
-                              <span key={o.id} style={{ marginRight: 12 }}>{o.id}. {o.text}</span>
-                            ))
-                            : Object.entries(q.options).map(([k, v]) => (
-                              <span key={k} style={{ marginRight: 12 }}>{k}. {v}</span>
-                            ))}
+
+            {aiResults.length > 0 && (
+              <>
+                <div style={{ marginTop: 18 }}>
+                  <div style={{ fontWeight: 700, color: '#0f172a', marginBottom: 8, fontSize: '0.88rem' }}>
+                    Preview Drafts ({aiSelectedIdx.length} of {aiResults.length} selected to save):
+                  </div>
+                  <div className="ai-generated-list">
+                    {aiResults.map((q, i) => {
+                      const isChecked = aiSelectedIdx.includes(i);
+                      return (
+                        <div key={i} className="ai-question-preview">
+                          <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, cursor: 'pointer' }}>
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              onChange={() =>
+                                setAiSelectedIdx((prev) =>
+                                  isChecked ? prev.filter((idx) => idx !== i) : [...prev, i]
+                                )
+                              }
+                            />
+                            <div style={{ flex: 1 }}>
+                              <div className="q-text">
+                                {i + 1}. {q.questionText}
+                                {q.isRedundant && (
+                                  <span className="badge badge-gold" style={{ marginLeft: 8 }}>
+                                    ⚠️ {q.similarityPct}% similar to existing
+                                  </span>
+                                )}
+                              </div>
+                              {q.options && (
+                                <div className="q-options">
+                                  {Array.isArray(q.options)
+                                    ? q.options.map(o => <span key={o.id} style={{ marginRight: 12 }}>{o.id}. {o.text}</span>)
+                                    : Object.entries(q.options).map(([k, v]) => <span key={k} style={{ marginRight: 12 }}>{k}. {v}</span>)}
+                                </div>
+                              )}
+                              <div className="q-answer">✓ Correct: {q.correctOption || q.correctAnswer} • {q.difficulty}</div>
+                            </div>
+                          </label>
                         </div>
-                      )}
-                      <div className="q-answer">✓ Correct Answer: {q.correctOption || q.correctAnswer}</div>
+                      );
+                    })}
+                  </div>
+                </div>
+                <div className="modal-footer">
+                  <button type="button" className="btn-secondary" onClick={() => setShowAI(false)}>Cancel</button>
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    disabled={aiSavingBank || aiSelectedIdx.length === 0}
+                    onClick={handleSaveAiDraftsToBank}>
+                    {aiSavingBank ? 'Saving…' : `✓ Save ${aiSelectedIdx.length} to Question Bank`}
+                  </button>
+                </div>
+              </>
+            )}
+
+            {!aiResults.length && (
+              <div className="modal-footer">
+                <button className="btn-secondary" onClick={() => setShowAI(false)}>Close</button>
+              </div>
+            )}
+          </Modal>
+        );
+      })()}
+
+      {/* ── 4. 0-Token Redundancy Check Modal ── */}
+      {showRedundancy && (
+        <Modal title="🔍 Question Bank Redundancy Summary (0 AI Tokens)" large onClose={() => setShowRedundancy(false)}>
+          {redundancyLoading ? (
+            <div className="loading-row"><Spinner /> Scanning questions…</div>
+          ) : (
+            <div>
+              <p style={{ fontSize: '0.86rem', color: '#334155', marginTop: 0 }}>
+                Scanned <strong>{redundancyData.totalScanned}</strong> question(s). Found{' '}
+                <strong>{redundancyData.redundantPairsCount}</strong> near-duplicate pair(s) (≥75% overlap).
+              </p>
+              {redundancyData.pairs?.length > 0 ? (
+                <div className="ai-generated-list">
+                  {redundancyData.pairs.map((p, idx) => (
+                    <div key={idx} className="ai-question-preview">
+                      <div style={{ fontWeight: 700, color: '#b45309', fontSize: '0.78rem', marginBottom: 4 }}>
+                        {p.similarityPct}% Similar ({p.questionA.subjectCode})
+                      </div>
+                      <div style={{ fontSize: '0.83rem', marginBottom: 4 }}>A: {p.questionA.questionText}</div>
+                      <div style={{ fontSize: '0.83rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                        <span>B: {p.questionB.questionText}</span>
+                        <button
+                          type="button"
+                          className="btn-danger"
+                          style={{ padding: '3px 8px', fontSize: '0.74rem', flexShrink: 0 }}
+                          onClick={async () => {
+                            await learningApi.deleteQuestion(p.questionB._id);
+                            openRedundancyModal();
+                            load();
+                          }}>
+                          Delete B
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>
-              </div>
-              <div className="modal-footer">
-                <button
-                  type="button"
-                  className="btn-primary"
-                  onClick={() => {
-                    setShowAI(false);
-                    setAiResults([]);
-                    load();
-                  }}>
-                  ✓ Done & View in Bank
-                </button>
-              </div>
-            </>
-          )}
-          {!aiResults.length && (
-            <div className="modal-footer">
-              <button className="btn-secondary" onClick={() => setShowAI(false)}>Close</button>
+              ) : (
+                <div style={{ padding: 16, background: '#f0fdf4', borderRadius: 8, color: '#166534', fontSize: '0.86rem' }}>
+                  ✓ No near-duplicate questions found!
+                </div>
+              )}
             </div>
           )}
+          <div className="modal-footer">
+            <button type="button" className="btn-secondary" onClick={() => setShowRedundancy(false)}>Close</button>
+          </div>
         </Modal>
       )}
     </div>
@@ -1572,6 +2102,14 @@ function TestsTab({ onBanner }) {
   const [selectedQIds, setSelectedQIds] = useState([]);
   const [showClusterPicker, setShowClusterPicker] = useState(false);
 
+  // 40/40/20 difficulty mix, Sarthi AI Preview & CSV Import in TestsTab
+  const [difficultyMix, setDifficultyMix] = useState({ easy: 40, medium: 40, hard: 20 });
+  const [aiPreviewList, setAiPreviewList] = useState([]);
+  const [aiPreviewSelected, setAiPreviewSelected] = useState([]);
+  const [aiDrafting, setAiDrafting] = useState(false);
+  const [csvQuestions, setCsvQuestions] = useState([]);
+  const [csvFileName, setCsvFileName] = useState('');
+
   const load = useCallback(async () => {
     setLoading(true);
     try {
@@ -1587,6 +2125,11 @@ function TestsTab({ onBanner }) {
     setEditTest(null);
     setForm(EMPTY_TEST_FORM);
     setSelectedQIds([]);
+    setDifficultyMix({ easy: 40, medium: 40, hard: 20 });
+    setAiPreviewList([]);
+    setAiPreviewSelected([]);
+    setCsvQuestions([]);
+    setCsvFileName('');
     setShowClusterPicker(false);
     setShowCreate(true);
     loadBankQuestions();
@@ -1691,36 +2234,45 @@ function TestsTab({ onBanner }) {
 
       // Question source handling
       if (form.questionSource === 'ai_generate') {
-        const count = Number(form.aiCount) || 15;
-        const targetCodes = chosenCodes.length > 0 ? chosenCodes : ['NCC_GEN'];
-        const perSubject = Math.max(1, Math.ceil(count / targetCodes.length));
-        let allGenerated = [];
-
-        for (const code of targetCodes) {
-          if (allGenerated.length >= count) break;
-          const aiRes = await learningApi.generateAIQuestions({
-            count: Math.min(perSubject, count - allGenerated.length),
-            targetCert: form.targetCert === 'both' ? 'both' : form.targetCert,
-            subjectCode: code,
-          });
-          const list = Array.isArray(aiRes) ? aiRes : aiRes.questions || aiRes.data || [];
-          allGenerated.push(...list);
-        }
-
-        if (allGenerated.length > 0) {
-          finalQuestionIds = allGenerated.map(q => q._id);
+        const chosenAi = aiPreviewList.filter((_, idx) => aiPreviewSelected.includes(idx));
+        if (chosenAi.length > 0) {
+          finalQuestions = chosenAi;
         } else {
-          autoPopulateCount = count;
+          const count = Math.min(Number(form.aiCount) || 15, 20);
+          const targetCodes = chosenCodes.length > 0 ? chosenCodes : ['N'];
+          const perSubject = Math.max(1, Math.ceil(count / targetCodes.length));
+          let allGenerated = [];
+
+          for (const code of targetCodes) {
+            if (allGenerated.length >= count) break;
+            const aiRes = await learningApi.generateAIQuestions({
+              count: Math.min(perSubject, count - allGenerated.length),
+              targetCert: form.targetCert === 'both' ? 'both' : form.targetCert,
+              targetYear: form.targetYear,
+              subjectCode: code,
+              saveToBank: true,
+            });
+            const payloadData = aiRes.data || aiRes;
+            const list = Array.isArray(payloadData) ? payloadData : payloadData.questions || [];
+            allGenerated.push(...list);
+          }
+
+          if (allGenerated.length > 0) {
+            finalQuestionIds = allGenerated.map(q => q._id).filter(Boolean);
+            if (finalQuestionIds.length === 0) finalQuestions = allGenerated;
+          } else {
+            autoPopulateCount = count;
+          }
         }
-      } else if (form.questionSource === 'manual_select') {
-        if (selectedQIds.length === 0) {
-          onBanner('error', 'Please select at least 1 question from the list.');
+      } else if (form.questionSource === 'csv_import') {
+        if (csvQuestions.length === 0) {
+          onBanner('error', 'Please upload a valid CSV file with questions.');
           setSaving(false);
           return;
         }
-        finalQuestionIds = selectedQIds;
+        finalQuestions = csvQuestions;
       } else {
-        // Auto-pick from question bank
+        // Auto-pick from question bank (40/40/20 difficulty ratio)
         autoPopulateCount = Number(form.autoCount) || 20;
       }
 
@@ -1771,6 +2323,7 @@ function TestsTab({ onBanner }) {
           autoSubmitOnExpiry: form.autoSubmitOnExpiry,
         },
         autoPopulateCount,
+        difficultyMix: form.questionSource === 'bank_auto' ? difficultyMix : undefined,
         questionIds: finalQuestionIds,
         questions: finalQuestions,
       };
@@ -2293,137 +2846,250 @@ function TestsTab({ onBanner }) {
                 📋 Questions Source
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px', marginBottom: 14 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '10px', marginBottom: 14 }}>
                 <div
                   className={`category-pill${form.questionSource === 'bank_auto' ? ' active' : ''}`}
                   style={{ textAlign: 'center', padding: '10px 14px', borderRadius: '8px', cursor: 'pointer' }}
                   onClick={() => setF('questionSource', 'bank_auto')}>
-                  🎲 Auto-Pick from Bank
+                  🎲 Auto-Pick (Bank)
                 </div>
                 <div
                   className={`category-pill${form.questionSource === 'ai_generate' ? ' active' : ''}`}
                   style={{ textAlign: 'center', padding: '10px 14px', borderRadius: '8px', cursor: 'pointer' }}
                   onClick={() => setF('questionSource', 'ai_generate')}>
-                  🤖 Generate with AI
+                  ⚡ Draft via Sarthi AI
                 </div>
                 <div
-                  className={`category-pill${form.questionSource === 'manual_select' ? ' active' : ''}`}
+                  className={`category-pill${form.questionSource === 'csv_import' ? ' active' : ''}`}
                   style={{ textAlign: 'center', padding: '10px 14px', borderRadius: '8px', cursor: 'pointer' }}
-                  onClick={() => { setF('questionSource', 'manual_select'); loadBankQuestions(); }}>
-                  ☑️ Select Manually from Bank
+                  onClick={() => setF('questionSource', 'csv_import')}>
+                  📁 Import CSV
                 </div>
               </div>
 
-              {/* Mode A: Auto-pick */}
+              {/* Mode A: Auto-Pick (Bank) with 40/40/20 Difficulty Mix */}
               {form.questionSource === 'bank_auto' && (
                 <div style={{ background: '#f8fafc', padding: '14px 16px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                  <label className="form-label">Number of Questions to Auto-Select</label>
-                  <input
-                    className="form-input"
-                    type="number"
-                    min="5"
-                    max="100"
-                    value={form.autoCount}
-                    style={{ maxWidth: 140 }}
-                    onChange={e => setF('autoCount', e.target.value)}
-                  />
-                  <span style={{ fontSize: '0.78rem', color: '#1a237e', display: 'block', marginTop: 6, fontWeight: 600 }}>
-                    {form.scopeMode === 'full'
-                      ? `🎲 Auto-pulls a balanced mix across all 15 subjects matching ${form.targetCert === 'both' ? 'All Cadets' : `${form.targetCert}-Cert`}.`
-                      : form.scopeMode === 'cluster'
-                      ? `🎯 Auto-pulls a balanced distribution (~${Math.max(1, Math.round((Number(form.autoCount) || 20) / Math.max(1, form.selectedSubjects.length)))} questions per subject) across your ${form.selectedSubjects.length} selected subjects.`
-                      : `🎲 Auto-pulls questions strictly from ${ALL_NCC_SUBJECTS.find(s => s.code === form.subjectScope)?.name || form.subjectScope}.`}
-                  </span>
-                </div>
-              )}
-
-              {/* Mode B: AI Generate */}
-              {form.questionSource === 'ai_generate' && (
-                <div style={{ background: '#fffbeb', padding: '14px 16px', borderRadius: '8px', border: '1.5px solid #fde68a' }}>
-                  <label className="form-label" style={{ color: '#92400e' }}>
-                    Number of Authentic NCC Questions to Generate with AI
-                  </label>
-                  <input
-                    className="form-input"
-                    type="number"
-                    min="5"
-                    max="50"
-                    value={form.aiCount}
-                    style={{ maxWidth: 140 }}
-                    onChange={e => setF('aiCount', e.target.value)}
-                  />
-                  <span style={{ fontSize: '0.78rem', color: '#b45309', display: 'block', marginTop: 6 }}>
-                    {form.scopeMode === 'full'
-                      ? '⚡ AI generates official DG NCC curriculum questions covering Drill, WT, Map Reading & Leadership.'
-                      : form.scopeMode === 'cluster'
-                      ? `⚡ AI generates questions distributed across your ${form.selectedSubjects.length} selected subjects.`
-                      : `⚡ AI generates official curriculum questions specifically for ${ALL_NCC_SUBJECTS.find(s => s.code === form.subjectScope)?.name || form.subjectScope}.`}
-                  </span>
-                </div>
-              )}
-
-              {/* Mode C: Manual Select */}
-              {form.questionSource === 'manual_select' && (() => {
-                const filteredQuestions = form.scopeMode === 'full'
-                  ? bankQuestions
-                  : form.scopeMode === 'cluster'
-                  ? bankQuestions.filter(q => form.selectedSubjects.includes(q.subjectCode))
-                  : bankQuestions.filter(q => q.subjectCode === form.subjectScope);
-
-                const activeSubjName = form.scopeMode === 'cluster'
-                  ? `${form.selectedSubjects.length} Selected Subjects`
-                  : ALL_NCC_SUBJECTS.find(s => s.code === form.subjectScope)?.name;
-
-                return (
-                  <div style={{ marginTop: 8 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 6 }}>
-                      <label className="form-label" style={{ margin: 0 }}>
-                        Select Questions from Bank ({selectedQIds.length} chosen
-                        {form.scopeMode === 'cluster'
-                          ? ` • Filtered by ${form.selectedSubjects.length} chosen subjects`
-                          : form.subjectScope !== 'all' ? ` • Filtered: ${activeSubjName || form.subjectScope}` : ' • All Subjects'})
-                      </label>
-                      <button
-                        type="button"
-                        className="btn-icon"
-                        style={{ fontSize: '0.75rem', padding: '3px 8px' }}
-                        onClick={loadBankQuestions}>
-                        🔄 Refresh Bank
-                      </button>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, alignItems: 'flex-end' }}>
+                    <div>
+                      <label className="form-label">Total Questions</label>
+                      <input
+                        className="form-input"
+                        type="number"
+                        min="5"
+                        max="100"
+                        value={form.autoCount}
+                        style={{ maxWidth: 120 }}
+                        onChange={e => setF('autoCount', e.target.value)}
+                      />
                     </div>
-                    <div className="question-picker-list" style={{ maxHeight: 220, overflowY: 'auto', border: '1.5px solid #cbd5e1', borderRadius: '8px', padding: '4px' }}>
-                      {(!Array.isArray(filteredQuestions) || filteredQuestions.length === 0) ? (
-                        <div style={{ color: '#64748b', fontSize: '0.85rem', padding: '16px', textAlign: 'center' }}>
-                          {form.subjectScope !== 'all'
-                            ? `No questions found for ${activeSubjName || form.subjectScope} in bank yet. Try "AI Generate" or add them in Tab 2.`
-                            : 'No questions found in bank yet. You can create questions in Tab 2 or use "Auto-Pick" / "AI Generate".'}
-                        </div>
-                      ) : (
-                        filteredQuestions.map(q => (
-                          <div
-                            key={q._id}
-                            className="question-picker-item"
-                            style={{
-                              padding: '8px 10px',
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '10px',
-                              cursor: 'pointer',
-                              borderBottom: '1px solid #f1f5f9',
-                              background: selectedQIds.includes(q._id) ? '#eff6ff' : 'transparent',
-                            }}
-                            onClick={() => toggleQId(q._id)}>
-                            <input type="checkbox" readOnly checked={selectedQIds.includes(q._id)} />
-                            <span className="question-picker-text" style={{ fontSize: '0.84rem', color: '#1e293b' }}>
-                              <strong style={{ color: 'var(--navy, #1a237e)' }}>[{q.subjectName || q.subjectCode || 'NCC'}]</strong> {q.questionText?.slice(0, 95)}…
-                            </span>
-                          </div>
-                        ))
-                      )}
+                    <div>
+                      <label className="form-label">Easy (%)</label>
+                      <input
+                        className="form-input"
+                        type="number"
+                        min="0"
+                        max="100"
+                        style={{ maxWidth: 85 }}
+                        value={difficultyMix.easy}
+                        onChange={e => setDifficultyMix(m => ({ ...m, easy: Number(e.target.value) }))}
+                      />
+                    </div>
+                    <div>
+                      <label className="form-label">Medium (%)</label>
+                      <input
+                        className="form-input"
+                        type="number"
+                        min="0"
+                        max="100"
+                        style={{ maxWidth: 85 }}
+                        value={difficultyMix.medium}
+                        onChange={e => setDifficultyMix(m => ({ ...m, medium: Number(e.target.value) }))}
+                      />
+                    </div>
+                    <div>
+                      <label className="form-label">Hard (%)</label>
+                      <input
+                        className="form-input"
+                        type="number"
+                        min="0"
+                        max="100"
+                        style={{ maxWidth: 85 }}
+                        value={difficultyMix.hard}
+                        onChange={e => setDifficultyMix(m => ({ ...m, hard: Number(e.target.value) }))}
+                      />
                     </div>
                   </div>
-                );
-              })()}
+                  <span style={{ fontSize: '0.78rem', color: '#1a237e', display: 'block', marginTop: 8, fontWeight: 600 }}>
+                    {form.scopeMode === 'full'
+                      ? `🎲 Auto-pulls across all 19 subjects (${difficultyMix.easy}% Easy / ${difficultyMix.medium}% Med / ${difficultyMix.hard}% Hard).`
+                      : form.scopeMode === 'cluster'
+                      ? `🎯 Auto-pulls across ${form.selectedSubjects.length} selected subjects (${difficultyMix.easy}/${difficultyMix.medium}/${difficultyMix.hard} mix).`
+                      : `🎲 Auto-pulls strictly from ${ALL_NCC_SUBJECTS.find(s => s.code === form.subjectScope)?.name || form.subjectScope} (${difficultyMix.easy}/${difficultyMix.medium}/${difficultyMix.hard} mix).`}
+                  </span>
+                </div>
+              )}
+
+              {/* Mode B: Draft via Sarthi AI (Preview -> Finalize -> Auto-save to Bank) */}
+              {form.questionSource === 'ai_generate' && (
+                <div style={{ background: '#fffbeb', padding: '14px 16px', borderRadius: '8px', border: '1.5px solid #fde68a' }}>
+                  <div style={{ display: 'flex', alignItems: 'flex-end', gap: 12, flexWrap: 'wrap' }}>
+                    <div>
+                      <label className="form-label" style={{ color: '#92400e' }}>
+                        Number of Questions to Draft via Sarthi AI (1–20)
+                      </label>
+                      <input
+                        className="form-input"
+                        type="number"
+                        min="1"
+                        max="20"
+                        value={form.aiCount}
+                        style={{ maxWidth: 140 }}
+                        onChange={e => setF('aiCount', e.target.value)}
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      disabled={aiDrafting}
+                      onClick={async () => {
+                        setAiDrafting(true);
+                        try {
+                          const targetCodes = form.scopeMode === 'cluster'
+                            ? form.selectedSubjects
+                            : form.scopeMode === 'single'
+                            ? [form.subjectScope]
+                            : ['N'];
+                          const count = Math.min(Number(form.aiCount) || 10, 20);
+                          const perSubj = Math.max(1, Math.ceil(count / targetCodes.length));
+                          let drafted = [];
+                          for (const code of targetCodes) {
+                            if (drafted.length >= count) break;
+                            const res = await learningApi.generateAIQuestions({
+                              subjectCode: code,
+                              targetCert: form.targetCert === 'both' ? 'both' : form.targetCert,
+                              targetYear: form.targetYear,
+                              count: Math.min(perSubj, count - drafted.length),
+                              difficulty: 'mixed',
+                              saveToBank: false,
+                            });
+                            const payload = res.data || res;
+                            const list = Array.isArray(payload) ? payload : payload.questions || [];
+                            drafted.push(...list);
+                          }
+                          setAiPreviewList(drafted);
+                          setAiPreviewSelected(drafted.map((_, idx) => idx));
+                          onBanner('success', `Drafted ${drafted.length} preview MCQs! Review and submit test to save.`);
+                        } catch (err) {
+                          onBanner('error', err.message);
+                        } finally {
+                          setAiDrafting(false);
+                        }
+                      }}>
+                      {aiDrafting ? <><Spinner sm /> Drafting Preview…</> : '⚡ Generate Preview'}
+                    </button>
+                  </div>
+                  <span style={{ fontSize: '0.78rem', color: '#b45309', display: 'block', marginTop: 6 }}>
+                    Sarthi AI drafts fresh MCQs from uploaded topic PDFs; finalizing the test also saves them into Question Bank.
+                  </span>
+
+                  {aiPreviewList.length > 0 && (
+                    <div className="ai-generated-list" style={{ marginTop: 10, maxHeight: 200 }}>
+                      {aiPreviewList.map((q, i) => {
+                        const checked = aiPreviewSelected.includes(i);
+                        return (
+                          <div key={i} className="ai-question-preview">
+                            <label style={{ display: 'flex', gap: 8, cursor: 'pointer' }}>
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() =>
+                                  setAiPreviewSelected((prev) =>
+                                    checked ? prev.filter((idx) => idx !== i) : [...prev, i]
+                                  )
+                                }
+                              />
+                              <div>
+                                <div className="q-text">{i + 1}. {q.questionText}</div>
+                                <div className="q-answer">✓ {q.correctOption} • {q.subjectName || q.subjectCode}</div>
+                              </div>
+                            </label>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Mode C: Import CSV from Device */}
+              {form.questionSource === 'csv_import' && (
+                <div style={{ background: '#f8fafc', padding: '14px 16px', borderRadius: '8px', border: '1.5px solid #cbd5e1' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, flexWrap: 'wrap', gap: 8 }}>
+                    <label className="form-label" style={{ margin: 0 }}>
+                      Upload Prepared CSV File from Your Device *
+                    </label>
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      style={{ fontSize: '0.76rem', padding: '4px 10px' }}
+                      onClick={() => {
+                        const csvContent = 'questionText,optionA,optionB,optionC,optionD,correctAnswer,subject,difficulty,marks,explanation\n' +
+                          '"What is the normal rate of fire of 7.62mm SLR?","10 rounds/min","20 rounds/min","30 rounds/min","60 rounds/min","B","Weapon Training","Medium",1,"Normal rate is 20 rds/min."';
+                        const blob = new Blob([csvContent], { type: 'text/csv' });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = 'ncc_test_questions_sample.csv';
+                        a.click();
+                      }}>
+                      📥 Sample CSV Template
+                    </button>
+                  </div>
+
+                  <input
+                    type="file"
+                    accept=".csv,.txt"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      setCsvFileName(file.name);
+                      const reader = new FileReader();
+                      reader.onload = (ev) => {
+                        const parsed = parseQuestionsCSV(String(ev.target?.result || '')).map((q) => ({
+                          questionText: q.questionText,
+                          options: [
+                            { id: 'A', text: q.optionA || '' },
+                            { id: 'B', text: q.optionB || '' },
+                            { id: 'C', text: q.optionC || '' },
+                            { id: 'D', text: q.optionD || '' },
+                          ].filter((o) => o.text),
+                          correctOption: (q.correctAnswer || 'A').toUpperCase(),
+                          subjectCode: ALL_NCC_SUBJECTS.find((s) => s.name.toLowerCase() === (q.subject || '').toLowerCase())?.code || form.subjectScope || 'N',
+                          subjectName: q.subject || 'NCC',
+                          difficulty: (q.difficulty || 'medium').toLowerCase(),
+                          marks: Number(q.marks) || 1,
+                          explanation: q.explanation || '',
+                          source: 'csv_test_import',
+                        }));
+                        setCsvQuestions(parsed);
+                        if (parsed.length === 0) {
+                          onBanner('error', 'No valid questions parsed from CSV. Check header format.');
+                        } else {
+                          onBanner('success', `Parsed ${parsed.length} question(s) from "${file.name}".`);
+                        }
+                      };
+                      reader.readAsText(file);
+                    }}
+                  />
+
+                  {csvQuestions.length > 0 && (
+                    <div style={{ marginTop: 10, fontSize: '0.82rem', color: '#15803d', fontWeight: 600 }}>
+                      ✓ Ready: {csvQuestions.length} question(s) from <code>{csvFileName}</code> (new items will also be saved to Question Bank).
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* 3. Anti-Cheat & Surveillance (Prominent) */}
@@ -3059,7 +3725,12 @@ const TABS = [
 ];
 
 export default function LearningAdminDashboardView() {
-  const [activeTab, setActiveTab] = useState('resources');
+  const [activeTab, setActiveTab] = useUrlTab('resources', [
+    'resources',
+    'questions',
+    'tests',
+    'pyq',
+  ]);
   const [overview, setOverview] = useState(null);
   const [overviewLoading, setOverviewLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');

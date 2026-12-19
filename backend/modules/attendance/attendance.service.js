@@ -8,6 +8,7 @@ const RefreshmentPayment = require('./models/payment.model');
 const AttendanceSettings = require('./models/settings.model');
 const { logAudit, AuditLog } = require('../../shared/audit');
 const { uploadFile } = require('../../shared/storage');
+const { sendPromotionBatchEmails } = require('../../shared/mailer');
 const {
   calculateHaversineDistance,
   getISTDateString,
@@ -878,28 +879,61 @@ async function previewYearlyPromotion(unit) {
   };
 }
 
-async function executeYearlyPromotion({ unit, changedBy }) {
+async function executeYearlyPromotion({ unit, changedBy, excludedIds = [], notifyByEmail = false }) {
   const preview = await previewYearlyPromotion(unit);
+  const excludedSet = new Set((Array.isArray(excludedIds) ? excludedIds : []).map((id) => String(id)));
 
-  // 1. Move Year 3 to Alumni (Never delete, archived read-only)
-  const thirdIds = preview.preview.thirdToAlumni.map((c) => c.id);
+  // Filter out unchecked / ineligible cadets
+  const thirdIds = preview.preview.thirdToAlumni
+    .filter((c) => !excludedSet.has(String(c.id)))
+    .map((c) => c.id);
   if (thirdIds.length > 0) {
     await Cadet.updateMany(
-      { _id: { $in: thirdIds } },
+      { _id: { $in: thirdIds }, unit },
       { $set: { year: 'alumni', status: 'alumni' } }
     );
   }
 
   // 2. Move Year 2 to Year 3
-  const secondIds = preview.preview.secondToThird.map((c) => c.id);
+  const secondIds = preview.preview.secondToThird
+    .filter((c) => !excludedSet.has(String(c.id)))
+    .map((c) => c.id);
   if (secondIds.length > 0) {
-    await Cadet.updateMany({ _id: { $in: secondIds } }, { $set: { year: 3 } });
+    await Cadet.updateMany({ _id: { $in: secondIds }, unit }, { $set: { year: 3 } });
   }
 
   // 3. Move Year 1 to Year 2
-  const firstIds = preview.preview.firstToSecond.map((c) => c.id);
+  const firstIds = preview.preview.firstToSecond
+    .filter((c) => !excludedSet.has(String(c.id)))
+    .map((c) => c.id);
   if (firstIds.length > 0) {
-    await Cadet.updateMany({ _id: { $in: firstIds } }, { $set: { year: 2 } });
+    await Cadet.updateMany({ _id: { $in: firstIds }, unit }, { $set: { year: 2 } });
+  }
+
+  const promotedTotal = firstIds.length + secondIds.length + thirdIds.length;
+  const retainedCount = preview.counts.totalAffected - promotedTotal;
+
+  // CDH-02: Optional non-blocking BCC batch emails per cohort
+  let emailNotification = null;
+  if (notifyByEmail && promotedTotal > 0) {
+    try {
+      const [firstDocs, secondDocs, thirdDocs] = await Promise.all([
+        firstIds.length > 0 ? Cadet.find({ _id: { $in: firstIds }, unit }).select('email').lean() : [],
+        secondIds.length > 0 ? Cadet.find({ _id: { $in: secondIds }, unit }).select('email').lean() : [],
+        thirdIds.length > 0 ? Cadet.find({ _id: { $in: thirdIds }, unit }).select('email').lean() : [],
+      ]);
+      emailNotification = await sendPromotionBatchEmails({
+        unit,
+        cohorts: {
+          firstToSecond: firstDocs.map((d) => d.email),
+          secondToThird: secondDocs.map((d) => d.email),
+          thirdToAlumni: thirdDocs.map((d) => d.email),
+        },
+      });
+    } catch (mailErr) {
+      console.error('[MAIL][CDH-02] Failed to send promotion batch emails:', mailErr.message);
+      emailNotification = { sent: 0, skipped: promotedTotal, error: mailErr.message };
+    }
   }
 
   await logAudit({
@@ -907,12 +941,19 @@ async function executeYearlyPromotion({ unit, changedBy }) {
     action: 'YEARLY_PROMOTION_EXECUTE',
     entity: 'Cadet',
     changedBy,
-    reason: `Annual 1 April promotion executed. 1st->2nd: ${firstIds.length}, 2nd->3rd: ${secondIds.length}, 3rd->Alumni: ${thirdIds.length}.`,
+    reason: `Annual 1 April promotion executed. 1st->2nd: ${firstIds.length}, 2nd->3rd: ${secondIds.length}, 3rd->Alumni: ${thirdIds.length}. Retained: ${retainedCount}.`,
   });
 
   return {
     success: true,
-    promotedCounts: preview.counts,
+    promotedCounts: {
+      firstToSecond: firstIds.length,
+      secondToThird: secondIds.length,
+      thirdToAlumni: thirdIds.length,
+      totalAffected: promotedTotal,
+      retainedCount,
+    },
+    emailNotification,
   };
 }
 

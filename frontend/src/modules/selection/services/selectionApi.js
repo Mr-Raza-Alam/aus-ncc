@@ -123,6 +123,21 @@ export const selectionApi = {
     return res.data;
   },
 
+  bulkTogglePhysicalFormReceived: async (applicantIds, received) => {
+    const res = await adminApi.patch('/applicants/bulk-physical-form', { applicantIds, received });
+    return res.data;
+  },
+
+  notifyApplicantsStatus: async (payload = {}) => {
+    const res = await adminApi.post('/applicants/notify-status', payload);
+    return res.data;
+  },
+
+  bulkToggleForwardedToUnit: async (applicantIds, forwarded) => {
+    const res = await adminApi.patch('/applicants/bulk-forward-unit', { applicantIds, forwarded });
+    return res.data;
+  },
+
   getSettings: async (unit = '3AB', cycleYear = '2026-2027') => {
     const res = await adminApi.get('/settings', { params: { unit, cycleYear } });
     return res.data;
@@ -168,6 +183,16 @@ export const selectionApi = {
 
   promulgateRanks: async (payload = {}) => {
     const res = await adminApi.post('/rank-promulgate', payload);
+    return res.data;
+  },
+
+  getThirdYearRankCadets: async (params = {}) => {
+    const res = await adminApi.get('/third-year-ranks', { params });
+    return res.data;
+  },
+
+  promulgateThirdYearRanks: async (payload = {}) => {
+    const res = await adminApi.post('/third-year-ranks/promulgate', payload);
     return res.data;
   },
 

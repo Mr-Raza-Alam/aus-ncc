@@ -40,6 +40,9 @@ export default function DashboardPage() {
             alignItems: 'center',
             fontSize: '0.92rem',
             borderRadius: '8px',
+            textTransform: 'none',
+            letterSpacing: 'normal',
+            fontWeight: 500,
           }}
         >
           <span>{flashMessage}</span>
@@ -131,7 +134,7 @@ export default function DashboardPage() {
                   <div className="module-card-pill">Service 04</div>
                   <h3 className="module-card-title">Camp &amp; Event</h3>
                   <p className="module-card-desc">
-                    Official camp notices, transparent merit nominations, AI event strategy studio, platoon squad allocations, and NAAC dossiers.
+                    Official camp notices, transparent merit nominations, Sarthi AI event planner, platoon squad allocations, and NAAC dossiers.
                   </p>
                 </div>
                 <div className="module-card-footer">

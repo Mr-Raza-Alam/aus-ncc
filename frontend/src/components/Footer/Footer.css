@@ -189,10 +189,15 @@
   transition: all 0.2s ease;
 }
 
-.social-icon-btn:hover {
+.social-icon-btn:hover:not(:disabled) {
   background: #0d47a1;
   color: var(--gold-light, #ffe082);
   border-color: var(--gold, #ffd700);
+}
+
+.social-coming-soon {
+  opacity: 0.65;
+  cursor: default;
 }
 
 /* ── Layer 2: Utility & Attribution Bar (~25% visual weight) ── */

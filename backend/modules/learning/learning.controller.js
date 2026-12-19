@@ -23,6 +23,82 @@ async function getSubjects(req, res, next) {
   }
 }
 
+// ── Syllabus Subjects & Presigned R2 Slots ──────────────────────────
+
+async function listSyllabusSubjects(req, res, next) {
+  try {
+    const { category, targetYear, subjectCode } = req.query;
+    const data = await learningService.getSyllabusSubjects({
+      category,
+      targetYear,
+      subjectCode,
+    });
+    res.json({ success: true, data, count: data.length });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function createUploadUrl(req, res, next) {
+  try {
+    const data = await learningService.createSyllabusUploadUrl(req.body);
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function saveTopicUpload(req, res, next) {
+  try {
+    const { subjectCode } = req.params;
+    const data = await learningService.saveSyllabusTopicUpload(
+      { ...req.body, subjectCode },
+      req.user
+    );
+    res.json({
+      success: true,
+      message: 'Study material PDF saved to curriculum slot.',
+      data,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function removeTopicFile(req, res, next) {
+  try {
+    const { subjectCode, topicCode } = req.params;
+    const data = await learningService.removeSyllabusTopicFile(
+      { subjectCode, topicCode },
+      req.user
+    );
+    res.json({
+      success: true,
+      message: 'PDF removed from Cloudflare R2 and curriculum slot.',
+      data,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function clearSubjectFiles(req, res, next) {
+  try {
+    const { subjectCode } = req.params;
+    const result = await learningService.clearSubjectFiles(
+      { subjectCode },
+      req.user
+    );
+    res.json({
+      success: true,
+      message: `Cleared ${result.clearedCount} PDF(s) from R2 and reset subject slots.`,
+      data: result.subject,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
 // ── Resources ───────────────────────────────────────────────────────
 
 async function listResources(req, res, next) {
@@ -211,13 +287,30 @@ async function deleteQuestion(req, res, next) {
 async function generateAIQuestions(req, res, next) {
   try {
     const unit = req.body.unit || req.effectiveUnit || '3AB';
-    const { subjectCode, topic, targetCert, count } = req.body;
-    const result = await learningService.generateAIQuestions({
-      unit,
+    const {
+      resourceId,
       subjectCode,
       topic,
+      topicCodes,
       targetCert,
+      targetYear,
       count,
+      difficulty,
+      focusNote,
+      saveToBank,
+    } = req.body;
+    const result = await learningService.generateAIQuestions({
+      unit,
+      resourceId,
+      subjectCode,
+      topic,
+      topicCodes,
+      targetCert,
+      targetYear,
+      count,
+      difficulty,
+      focusNote,
+      saveToBank: saveToBank !== undefined ? saveToBank : true,
       user: req.user,
     });
     res.status(201).json({
@@ -230,7 +323,44 @@ async function generateAIQuestions(req, res, next) {
   }
 }
 
+async function checkRedundancy(req, res, next) {
+  try {
+    const { subjectCode } = req.query;
+    const data = await learningService.checkQuestionBankRedundancy(subjectCode);
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+}
+
 // ── Tests & Submissions ─────────────────────────────────────────────
+
+async function listCadetTests(req, res, next) {
+  try {
+    const data = await learningService.getCadetTests(req.user);
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function listMySubmissions(req, res, next) {
+  try {
+    const data = await learningService.getMyTestSubmissions(req.user);
+    res.json({ success: true, data, count: data.length });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function explainQuestion(req, res, next) {
+  try {
+    const data = await learningService.explainQuestionViaSarthiAi(req.body || {});
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+}
 
 async function listTests(req, res, next) {
   try {
@@ -379,6 +509,12 @@ async function recordPYQDownload(req, res, next) {
 module.exports = {
   getOverview,
   getSubjects,
+  // Syllabus Subjects & Presigned R2 Slots
+  listSyllabusSubjects,
+  createUploadUrl,
+  saveTopicUpload,
+  removeTopicFile,
+  clearSubjectFiles,
   // Resources
   listResources,
   createResource,
@@ -393,7 +529,11 @@ module.exports = {
   updateQuestion,
   deleteQuestion,
   generateAIQuestions,
+  checkRedundancy,
   // Tests
+  listCadetTests,
+  listMySubmissions,
+  explainQuestion,
   listTests,
   getTestDetails,
   createTest,

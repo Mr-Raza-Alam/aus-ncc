@@ -1,11 +1,22 @@
+const crypto = require('crypto');
 const mongoose = require('mongoose');
 const LearningResource = require('./models/resource.model');
 const LearningQuestion = require('./models/question.model');
 const LearningTest = require('./models/test.model');
 const LearningTestSubmission = require('./models/submission.model');
 const LearningPYQ = require('./models/pyq.model');
+const SyllabusSubject = require('./models/syllabusSubject.model');
 const Cadet = require('../users/cadet.model');
-const { NCC_SUBJECTS, SUBJECT_CATEGORIES } = require('./models/subject.constants');
+const {
+  NCC_SUBJECTS,
+  SUBJECT_CATEGORIES,
+  normalizeSubjectCode,
+  getSubjectMatchCodes,
+} = require('./models/subject.constants');
+const { deleteFile, getPresignedUploadUrl, getPublicUrl } = require('../../shared/storage');
+const { extractTextFromTopicPdfs, extractTextFromPdfUrl } = require('../../shared/pdfExtractor');
+const { checkCandidatesRedundancy, findRedundantPairs } = require('../../shared/questionDedupe');
+const { draftMcqsViaAi, routeAiJson, sanitizePrompt } = require('../../shared/ai');
 const { logAudit } = require('../../shared/audit');
 
 // ── 1. Overview & Taxonomy ──────────────────────────────────────────
@@ -42,31 +53,393 @@ function getSubjectsList() {
   return NCC_SUBJECTS;
 }
 
-// ── 2. Syllabus & Study Resources ───────────────────────────────────
+// ── 2. Syllabus & Study Resources (19 Pre-Seeded Subjects + Legacy) ─
+
+function yearSlug(targetYear = 'All Years') {
+  const s = String(targetYear).toLowerCase();
+  if (s.includes('1')) return '1st-year';
+  if (s.includes('2')) return '2nd-year';
+  if (s.includes('3')) return '3rd-year';
+  return 'all-years';
+}
+
+function getCumulativeAllowedYears(targetYear) {
+  if (!targetYear || targetYear === 'all' || targetYear === 'All Years') return null;
+  const s = String(targetYear);
+  if (s.includes('1')) return ['1st Year', 'All Years'];
+  if (s.includes('2')) return ['1st Year', '2nd Year', 'All Years'];
+  if (s.includes('3')) return ['1st Year', '2nd Year', '3rd Year', 'All Years'];
+  return null;
+}
+
+async function getSyllabusSubjects({ category, targetYear, subjectCode } = {}) {
+  const count = await SyllabusSubject.countDocuments();
+  if (count === 0) {
+    const { seedSyllabus } = require('../../seeds/seed-syllabus');
+    await seedSyllabus(false);
+  }
+
+  const query = {};
+  if (category && category !== 'all' && category !== 'All') {
+    query.category = category.toLowerCase() === 'specialised' ? 'Specialised' : 'Common';
+  }
+  if (subjectCode && subjectCode !== 'all' && subjectCode !== 'All') {
+    query.subjectCode = normalizeSubjectCode(subjectCode);
+  }
+
+  const subjects = await SyllabusSubject.find(query).sort({ order: 1 }).lean();
+
+  return subjects.map((subj) => {
+    const enrichedTopics = (subj.topics || []).map((t) => ({
+      ...t,
+      fileUrl: t.fileUrl || (t.r2Key ? getPublicUrl(t.r2Key) : null),
+    }));
+
+    const visibleTopics =
+      targetYear && targetYear !== 'all' && targetYear !== 'All'
+        ? enrichedTopics.filter((t) => t.targetYear === targetYear)
+        : enrichedTopics;
+
+    const uploadedTopics = visibleTopics.filter((t) => Boolean(t.r2Key));
+
+    return {
+      ...subj,
+      topics: visibleTopics,
+      allTopicsCount: enrichedTopics.length,
+      uploadedCount: uploadedTopics.length,
+      totalTopics: visibleTopics.length,
+      primaryFileUrl: uploadedTopics[0]?.fileUrl || null,
+    };
+  });
+}
+
+async function createSyllabusUploadUrl({
+  subjectCode,
+  targetYear = 'All Years',
+  fileName = 'notes.pdf',
+  mimeType = 'application/pdf',
+  fileSizeBytes = 0,
+  fileHash,
+  isHandbook = false,
+}) {
+  const canonicalCode = normalizeSubjectCode(subjectCode);
+  const subject = await SyllabusSubject.findOne({ subjectCode: canonicalCode });
+  if (!subject) {
+    const err = new Error(`Subject "${subjectCode}" not found.`);
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const isPdf =
+    mimeType === 'application/pdf' ||
+    String(fileName).toLowerCase().endsWith('.pdf');
+  if (!isPdf) {
+    const err = new Error('Only PDF documents (.pdf) are allowed for syllabus study materials.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const maxBytes =
+    isHandbook || targetYear === 'All Years'
+      ? 10 * 1024 * 1024
+      : 5 * 1024 * 1024;
+  if (Number(fileSizeBytes) > maxBytes) {
+    const maxMb = maxBytes / (1024 * 1024);
+    const err = new Error(`PDF exceeds the ${maxMb} MB size limit for this slot.`);
+    err.statusCode = 400;
+    throw err;
+  }
+
+  if (fileHash) {
+    const duplicate = (subject.topics || []).find(
+      (t) => t.r2Key && t.fileHash && t.fileHash === fileHash
+    );
+    if (duplicate) {
+      const err = new Error(
+        `Duplicate PDF detected: already uploaded under "${duplicate.title}".`
+      );
+      err.statusCode = 409;
+      throw err;
+    }
+  }
+
+  const r2Key = `learning/materials/${canonicalCode}/${yearSlug(targetYear)}/${crypto.randomUUID()}.pdf`;
+  return getPresignedUploadUrl(r2Key, 'application/pdf', 120);
+}
+
+async function saveSyllabusTopicUpload(
+  {
+    subjectCode,
+    topicCode,
+    title,
+    targetYear = 'All Years',
+    r2Key,
+    fileName,
+    fileSizeKB = 0,
+    fileHash = null,
+    isCustom = false,
+  },
+  user
+) {
+  const canonicalCode = normalizeSubjectCode(subjectCode);
+  const subject = await SyllabusSubject.findOne({ subjectCode: canonicalCode });
+  if (!subject) {
+    const err = new Error(`Subject "${subjectCode}" not found.`);
+    err.statusCode = 404;
+    throw err;
+  }
+  if (!r2Key) {
+    const err = new Error('r2Key is required.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const publicUrl = getPublicUrl(r2Key);
+  const now = new Date();
+  const idx = topicCode
+    ? subject.topics.findIndex((t) => t.topicCode === topicCode)
+    : -1;
+
+  if (idx >= 0) {
+    const existing = subject.topics[idx];
+    if (existing.r2Key && existing.r2Key !== r2Key) {
+      await deleteFile(existing.r2Key).catch(() => {});
+    }
+    subject.topics[idx].r2Key = r2Key;
+    subject.topics[idx].fileUrl = publicUrl;
+    subject.topics[idx].fileName = fileName || existing.fileName || 'study_notes.pdf';
+    subject.topics[idx].fileSizeKB = Number(fileSizeKB) || 0;
+    subject.topics[idx].fileHash = fileHash || null;
+    subject.topics[idx].uploadedBy = user?._id || null;
+    subject.topics[idx].updatedAt = now;
+    if (existing.isCustom && title) subject.topics[idx].title = title.trim();
+    if (existing.isCustom && targetYear) subject.topics[idx].targetYear = targetYear;
+  } else {
+    if (!title || !title.trim()) {
+      const err = new Error('Topic title is required.');
+      err.statusCode = 400;
+      throw err;
+    }
+    const generatedCode =
+      topicCode || `${canonicalCode}_C_${Date.now().toString(36).toUpperCase()}`;
+    subject.topics.push({
+      topicCode: generatedCode,
+      title: title.trim(),
+      targetYear,
+      r2Key,
+      fileUrl: publicUrl,
+      fileName: fileName || 'study_notes.pdf',
+      fileSizeKB: Number(fileSizeKB) || 0,
+      fileHash: fileHash || null,
+      isCustom: Boolean(isCustom || !topicCode),
+      uploadedBy: user?._id || null,
+      updatedAt: now,
+    });
+  }
+
+  await subject.save();
+
+  await logAudit({
+    unit: 'SHARED',
+    action: 'SYLLABUS_TOPIC_UPLOADED',
+    entity: 'SyllabusSubject',
+    entityId: subject._id,
+    changedBy: user?._id,
+    reason: `Uploaded PDF for ${subject.subjectName} (${title || topicCode})`,
+  });
+
+  return subject;
+}
+
+async function removeSyllabusTopicFile({ subjectCode, topicCode }, user) {
+  const canonicalCode = normalizeSubjectCode(subjectCode);
+  const subject = await SyllabusSubject.findOne({ subjectCode: canonicalCode });
+  if (!subject) {
+    const err = new Error('Subject not found.');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const idx = subject.topics.findIndex((t) => t.topicCode === topicCode);
+  if (idx < 0) {
+    const err = new Error('Topic slot not found.');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const slot = subject.topics[idx];
+  if (slot.r2Key) {
+    await deleteFile(slot.r2Key);
+  }
+
+  if (slot.isCustom) {
+    subject.topics.splice(idx, 1);
+  } else {
+    subject.topics[idx].r2Key = null;
+    subject.topics[idx].fileUrl = null;
+    subject.topics[idx].fileName = null;
+    subject.topics[idx].fileSizeKB = 0;
+    subject.topics[idx].fileHash = null;
+    subject.topics[idx].uploadedBy = null;
+    subject.topics[idx].updatedAt = null;
+  }
+
+  await subject.save();
+
+  await logAudit({
+    unit: 'SHARED',
+    action: 'SYLLABUS_TOPIC_REMOVED',
+    entity: 'SyllabusSubject',
+    entityId: subject._id,
+    changedBy: user?._id,
+    reason: `Removed PDF from ${subject.subjectName} (${slot.title})`,
+  });
+
+  return subject;
+}
+
+async function clearSubjectFiles({ subjectCode }, user) {
+  const canonicalCode = normalizeSubjectCode(subjectCode);
+  const subject = await SyllabusSubject.findOne({ subjectCode: canonicalCode });
+  if (!subject) {
+    const err = new Error('Subject not found.');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const keysToDelete = (subject.topics || [])
+    .map((t) => t.r2Key)
+    .filter(Boolean);
+
+  if (keysToDelete.length > 0) {
+    await Promise.all(keysToDelete.map((key) => deleteFile(key)));
+  }
+
+  subject.topics = (subject.topics || [])
+    .filter((t) => !t.isCustom)
+    .map((t) => ({
+      topicCode: t.topicCode,
+      title: t.title,
+      targetYear: t.targetYear,
+      r2Key: null,
+      fileUrl: null,
+      fileName: null,
+      fileSizeKB: 0,
+      fileHash: null,
+      isCustom: false,
+      uploadedBy: null,
+      updatedAt: null,
+    }));
+
+  await subject.save();
+
+  await logAudit({
+    unit: 'SHARED',
+    action: 'SYLLABUS_SUBJECT_CLEARED',
+    entity: 'SyllabusSubject',
+    entityId: subject._id,
+    changedBy: user?._id,
+    reason: `Cleared ${keysToDelete.length} PDF(s) for ${subject.subjectName}`,
+  });
+
+  return { success: true, clearedCount: keysToDelete.length, subject };
+}
 
 async function getResources({ unit = '3AB', category, subjectCode, targetYear, targetCert, resourceType, isMasterSyllabus, search }) {
-  const query = { unit };
+  const query = { $or: [{ unit }, { unit: 'SHARED' }, { isMasterSyllabus: true }] };
   if (resourceType && resourceType !== 'all') query.resourceType = resourceType;
   if (isMasterSyllabus !== undefined) query.isMasterSyllabus = isMasterSyllabus === true || isMasterSyllabus === 'true';
   if (category && category !== 'all') query.category = category;
-  if (subjectCode && subjectCode !== 'all') query.subjectCode = subjectCode;
+  if (subjectCode && subjectCode !== 'all') {
+    query.subjectCode = { $in: getSubjectMatchCodes(subjectCode) };
+  }
+
+  const andClauses = [];
   if (targetCert && targetCert !== 'all') {
-    query.$or = [{ targetCert: 'all' }, { targetCert }];
+    andClauses.push({ $or: [{ targetCert: 'all' }, { targetCert }] });
   }
   if (targetYear && targetYear !== 'all') {
     const yr = String(targetYear).replace(/[^0-9]/g, '');
     const cleanYr = yr || String(targetYear);
-    query.$or = [{ targetYear: 'all' }, { targetYear: cleanYr }];
+    const cumulativeNumeric =
+      cleanYr === '3' ? ['all', '1', '2', '3'] :
+      cleanYr === '2' ? ['all', '1', '2'] :
+      ['all', '1'];
+    andClauses.push({ targetYear: { $in: cumulativeNumeric } });
   }
   if (search && search.trim()) {
-    query.$or = [
-      { title: { $regex: search.trim(), $options: 'i' } },
-      { topic: { $regex: search.trim(), $options: 'i' } },
-      { subjectName: { $regex: search.trim(), $options: 'i' } },
-    ];
+    andClauses.push({
+      $or: [
+        { title: { $regex: search.trim(), $options: 'i' } },
+        { topic: { $regex: search.trim(), $options: 'i' } },
+        { subjectName: { $regex: search.trim(), $options: 'i' } },
+      ],
+    });
+  }
+  if (andClauses.length > 0) query.$and = andClauses;
+
+  const legacyResources = await LearningResource.find(query).sort({ isMasterSyllabus: -1, createdAt: -1 }).lean();
+
+  // If caller is specifically requesting only Master Syllabus cards, return those
+  if (isMasterSyllabus === true || isMasterSyllabus === 'true' || resourceType === 'syllabus') {
+    return legacyResources;
   }
 
-  return LearningResource.find(query).sort({ isMasterSyllabus: -1, createdAt: -1 });
+  // Otherwise also include uploaded SyllabusSubject topic slots cumulatively by cadet year
+  const subjFilter = {};
+  if (category && category !== 'all') {
+    subjFilter.category = category.toLowerCase() === 'specialised' ? 'Specialised' : 'Common';
+  }
+  if (subjectCode && subjectCode !== 'all') {
+    subjFilter.subjectCode = normalizeSubjectCode(subjectCode);
+  }
+
+  const subjects = await SyllabusSubject.find(subjFilter).sort({ order: 1 }).lean();
+  const allowedYears = getCumulativeAllowedYears(targetYear);
+  const searchLower = search && search.trim() ? search.trim().toLowerCase() : '';
+
+  const slotResources = [];
+  for (const subj of subjects) {
+    for (const t of subj.topics || []) {
+      if (!t.r2Key) continue;
+      if (allowedYears && !allowedYears.includes(t.targetYear)) continue;
+      if (
+        searchLower &&
+        !t.title.toLowerCase().includes(searchLower) &&
+        !subj.subjectName.toLowerCase().includes(searchLower)
+      ) {
+        continue;
+      }
+
+      const yrNum =
+        t.targetYear === '1st Year' ? '1' :
+        t.targetYear === '2nd Year' ? '2' :
+        t.targetYear === '3rd Year' ? '3' : 'all';
+
+      slotResources.push({
+        _id: `${subj._id}_${t.topicCode}`,
+        subjectCode: subj.subjectCode,
+        subjectName: subj.subjectName,
+        category: subj.category.toLowerCase(),
+        title: t.title,
+        topic: t.title,
+        topicCode: t.topicCode,
+        targetYear: yrNum,
+        targetYearLabel: t.targetYear,
+        targetCert: yrNum === '2' ? 'B' : yrNum === '3' ? 'C' : 'all',
+        fileType: 'PDF',
+        fileName: t.fileName || `${t.topicCode}.pdf`,
+        fileSize: (t.fileSizeKB || 0) * 1024,
+        fileUrl: t.fileUrl || getPublicUrl(t.r2Key),
+        r2Key: t.r2Key,
+        isMasterSyllabus: false,
+        resourceType: 'study_material',
+        createdAt: t.updatedAt || subj.updatedAt,
+      });
+    }
+  }
+
+  return [...legacyResources, ...slotResources];
 }
 
 async function createResource(payload, user) {
@@ -174,7 +547,6 @@ async function incrementResourceDownload(id) {
 // ── 3. Question Bank Management (Manual + AI) ───────────────────────
 
 async function getQuestions({
-  unit = '3AB',
   subjectCode,
   category,
   targetCert,
@@ -184,22 +556,33 @@ async function getQuestions({
   page = 1,
   limit = 50,
 }) {
-  const query = { unit };
-  if (subjectCode && subjectCode !== 'all') query.subjectCode = subjectCode;
+  // Shared institutional Question Bank across 3AB and 62AB
+  const query = {};
+  if (subjectCode && subjectCode !== 'all' && subjectCode !== 'All') {
+    const matchCodes = getSubjectMatchCodes(subjectCode);
+    query.subjectCode = matchCodes.length > 1 ? { $in: matchCodes } : matchCodes[0];
+  }
   if (category && category !== 'all') query.category = category;
+  if (difficulty && difficulty !== 'all') query.difficulty = difficulty;
+
+  const andConditions = [];
   if (targetCert && targetCert !== 'all') {
-    query.$or = [{ targetCert: 'both' }, { targetCert }];
+    andConditions.push({ $or: [{ targetCert: 'both' }, { targetCert }] });
   }
   if (targetYear && targetYear !== 'all') {
-    query.$or = [{ targetYear: 'all' }, { targetYear: String(targetYear) }];
+    andConditions.push({ $or: [{ targetYear: 'all' }, { targetYear: String(targetYear) }] });
   }
-  if (difficulty && difficulty !== 'all') query.difficulty = difficulty;
   if (search && search.trim()) {
-    query.$or = [
-      { questionText: { $regex: search.trim(), $options: 'i' } },
-      { topic: { $regex: search.trim(), $options: 'i' } },
-      { explanation: { $regex: search.trim(), $options: 'i' } },
-    ];
+    andConditions.push({
+      $or: [
+        { questionText: { $regex: search.trim(), $options: 'i' } },
+        { topic: { $regex: search.trim(), $options: 'i' } },
+        { explanation: { $regex: search.trim(), $options: 'i' } },
+      ],
+    });
+  }
+  if (andConditions.length > 0) {
+    query.$and = andConditions;
   }
 
   const skip = (Number(page) - 1) * Number(limit);
@@ -657,14 +1040,37 @@ const NCC_AI_KNOWLEDGE_POOL = [
   },
 ];
 
+async function checkQuestionBankRedundancy(subjectCode) {
+  const query = {};
+  if (subjectCode && subjectCode !== 'all' && subjectCode !== 'All') {
+    const matchCodes = getSubjectMatchCodes(subjectCode);
+    query.subjectCode = matchCodes.length > 1 ? { $in: matchCodes } : matchCodes[0];
+  }
+  const questions = await LearningQuestion.find(query)
+    .select('_id questionText subjectCode difficulty')
+    .sort({ createdAt: -1 })
+    .lean();
+
+  const pairs = findRedundantPairs(questions, 0.75);
+  return {
+    totalScanned: questions.length,
+    redundantPairsCount: pairs.length,
+    pairs: pairs.slice(0, 50),
+  };
+}
+
 async function generateAIQuestions({
-  unit = '3AB',
+  unit = 'SHARED',
   resourceId,
-  subjectCode = 'NCC_GEN',
+  subjectCode = 'N',
   topic,
+  topicCodes = [],
   targetCert = 'both',
+  targetYear = 'all',
   count = 5,
-  difficulty = 'medium',
+  difficulty = 'mixed',
+  focusNote = '',
+  saveToBank = true,
   user,
 }) {
   let sourceResource = null;
@@ -679,53 +1085,148 @@ async function generateAIQuestions({
     }
   }
 
-  const subject = NCC_SUBJECTS.find((s) => s.code === subjectCode);
+  const canonicalCode = normalizeSubjectCode(subjectCode) || 'N';
+  const subject = NCC_SUBJECTS.find((s) => s.code === canonicalCode);
+  const matchCodes = getSubjectMatchCodes(canonicalCode);
 
-  // Filter templates matching subject, or pull general high-yield templates
-  let candidatePool = NCC_AI_KNOWLEDGE_POOL.filter((q) => q.subjectCode === subjectCode);
-  if (candidatePool.length === 0) {
-    candidatePool = NCC_AI_KNOWLEDGE_POOL;
+  // 1. Collect R2 Topic PDFs for this subject (if topicCodes provided)
+  let topicItems = [];
+  if (Array.isArray(topicCodes) && topicCodes.length > 0) {
+    const sylSubj = await SyllabusSubject.findOne({ subjectCode: canonicalCode }).lean();
+    if (sylSubj) {
+      topicItems = (sylSubj.topics || [])
+        .filter((t) => topicCodes.includes(t.topicCode) && t.r2Key)
+        .map((t) => ({
+          title: t.title,
+          fileUrl: t.fileUrl || getPublicUrl(t.r2Key),
+        }));
+    }
   }
 
-  const requestedCount = Math.min(Number(count) || 5, 20);
-  const selectedTemplates = [...candidatePool]
-    .sort(() => 0.5 - Math.random())
-    .slice(0, requestedCount);
+  // 2. Extract & clean PDF text (from R2 topic PDFs or legacy Master Syllabus PDF)
+  let sourceText = '';
+  let usedTitles = [];
+  if (topicItems.length > 0) {
+    const extracted = await extractTextFromTopicPdfs(topicItems, 10000);
+    sourceText = extracted.combinedText;
+    usedTitles = extracted.usedTitles;
+  } else if (sourceResource?.fileUrl) {
+    sourceText = await extractTextFromPdfUrl(sourceResource.fileUrl, 8000);
+    if (sourceText) usedTitles = [sourceResource.title];
+  }
 
+  // 3. Fetch existing subject questions for duplicate avoidance & 0-token redundancy check
+  const existingDocs = await LearningQuestion.find({
+    subjectCode: matchCodes.length > 1 ? { $in: matchCodes } : matchCodes[0],
+  })
+    .select('_id questionText')
+    .sort({ createdAt: -1 })
+    .limit(150)
+    .lean();
+
+  const targetYearLabel =
+    targetYear === '1' ? '1st Year' :
+    targetYear === '2' ? '2nd Year (B-Cert)' :
+    targetYear === '3' ? '3rd Year (C-Cert)' : 'All Years';
+
+  const requestedCount = Math.max(1, Math.min(Number(count) || 5, 15));
+
+  // 4. Call live Sarthi AI if configured, else fallback to curated local pool
+  const aiResponse = await draftMcqsViaAi({
+    subjectName: subject ? subject.name : canonicalCode,
+    targetYearLabel,
+    difficulty: (difficulty || 'mixed').toLowerCase(),
+    count: requestedCount,
+    focusNote: focusNote || topic || '',
+    sourceText,
+    existingQuestionTexts: existingDocs.map((d) => d.questionText),
+  });
+
+  let rawCandidates = [];
+  let providerUsed = 'local_fallback';
+
+  if (aiResponse && Array.isArray(aiResponse.questions) && aiResponse.questions.length > 0) {
+    rawCandidates = aiResponse.questions;
+    providerUsed = aiResponse.provider;
+  } else {
+    let candidatePool = NCC_AI_KNOWLEDGE_POOL.filter((q) => matchCodes.includes(q.subjectCode));
+    if (candidatePool.length === 0) candidatePool = NCC_AI_KNOWLEDGE_POOL;
+    rawCandidates = [...candidatePool]
+      .sort(() => 0.5 - Math.random())
+      .slice(0, requestedCount)
+      .map((t) => ({
+        ...t,
+        difficulty: (difficulty && difficulty !== 'mixed' ? difficulty : 'medium').toLowerCase(),
+      }));
+  }
+
+  // 5. Run 0-token redundancy check on candidates
+  const { unique, flagged } = checkCandidatesRedundancy(rawCandidates, existingDocs, 0.75);
+  const annotated = [...unique, ...flagged].map((c) => ({
+    subjectCode: canonicalCode,
+    subjectName: subject ? subject.name : 'NCC Study Topic',
+    category: subject ? subject.category : 'common',
+    topic: c.topic || usedTitles[0] || topic || 'General Topic',
+    targetCert,
+    targetYear: String(targetYear || 'all'),
+    difficulty: c.difficulty || 'medium',
+    questionText: c.questionText,
+    options: c.options,
+    correctOption: c.correctOption,
+    explanation: c.explanation || '',
+    marks: 1,
+    source: topicItems.length > 0 || sourceResource ? 'ai_generated_from_resource' : 'ai_generated',
+    resourceId: sourceResource ? sourceResource._id : null,
+    resourceTitle: usedTitles.join(', ') || (sourceResource ? sourceResource.title : ''),
+    isRedundant: Boolean(c.isRedundant),
+    similarityPct: c.similarityPct || 0,
+    similarTo: c.similarTo || null,
+  }));
+
+  if (!saveToBank) {
+    return {
+      generatedCount: annotated.length,
+      uniqueCount: unique.length,
+      redundantCount: flagged.length,
+      provider: providerUsed,
+      questions: annotated,
+      message: `Drafted ${annotated.length} MCQs for preview (${flagged.length} near-duplicate flagged).`,
+    };
+  }
+
+  // Save directly to Question Bank if saveToBank is true
+  const toSave = unique.length > 0 ? annotated.filter((q) => !q.isRedundant) : annotated;
   const createdQuestions = [];
-  for (const t of selectedTemplates) {
+  for (const item of toSave) {
     const q = await LearningQuestion.create({
-      unit,
-      subjectCode: t.subjectCode,
-      subjectName: subject ? subject.name : 'NCC Study Topic',
-      category: subject ? subject.category : 'common',
-      topic: sourceResource?.topic || t.topic || topic || 'General Topic',
-      targetCert,
-      targetYear: sourceResource?.targetYear || 'all',
-      difficulty: (difficulty || 'medium').toLowerCase(),
-      questionText: t.questionText,
-      options: t.options,
-      correctOption: t.correctOption,
-      explanation: t.explanation,
+      unit: 'SHARED',
+      subjectCode: item.subjectCode,
+      subjectName: item.subjectName,
+      category: item.category,
+      topic: item.topic,
+      targetCert: item.targetCert,
+      targetYear: item.targetYear,
+      difficulty: item.difficulty,
+      questionText: item.questionText,
+      options: item.options,
+      correctOption: item.correctOption,
+      explanation: item.explanation,
       marks: 1,
-      source: sourceResource ? 'ai_generated_from_resource' : 'ai_generated',
-      resourceId: sourceResource ? sourceResource._id : null,
-      resourceTitle: sourceResource ? sourceResource.title : '',
+      source: item.source,
+      resourceId: item.resourceId,
+      resourceTitle: item.resourceTitle,
       isVerified: true,
       createdBy: user?._id,
     });
     createdQuestions.push(q);
   }
 
-  const successMessage = sourceResource
-    ? `Generated ${createdQuestions.length} verified practice questions directly from "${sourceResource.title}"!`
-    : `Generated ${createdQuestions.length} verified practice questions for ${subject ? subject.name : subjectCode}!`;
-
   return {
     generatedCount: createdQuestions.length,
+    redundantSkipped: flagged.length,
+    provider: providerUsed,
     questions: createdQuestions,
-    resource: sourceResource ? { id: sourceResource._id, title: sourceResource.title } : null,
-    message: successMessage,
+    message: `Added ${createdQuestions.length} verified MCQs to Question Bank${flagged.length ? ` (${flagged.length} duplicate skipped)` : ''}!`,
   };
 }
 
@@ -768,11 +1269,49 @@ async function createTest(payload, user) {
 
   const scopeMode = payload.scopeMode || (selectedCodes.length > 1 ? 'cluster' : selectedCodes.length === 1 ? 'single' : 'full');
 
-  // If questions array is passed directly
+  // If questions array is passed directly (e.g., from Draft via Sarthi AI preview or Import CSV)
   if (Array.isArray(payload.questions) && payload.questions.length > 0) {
     questionsData = payload.questions;
+    if (payload.saveQuestionsToBank !== false) {
+      const candidateMatchCodes = selectedCodes.flatMap((c) => getSubjectMatchCodes(c));
+      const existingDocs = await LearningQuestion.find(
+        candidateMatchCodes.length > 0 ? { subjectCode: { $in: candidateMatchCodes } } : {}
+      )
+        .select('_id questionText')
+        .limit(200)
+        .lean();
+
+      const { unique } = checkCandidatesRedundancy(payload.questions, existingDocs, 0.75);
+      for (const item of unique) {
+        if (item.questionId) continue;
+        const canonical = normalizeSubjectCode(item.subjectCode || selectedCodes[0] || 'N') || 'N';
+        const subj = NCC_SUBJECTS.find((s) => s.code === canonical);
+        try {
+          const saved = await LearningQuestion.create({
+            unit: 'SHARED',
+            subjectCode: canonical,
+            subjectName: subj ? subj.name : item.subjectName || 'NCC Study Topic',
+            category: subj ? subj.category : 'common',
+            topic: item.topic || 'General',
+            targetCert: payload.targetCert || 'both',
+            targetYear: String(payload.targetYear || 'all'),
+            difficulty: (item.difficulty || 'medium').toLowerCase(),
+            questionText: String(item.questionText || '').trim(),
+            options: item.options,
+            correctOption: item.correctOption || 'A',
+            explanation: item.explanation || '',
+            marks: item.marks || 1,
+            source: item.source || 'test_builder_import',
+            isVerified: true,
+            createdBy: user?._id,
+          });
+          item.questionId = saved._id;
+        } catch {
+          // non-blocking if a single item is invalid
+        }
+      }
+    }
   } else if (Array.isArray(payload.questionIds) && payload.questionIds.length > 0) {
-    // Fetch questions by IDs
     const qDocs = await LearningQuestion.find({ _id: { $in: payload.questionIds } });
     questionsData = qDocs.map((q) => ({
       questionId: q._id,
@@ -784,78 +1323,64 @@ async function createTest(payload, user) {
       subjectName: q.subjectName,
     }));
   } else if (payload.autoPopulateCount || payload.autoCount) {
-    // Auto-select questions from Question Bank with balanced distribution
-    const count = Number(payload.autoPopulateCount || payload.autoCount) || 20;
+    // Auto-Pick from Shared Question Bank respecting Difficulty Ratio (default 40/40/20)
+    const count = Math.max(1, Math.min(Number(payload.autoPopulateCount || payload.autoCount) || 20, 100));
     const cert = payload.targetCert || 'B';
-    const unit = payload.unit || '3AB';
     const certFilter = { targetCert: { $in: [cert, 'both', 'all'] } };
 
-    if (selectedCodes.length > 1) {
-      // Balanced cluster distribution: draw questions across selected subjects
-      const perSubjectTarget = Math.max(1, Math.ceil(count / selectedCodes.length));
-      let collectedQuestions = [];
-      const usedIds = new Set();
+    const mix = payload.difficultyMix || { easy: 40, medium: 40, hard: 20 };
+    const easyPct = Number(mix.easy ?? 40);
+    const medPct = Number(mix.medium ?? 40);
+    const easyTarget = Math.round((count * easyPct) / 100);
+    const medTarget = Math.round((count * medPct) / 100);
+    const hardTarget = Math.max(0, count - easyTarget - medTarget);
 
-      // First pass: draw up to perSubjectTarget from each selected subject
-      for (const code of selectedCodes) {
-        const pool = await LearningQuestion.find({
-          unit,
-          subjectCode: code,
-          ...certFilter,
-        }).limit(perSubjectTarget);
+    const allMatchCodes = selectedCodes.flatMap((c) => getSubjectMatchCodes(c));
+    const baseFilter = {
+      ...(allMatchCodes.length > 0 ? { subjectCode: { $in: allMatchCodes } } : {}),
+      ...certFilter,
+    };
 
-        for (const q of pool) {
-          if (!usedIds.has(String(q._id)) && collectedQuestions.length < count) {
-            usedIds.add(String(q._id));
-            collectedQuestions.push(q);
-          }
+    const fullPool = await LearningQuestion.find(baseFilter).lean();
+    const shuffled = [...fullPool].sort(() => 0.5 - Math.random());
+
+    const collected = [];
+    const usedIds = new Set();
+
+    const pickByDiff = (diff, target) => {
+      let picked = 0;
+      for (const q of shuffled) {
+        if (picked >= target || collected.length >= count) break;
+        if (!usedIds.has(String(q._id)) && (q.difficulty || 'medium').toLowerCase() === diff) {
+          usedIds.add(String(q._id));
+          collected.push(q);
+          picked++;
         }
       }
+    };
 
-      // If bank has fewer questions in some subjects, fill the remainder from any selected subject
-      if (collectedQuestions.length < count) {
-        const remainingCount = count - collectedQuestions.length;
-        const extraPool = await LearningQuestion.find({
-          unit,
-          subjectCode: { $in: selectedCodes },
-          _id: { $nin: Array.from(usedIds) },
-          ...certFilter,
-        }).limit(remainingCount);
+    pickByDiff('easy', easyTarget);
+    pickByDiff('medium', medTarget);
+    pickByDiff('hard', hardTarget);
 
-        for (const q of extraPool) {
-          if (collectedQuestions.length < count) {
-            collectedQuestions.push(q);
-          }
-        }
+    // Fill any remaining count if one difficulty bucket had fewer questions in bank
+    for (const q of shuffled) {
+      if (collected.length >= count) break;
+      if (!usedIds.has(String(q._id))) {
+        usedIds.add(String(q._id));
+        collected.push(q);
       }
-
-      questionsData = collectedQuestions.map((q) => ({
-        questionId: q._id,
-        questionText: q.questionText,
-        options: q.options,
-        correctOption: q.correctOption,
-        marks: q.marks || 1,
-        subjectCode: q.subjectCode,
-        subjectName: q.subjectName,
-      }));
-    } else {
-      // Single subject or full syllabus
-      const qPool = await LearningQuestion.find({
-        unit,
-        ...(selectedCodes.length === 1 ? { subjectCode: selectedCodes[0] } : {}),
-        ...certFilter,
-      }).limit(count);
-
-      questionsData = qPool.map((q) => ({
-        questionId: q._id,
-        questionText: q.questionText,
-        options: q.options,
-        correctOption: q.correctOption,
-        marks: q.marks || 1,
-        subjectCode: q.subjectCode,
-        subjectName: q.subjectName,
-      }));
     }
+
+    questionsData = collected.map((q) => ({
+      questionId: q._id,
+      questionText: q.questionText,
+      options: q.options,
+      correctOption: q.correctOption,
+      marks: q.marks || 1,
+      subjectCode: q.subjectCode,
+      subjectName: q.subjectName,
+    }));
   }
 
   const totalCalculatedMarks = questionsData.reduce((acc, q) => acc + (q.marks || 1), 0);
@@ -972,6 +1497,164 @@ async function deleteTest(testId, user) {
 
 async function getTestSubmissions(testId) {
   return LearningTestSubmission.find({ testId }).sort({ totalScore: -1, submittedAt: 1 });
+}
+
+/**
+ * Cadet Portal: Returns Assessment Tests (own unit, year-matched) + Mock Tests (24x7 shared, year-matched)
+ * plus the cadet's own completed submissions.
+ */
+async function getCadetTests(user) {
+  const cadetYear = String(user?.year || '2');
+  const cadetUnit = user?.unit || '3AB';
+  const cadetId = user?._id;
+
+  const yearMatch = { targetYear: { $in: ['all', cadetYear] } };
+
+  const [assessments, mocks, submissions] = await Promise.all([
+    LearningTest.find({
+      unit: cadetUnit,
+      status: 'published',
+      type: { $in: ['unit_test', 'cert_exam'] },
+      ...yearMatch,
+    })
+      .select('title description type targetYear targetCert subjectName durationMinutes totalMarks passPercentage schedule questions antiCheat status unit createdAt')
+      .sort({ createdAt: -1 })
+      .lean(),
+    LearningTest.find({
+      status: 'published',
+      type: { $in: ['mock', 'mock_test'] },
+      ...yearMatch,
+    })
+      .select('title description type targetYear targetCert subjectName durationMinutes totalMarks passPercentage schedule questions antiCheat status unit createdAt')
+      .sort({ createdAt: -1 })
+      .lean(),
+    cadetId
+      ? LearningTestSubmission.find({ cadetId })
+          .sort({ submittedAt: -1 })
+          .lean()
+      : [],
+  ]);
+
+  // Attach attempt summary per test; hide correctOption in listing payload
+  const subByTest = new Map();
+  submissions.forEach((s) => {
+    const k = String(s.testId);
+    if (!subByTest.has(k)) subByTest.set(k, []);
+    subByTest.get(k).push(s);
+  });
+
+  const shapeCard = (t) => {
+    const attempts = subByTest.get(String(t._id)) || [];
+    const latest = attempts[0] || null;
+    return {
+      _id: t._id,
+      title: t.title,
+      description: t.description || '',
+      type: t.type,
+      targetYear: t.targetYear,
+      subjectName: t.subjectName,
+      durationMinutes: t.durationMinutes || 30,
+      totalMarks: t.totalMarks || (t.questions?.length || 0),
+      passPercentage: t.passPercentage || 50,
+      questionCount: Array.isArray(t.questions) ? t.questions.length : 0,
+      schedule: t.schedule || {},
+      attemptCount: attempts.length,
+      latestSubmission: latest
+        ? {
+            _id: latest._id,
+            totalScore: latest.totalScore,
+            maxScore: latest.maxScore,
+            percentage: latest.percentage,
+            isPassed: latest.isPassed,
+            submittedAt: latest.submittedAt,
+          }
+        : null,
+    };
+  };
+
+  return {
+    assessments: assessments.map(shapeCard),
+    mocks: mocks.map(shapeCard),
+  };
+}
+
+/**
+ * Cadet Portal: Returns all completed test submissions for the logged-in cadet with full review data.
+ */
+async function getMyTestSubmissions(user) {
+  const cadetId = user?._id;
+  if (!cadetId) return [];
+
+  const submissions = await LearningTestSubmission.find({ cadetId })
+    .sort({ submittedAt: -1 })
+    .lean();
+
+  if (submissions.length === 0) return [];
+
+  const testIds = [...new Set(submissions.map((s) => String(s.testId)))];
+  const tests = await LearningTest.find({ _id: { $in: testIds } })
+    .select('title type subjectName totalMarks passPercentage durationMinutes questions')
+    .lean();
+  const testMap = new Map(tests.map((t) => [String(t._id), t]));
+
+  return submissions.map((s) => {
+    const test = testMap.get(String(s.testId));
+    return {
+      _id: s._id,
+      testId: s.testId,
+      testTitle: test?.title || 'Deleted Test',
+      testType: test?.type || 'unit_test',
+      subjectName: test?.subjectName || 'Combined',
+      totalScore: s.totalScore,
+      maxScore: s.maxScore,
+      percentage: s.percentage,
+      isPassed: s.isPassed,
+      submittedAt: s.submittedAt,
+      answers: s.answers || [],
+      questions: test?.questions || [],
+    };
+  });
+}
+
+/**
+ * On-demand Sarthi AI explanation for a single wrong MCQ (free-tier safe — only called on explicit click).
+ */
+async function explainQuestionViaSarthiAi({ questionText, options = [], correctOption, selectedOption, subjectName }) {
+  const cleanQ = sanitizePrompt(questionText || '', 600);
+  if (!cleanQ) {
+    const err = new Error('Question text is required.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const optsText = (Array.isArray(options) ? options : [])
+    .map((o) => `${o.id}. ${sanitizePrompt(o.text || '', 200)}`)
+    .join('\n');
+
+  const systemPrompt =
+    'You are Sarthi AI, an encouraging NCC exam tutor for Assam University Silchar cadets. ' +
+    'Explain clearly in 2 to 3 short sentences why the correct option is right (and briefly clarify the mistake if selectedOption is given). ' +
+    'Respond strictly as JSON: { "explanation": "..." }';
+
+  const userPrompt = [
+    subjectName ? `Subject: ${sanitizePrompt(subjectName, 80)}` : null,
+    `Question: ${cleanQ}`,
+    optsText ? `Options:\n${optsText}` : null,
+    `Correct Option: ${sanitizePrompt(String(correctOption || ''), 10)}`,
+    selectedOption ? `Cadet Selected: ${sanitizePrompt(String(selectedOption), 10)}` : null,
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  const routed = await routeAiJson({ preferredProvider: 'gemini', systemPrompt, userPrompt });
+  const explanation =
+    routed?.data?.explanation ||
+    `Option ${correctOption} is the correct answer for this ${subjectName || 'NCC'} question. Review the corresponding syllabus topic notes in your Classroom tab for deeper clarity.`;
+
+  return {
+    provider: routed?.provider || 'fallback',
+    explanation: String(explanation).trim(),
+  };
 }
 
 async function submitTestAttempt(testId, { answers = [], cadetId, tabSwitchCount = 0, submissionReason = 'cadet_submit' }, user) {
@@ -1118,6 +1801,12 @@ async function incrementPYQDownload(id) {
 module.exports = {
   getLearningOverview,
   getSubjectsList,
+  // Syllabus Subjects & Presigned R2 Slots
+  getSyllabusSubjects,
+  createSyllabusUploadUrl,
+  saveSyllabusTopicUpload,
+  removeSyllabusTopicFile,
+  clearSubjectFiles,
   // Resources
   getResources,
   createResource,
@@ -1131,9 +1820,13 @@ module.exports = {
   updateQuestion,
   deleteQuestion,
   generateAIQuestions,
+  checkQuestionBankRedundancy,
   // Tests
   getTests,
   getTestById,
+  getCadetTests,
+  getMyTestSubmissions,
+  explainQuestionViaSarthiAi,
   createTest,
   updateTest,
   deleteTest,

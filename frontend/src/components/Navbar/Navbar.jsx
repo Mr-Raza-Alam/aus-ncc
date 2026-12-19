@@ -47,7 +47,7 @@ export default function Navbar() {
   const handleLogout = () => {
     closeAllMenus();
     logout();
-    navigate('/login');
+    navigate('/entry-gate', { replace: true });
   };
 
   const getInitials = (name) => {
@@ -316,14 +316,14 @@ export default function Navbar() {
 
               {/* 04: Camp & Event */}
               <NavLink
-                to="/dashboard/events"
+                to="/dashboard/camps"
                 className={({ isActive }) => `drawer-primary-item ${isActive ? 'active' : ''}`}
                 onClick={closeAllMenus}
               >
                 <div className="drawer-item-icon">🏕️</div>
                 <div className="drawer-item-info">
                   <span className="drawer-item-title">Camp &amp; Event</span>
-                  <span className="drawer-item-sub">Camps, AI Planner &amp; Squads</span>
+                  <span className="drawer-item-sub">Camps, Sarthi AI &amp; Squads</span>
                 </div>
               </NavLink>
 
@@ -337,6 +337,19 @@ export default function Navbar() {
                 <div className="drawer-item-info">
                   <span className="drawer-item-title">Learning &amp; Training</span>
                   <span className="drawer-item-sub">Syllabus, Notes &amp; Exam Prep</span>
+                </div>
+              </NavLink>
+
+              {/* 06: Gallery & Public Showcase (Left Sidebar Only) */}
+              <NavLink
+                to="/admin/gallery"
+                className={({ isActive }) => `drawer-primary-item ${isActive ? 'active' : ''}`}
+                onClick={closeAllMenus}
+              >
+                <div className="drawer-item-icon">🖼️</div>
+                <div className="drawer-item-info">
+                  <span className="drawer-item-title">Gallery &amp; Reviews</span>
+                  <span className="drawer-item-sub">Glimpses, Camps &amp; Testimonials</span>
                 </div>
               </NavLink>
 

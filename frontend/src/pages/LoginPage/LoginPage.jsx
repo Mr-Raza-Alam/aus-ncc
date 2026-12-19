@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
-import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../shared/auth/AuthContext';
+import { goBackOrFallback } from '../../shared/utils/navigation';
 import FormInput from '../../components/FormInput/FormInput';
 import InstitutionalTopbar from '../../components/Navbar/InstitutionalTopbar';
 import './LoginPage.css';
@@ -78,9 +79,13 @@ export default function LoginPage() {
         <div className="login-card">
           {/* ── Top Navigation Row: Back Link ──────────────────── */}
           <div className="login-top-nav-row">
-            <Link to="/entry-gate" className="change-battalion-link">
+            <button
+              type="button"
+              className="change-battalion-link"
+              onClick={() => goBackOrFallback(navigate, '/entry-gate')}
+            >
               ← Back
-            </Link>
+            </button>
           </div>
 
           {/* ── Admin Door Header ─────────────────────────────── */}

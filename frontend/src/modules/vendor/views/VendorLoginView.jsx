@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import vendorApi from '../services/vendorApi';
+import { goBackOrFallback } from '../../../shared/utils/navigation';
 import InstitutionalTopbar from '../../../components/Navbar/InstitutionalTopbar';
 import './VendorAuthView.css';
 
@@ -41,9 +42,9 @@ export default function VendorLoginView() {
         localStorage.setItem('aus_ncc_vendor_user', JSON.stringify(res.vendor));
 
         if (!res.vendor.isOnboarded) {
-          navigate(`/vendor/onboarding?unit=${selectedUnit}`);
+          navigate(`/vendor/onboarding?unit=${selectedUnit}`, { replace: true });
         } else {
-          navigate(`/vendor/dashboard?unit=${selectedUnit}`);
+          navigate(`/vendor/dashboard?unit=${selectedUnit}`, { replace: true });
         }
       } else {
         setError(res.message || 'Login failed.');
@@ -61,9 +62,29 @@ export default function VendorLoginView() {
 
       <main className="vendor-auth-main container">
         <div className="vendor-auth-card">
-          <div className="vendor-top-nav-row" style={{ marginBottom: '14px' }}>
-            <Link to="/entry-gate" className="change-battalion-link" style={{ fontSize: '0.82rem', color: '#64748b', textDecoration: 'none', fontWeight: 600 }}>
+          <div
+            className="vendor-top-nav-row"
+            style={{
+              marginBottom: '14px',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: '12px',
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => goBackOrFallback(navigate, '/entry-gate')}
+              className="change-battalion-link"
+              style={{ fontSize: '0.82rem', color: '#64748b', textDecoration: 'none', fontWeight: 600 }}
+            >
               ← Back
+            </button>
+            <Link
+              to={`/vendor/register?unit=${selectedUnit}`}
+              style={{ fontSize: '0.82rem', color: '#1a237e', textDecoration: 'none', fontWeight: 700 }}
+            >
+              New Vendor? Register →
             </Link>
           </div>
 
@@ -110,13 +131,6 @@ export default function VendorLoginView() {
               {loading ? 'Authenticating...' : 'Login'}
             </button>
           </form>
-
-          <div className="vendor-auth-footer">
-            <span>New refreshment vendor? </span>
-            <Link to={`/vendor/register?unit=${selectedUnit}`} className="vendor-link">
-              Register
-            </Link>
-          </div>
         </div>
       </main>
     </div>

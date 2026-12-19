@@ -29,6 +29,7 @@ export default function CadetRosterView() {
   const [editDepartment, setEditDepartment] = useState('');
   const [editPhone, setEditPhone] = useState('');
   const [editStatus, setEditStatus] = useState('active');
+  const [notifyByEmail, setNotifyByEmail] = useState(false);
   const [editSubmitting, setEditSubmitting] = useState(false);
 
   const fetchRoster = useCallback(async () => {
@@ -59,6 +60,7 @@ export default function CadetRosterView() {
     setEditDepartment(cadet.department || '');
     setEditPhone(cadet.phone || '');
     setEditStatus(cadet.status || 'active');
+    setNotifyByEmail(false);
     setEditModalOpen(true);
   };
 
@@ -68,14 +70,21 @@ export default function CadetRosterView() {
     setEditSubmitting(true);
 
     try {
-      await api.patch(`/api/attendance/roster/${editingCadet._id}`, {
+      const res = await api.patch(`/api/attendance/roster/${editingCadet._id}`, {
         rank: editRank,
         department: editDepartment,
         phone: editPhone,
         status: editStatus,
+        notifyByEmail,
       });
       setEditModalOpen(false);
       fetchRoster();
+      const mailInfo = res.data?.emailNotification;
+      if (mailInfo?.sent) {
+        alert(`Cadet updated & email sent to ${mailInfo.to}.`);
+      } else if (mailInfo && !mailInfo.sent && notifyByEmail) {
+        alert(`Cadet updated, but email was skipped/failed: ${mailInfo.reason || mailInfo.error || 'Unknown error'}`);
+      }
     } catch (err) {
       alert(err.response?.data?.message || 'Failed to update cadet.');
     } finally {
@@ -302,10 +311,39 @@ export default function CadetRosterView() {
             >
               <option value="active">Active</option>
               <option value="inactive">Inactive</option>
+              <option value="alumni">Alumni</option>
               <option value="graduated">Graduated / Alumni</option>
               <option value="discharged">Discharged</option>
             </select>
           </div>
+
+          {editingCadet && (editRank !== (editingCadet.rank || 'Cadet') || editStatus !== (editingCadet.status || 'active')) && (
+            <label
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                fontSize: '0.875rem',
+                color: '#1e293b',
+                background: '#f8fafc',
+                border: '1px solid #cbd5e1',
+                borderRadius: '6px',
+                padding: '10px 12px',
+                marginTop: '12px',
+                cursor: 'pointer',
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={notifyByEmail}
+                onChange={(e) => setNotifyByEmail(e.target.checked)}
+              />
+              <span>
+                Notify cadet by email about this <strong>rank / status</strong> update
+                {editingCadet.email ? ` (${editingCadet.email})` : ' (no email on file)'}
+              </span>
+            </label>
+          )}
 
           <div className="modal-actions" style={{ marginTop: '16px', display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
             <button

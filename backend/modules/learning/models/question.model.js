@@ -4,8 +4,8 @@ const questionSchema = new mongoose.Schema(
   {
     unit: {
       type: String,
-      enum: ['3AB', '62AB'],
-      default: '3AB',
+      enum: ['3AB', '62AB', 'SHARED'],
+      default: 'SHARED',
       index: true,
     },
     subjectCode: {

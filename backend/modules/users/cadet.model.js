@@ -38,7 +38,7 @@ const cadetSchema = new mongoose.Schema(
     },
     rank: {
       type: String,
-      enum: ['SUO', 'JUO', 'CSM', 'CQMS', 'Sergeant', 'Corporal', 'Lance Corporal', 'CPL', 'LCPL', 'Cadet'],
+      enum: ['SUO', 'JUO', 'CSM', 'CQMS', 'SGT', 'Sergeant', 'Corporal', 'Lance Corporal', 'CPL', 'LCPL', 'Cadet'],
       default: 'Cadet',
     },
     unit: {

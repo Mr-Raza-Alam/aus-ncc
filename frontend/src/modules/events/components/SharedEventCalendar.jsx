@@ -633,7 +633,7 @@ export default function SharedEventCalendar({ items = [], onSelectEvent = () => 
               </div>
             ) : (
               <p style={{ margin: '0 0 16px 0', fontSize: '0.82rem', color: '#64748b' }}>
-                No activity scheduled for this day yet. You can launch AI Event Planner to prepare the agenda, parade drill, and duty squad for this date.
+                No activity scheduled for this day yet. You can launch Sarthi AI to prepare the agenda, parade drill, and duty squad for this date.
               </p>
             )}
 
@@ -654,7 +654,7 @@ export default function SharedEventCalendar({ items = [], onSelectEvent = () => 
                     onPlanEvent(params);
                   }}
                 >
-                  Plan &amp; Publish with AI Studio
+                  Plan &amp; Publish via Sarthi AI
                 </button>
               )}
             </div>

@@ -93,6 +93,11 @@ const applicantSchema = new mongoose.Schema(
     // Single-Day Evaluation Scores
     r1Physical: {
       attended: { type: Boolean, default: false },
+      runningGrade: {
+        type: String,
+        trim: true,
+        default: '',
+      },
       activityScores: {
         type: Map,
         of: Number,
@@ -198,7 +203,11 @@ applicantSchema.pre('save', async function (next) {
   }
 
   // Auto-calculate R1 total: dynamic activities map or legacy sub-scores
-  if (this.r1Physical?.attended === false) {
+  // Running Grade 'F' (Fail) or Absent automatically zeroes Round 1 Physical score
+  if (
+    this.r1Physical?.attended === false ||
+    /^f$/i.test(String(this.r1Physical?.runningGrade || '').trim())
+  ) {
     this.r1Physical.totalScore = 0;
   } else if (this.r1Physical?.activityScores && this.r1Physical.activityScores instanceof Map && this.r1Physical.activityScores.size > 0) {
     let actSum = 0;

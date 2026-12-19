@@ -3,6 +3,7 @@ import { useAuth } from '../../../shared/auth/AuthContext';
 import CadetHomeDashboardView from './CadetHomeDashboardView';
 import CadetAttendanceView from '../../attendance/views/CadetAttendanceView';
 import CampCadetDashboardView from '../../events/views/CampCadetDashboardView';
+import CadetTestsView from '../../learning/views/CadetTestsView';
 import './CadetPortalView.css';
 
 export default function CadetPortalView() {
@@ -100,16 +101,10 @@ export default function CadetPortalView() {
         {activeTab === 'tests' && (
           <div className="cadet-tab-panel">
             <div className="cadet-tab-header">
-              <h2>Tests &amp; Self-Assessment Hall</h2>
-              <p>Attempt official scheduled CTO unit tests or practice self-paced mock tests.</p>
+              <h2>Tests &amp; Self-Assessment</h2>
+              <p>Attempt scheduled unit assessments, practice 24×7 mock tests, and review your results.</p>
             </div>
-            <div className="card" style={{ padding: '32px', textAlign: 'center' }}>
-              <h3 style={{ color: 'var(--navy, #1a237e)' }}>Assessment Hall</h3>
-              <p style={{ color: '#64748b', maxWidth: '500px', margin: '8px auto 16px' }}>
-                Unit tests configured by the CTO (Single Subject, Cluster, Full Syllabus) will appear here for live timed attempts.
-              </p>
-              <span className="badge badge-blue">Ready for Integration</span>
-            </div>
+            <CadetTestsView />
           </div>
         )}
 

@@ -12,7 +12,7 @@ const otpTokenSchema = new mongoose.Schema(
     purpose: {
       type: String,
       required: true,
-      enum: ['cadet_register', 'candidate_register'],
+      enum: ['cadet_register', 'candidate_register', 'vendor_register', 'vendor_forgot'],
       index: true,
     },
     otpHash: {

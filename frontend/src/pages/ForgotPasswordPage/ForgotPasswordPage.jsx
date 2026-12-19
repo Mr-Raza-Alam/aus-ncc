@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import api from '../../shared/api/axios';
+import { goBackOrFallback } from '../../shared/utils/navigation';
 import FormInput from '../../components/FormInput/FormInput';
 import './ForgotPasswordPage.css';
 
@@ -242,9 +243,13 @@ export default function ForgotPasswordPage() {
         )}
 
         <div className="forgot-pw-footer">
-          <Link to={backToCadetLoginUrl} className="forgot-pw-back">
+          <button
+            type="button"
+            className="forgot-pw-back"
+            onClick={() => goBackOrFallback(navigate, backToCadetLoginUrl)}
+          >
             ← Back
-          </Link>
+          </button>
         </div>
       </div>
     </div>

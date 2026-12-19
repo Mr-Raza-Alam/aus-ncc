@@ -1,79 +1,76 @@
-const mongoose = require('mongoose');
-const bcrypt = require('bcryptjs');
 const path = require('path');
+const mongoose = require('mongoose');
 require('dotenv').config({ path: path.resolve(__dirname, '../.env') });
 
 const { connectDB } = require('../shared/db');
-const User = require('../modules/users/users.model');
+const Cadet = require('../modules/users/cadet.model');
 
-async function seedDemoCadets() {
+/**
+ * Clean 12-cadet seed for AUS-NCC Portal (official DG NCC no-slash format):
+ *   - 3AB: 2 × 1st Year, 2 × 2nd Year, 2 × 3rd Year (6 cadets — SD & SW mixed)
+ *   - 62AB: 2 × 1st Year, 2 × 2nd Year, 2 × 3rd Year (6 cadets — SW only)
+ *
+ * All records start unclaimed (`emailVerified: false`, `profileCompleted: false`, no email)
+ * so you can test first-time Cadet Registration + Email OTP + Welcome Email for any year/unit.
+ */
+const SEED_CADETS = [
+  // ── 3 Assam Bn NCC (3AB — SD & SW Mixed) ─────────────────────────────
+  // 1st Year (2)
+  { regimentalNo: 'AS2025SDA010501', name: 'Rohan Nath', rank: 'Cadet', year: 1, unit: '3AB', gender: 'SD' },
+  { regimentalNo: 'AS2025SWA010502', name: 'Ananya Dey', rank: 'Cadet', year: 1, unit: '3AB', gender: 'SW' },
+  // 2nd Year (2)
+  { regimentalNo: 'AS2024SDA010587', name: 'Rahul Roy', rank: 'Cadet', year: 2, unit: '3AB', gender: 'SD' },
+  { regimentalNo: 'AS2024SWA010588', name: 'Sneha Paul', rank: 'Cadet', year: 2, unit: '3AB', gender: 'SW' },
+  // 3rd Year (2)
+  { regimentalNo: 'AS2023SDA010586', name: 'Arjun Das', rank: 'Cadet', year: 3, unit: '3AB', gender: 'SD' },
+  { regimentalNo: 'AS2023SWA010589', name: 'Meera Chakraborty', rank: 'Cadet', year: 3, unit: '3AB', gender: 'SW' },
+
+  // ── 62 Assam Girls Bn NCC (62AB — SW Only) ───────────────────────────
+  // 1st Year (2)
+  { regimentalNo: 'AS2025SWA020501', name: 'Puja Saha', rank: 'Cadet', year: 1, unit: '62AB', gender: 'SW' },
+  { regimentalNo: 'AS2025SWA020502', name: 'Ritu Barman', rank: 'Cadet', year: 1, unit: '62AB', gender: 'SW' },
+  // 2nd Year (2)
+  { regimentalNo: 'AS2024SWA020587', name: 'Priya Sharma', rank: 'Cadet', year: 2, unit: '62AB', gender: 'SW' },
+  { regimentalNo: 'AS2024SWA020588', name: 'Kavita Biswas', rank: 'Cadet', year: 2, unit: '62AB', gender: 'SW' },
+  // 3rd Year (2)
+  { regimentalNo: 'AS2023SWA020586', name: 'Neha Choudhury', rank: 'Cadet', year: 3, unit: '62AB', gender: 'SW' },
+  { regimentalNo: 'AS2023SWA020589', name: 'Tanvi Das', rank: 'Cadet', year: 3, unit: '62AB', gender: 'SW' },
+];
+
+async function seedCleanCadets() {
   await connectDB();
 
-  const salt = await bcrypt.genSalt(10);
-  const defaultPassword = await bcrypt.hash('Cadet@123', salt);
+  // Clear all previous cadet records so only these 12 clean records remain
+  const delRes = await Cadet.deleteMany({});
+  console.log(`[SEED] Cleared ${delRes.deletedCount} old cadet record(s).`);
 
-  const demoCadets = [
-    // 1. 2nd-Year SD Cadet (3 Assam Bn NCC)
-    {
-      regimentalNo: 'AS24SDA100202',
-      name: 'Rahul Roy',
-      email: 'rahul.roy@ausncc.in',
-      phone: '9876543210',
-      password: defaultPassword,
-      unit: '3AB',
-      department: 'Computer Science & Engineering',
-      rank: 'Corporal',
-      year: '2',
+  for (const data of SEED_CADETS) {
+    const created = await Cadet.create({
+      ...data,
       roles: ['ncc-cdt'],
-      attendancePercentage: 85.7,
-      profileCompleted: true,
-      mustChangePassword: false,
-    },
-    // 2. 2nd-Year SW Cadet (62 Assam Bn NCC)
-    {
-      regimentalNo: 'AS24SWA100203',
-      name: 'Priya Sharma',
-      email: 'priya.sharma@ausncc.in',
-      phone: '9876543211',
-      password: defaultPassword,
-      unit: '62AB',
-      department: 'Physics',
-      rank: 'Sergeant',
-      year: '2',
-      roles: ['ncc-cdt'],
-      attendancePercentage: 92.0,
-      profileCompleted: true,
-      mustChangePassword: false,
-    },
-  ];
-
-  for (const cData of demoCadets) {
-    const existing = await mongoose.model('User').findOne({
-      $or: [{ regimentalNo: cData.regimentalNo }, { email: cData.email }],
+      status: 'active',
+      password: 'Cadet@123', // hashed automatically by Cadet pre-save hook
+      emailVerified: false,
+      profileCompleted: false,
+      mustChangePassword: true,
     });
-
-    if (existing) {
-      existing.name = cData.name;
-      existing.password = defaultPassword;
-      existing.unit = cData.unit;
-      existing.rank = cData.rank;
-      existing.year = cData.year;
-      existing.roles = cData.roles;
-      existing.attendancePercentage = cData.attendancePercentage;
-      existing.profileCompleted = true;
-      existing.mustChangePassword = false;
-      await existing.save();
-      console.log(`Updated Cadet: ${cData.name} (${cData.regimentalNo}) in ${cData.unit}`);
-    } else {
-      await mongoose.model('User').create(cData);
-      console.log(`Created Cadet: ${cData.name} (${cData.regimentalNo}) in ${cData.unit}`);
-    }
+    console.log(
+      `[SEED] ${created.unit} | Yr ${created.year} | ${created.gender} | ${created.regimentalNo} | ${created.name} | Rank: ${created.rank}`
+    );
   }
 
+  // Ensure legacy unused `users` collection stays absent
+  const collections = await mongoose.connection.db.listCollections({ name: 'users' }).toArray();
+  if (collections.length > 0) {
+    await mongoose.connection.db.dropCollection('users');
+    console.log('[SEED] Dropped legacy unused `users` collection.');
+  }
+
+  console.log(`[SEED] Done! Exactly ${SEED_CADETS.length} clean cadet records are now in \`cadets\`.`);
   process.exit(0);
 }
 
-seedDemoCadets().catch(err => {
-  console.error('Seed Cadet error:', err);
+seedCleanCadets().catch((err) => {
+  console.error('[SEED] Failed:', err.message);
   process.exit(1);
 });

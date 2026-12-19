@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useAuth } from '../../shared/auth/AuthContext';
+import { useUrlTab } from '../../shared/utils/navigation';
 import { compressImage, COMPRESSION_PROFILES } from '../../shared/utils/mediaCompressor';
 import './AdminVendorManagementView.css';
 
@@ -93,7 +94,7 @@ const SUPPLIED_ITEMS_OPTIONS = [
 
 export default function AdminVendorManagementView() {
   const { user } = useAuth();
-  const [topTab, setTopTab] = useState('vendors'); // 'vendors' | 'officers' | 'audit'
+  const [topTab, setTopTab] = useUrlTab('vendors', ['vendors', 'officers', 'audit']);
   const [subTableTab, setSubTableTab] = useState('directory'); // 'directory' | 'refreshment' | 'billing'
 
   // Unit context

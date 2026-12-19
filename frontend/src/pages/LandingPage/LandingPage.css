@@ -1349,28 +1349,26 @@
   box-shadow: 0 4px 12px rgba(26, 35, 126, 0.15);
 }
 
-/* ── Section 7: Cadet Voices Testimonials ───────────────── */
+/* ── Section 7: Cadet Voices Horizontal Slider ───────────── */
 .landing-voices-section {
   background: #ffffff;
 }
 
-.cadet-voices-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-  gap: 24px;
-  max-width: 1080px;
-  margin: 0 auto;
+.voice-carousel-card {
+  flex: 0 0 340px;
+  scroll-snap-align: start;
 }
 
 .voice-card {
   background: #f8fafc;
   border: 1px solid #e2e8f0;
   border-radius: var(--border-radius);
-  padding: 26px;
+  padding: 24px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  transition: transform 0.2s ease;
+  min-height: 250px;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
   border-top: 3px solid var(--navy);
 }
 
@@ -1407,11 +1405,21 @@
 }
 
 .voice-quote {
-  font-size: 0.92rem;
+  font-size: 0.9rem;
   color: #334155;
-  line-height: 1.6;
+  line-height: 1.58;
   font-style: italic;
-  margin-bottom: 20px;
+  margin-bottom: 18px;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+@media (max-width: 640px) {
+  .voice-carousel-card {
+    flex: 0 0 285px;
+  }
 }
 
 .voice-author-block {
