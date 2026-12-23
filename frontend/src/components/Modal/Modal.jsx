@@ -1,7 +1,7 @@
 import { useEffect, useRef, useCallback } from 'react';
 import './Modal.css';
 
-export default function Modal({ isOpen, onClose, title, children, footer }) {
+export default function Modal({ isOpen, onClose, title, children, footer, className = '' }) {
   const overlayRef = useRef(null);
   const contentRef = useRef(null);
 
@@ -42,7 +42,7 @@ export default function Modal({ isOpen, onClose, title, children, footer }) {
   return (
     <div className="modal-overlay" ref={overlayRef} onClick={handleOverlayClick}>
       <div
-        className="modal-content"
+        className={`modal-content ${className}`.trim()}
         ref={contentRef}
         role="dialog"
         aria-modal="true"

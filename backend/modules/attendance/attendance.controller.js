@@ -1,5 +1,6 @@
 const attendanceService = require('./attendance.service');
 const Cadet = require('../users/cadet.model');
+const { GalleryReview } = require('../gallery/gallery.model');
 const { sendCadetStatusOrRankEmail } = require('../../shared/mailer');
 
 // Helper to determine effective target unit from req.unitFilter or req.user.unit
@@ -66,6 +67,54 @@ async function getRoster(req, res) {
     res.json({ success: true, count: cadets.length, data: cadets });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message || 'Failed to fetch roster.' });
+  }
+}
+
+async function getAlumni(req, res) {
+  try {
+    const targetUnit = getTargetUnit(req);
+    const { search, batch } = req.query;
+
+    const query = {
+      unit: targetUnit,
+      $or: [{ status: 'alumni' }, { year: 'alumni' }],
+    };
+
+    if (batch && batch !== 'all') {
+      query.tenureBatch = batch;
+    }
+    if (search && search.trim()) {
+      const rx = new RegExp(search.trim(), 'i');
+      query.$and = [
+        { $or: [{ name: rx }, { regimentalNo: rx }, { department: rx }] },
+      ];
+    }
+
+    const alumni = await Cadet.find(query)
+      .select('regimentalNo name rank department phone email tenureBatch achievements camps year status')
+      .sort({ tenureBatch: -1, regimentalNo: 1 })
+      .lean();
+
+    const cadetIds = alumni.map((a) => a._id);
+    const reviews = cadetIds.length
+      ? await GalleryReview.find({ submittedByCadetId: { $in: cadetIds } })
+          .select('submittedByCadetId achievement')
+          .lean()
+      : [];
+    const selMap = new Map(
+      reviews
+        .filter((r) => r.achievement)
+        .map((r) => [String(r.submittedByCadetId), r.achievement])
+    );
+
+    const enriched = alumni.map((a) => ({
+      ...a,
+      serviceSelection: selMap.get(String(a._id)) || '',
+    }));
+
+    res.json({ success: true, count: enriched.length, data: enriched });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message || 'Failed to fetch alumni.' });
   }
 }
 
@@ -400,6 +449,42 @@ async function getMyAttendance(req, res) {
   }
 }
 
+async function updateSessionStrength(req, res) {
+  try {
+    const targetUnit = getTargetUnit(req);
+    const { id } = req.params;
+    const { presentCount } = req.body || {};
+
+    const session = await attendanceService.updateSessionStrength({
+      sessionId: id,
+      unit: targetUnit,
+      presentCount,
+      changedBy: req.user._id,
+    });
+
+    res.json({
+      success: true,
+      message: 'Session present strength updated.',
+      data: session,
+    });
+  } catch (err) {
+    res.status(err.statusCode || 500).json({
+      success: false,
+      message: err.message || 'Failed to update session strength.',
+    });
+  }
+}
+
+async function getSessionHistory(req, res) {
+  try {
+    const targetUnit = getTargetUnit(req);
+    const sessions = await attendanceService.getSessionHistory(targetUnit);
+    res.json({ success: true, data: sessions });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message || 'Failed to load session history.' });
+  }
+}
+
 async function getUnitReports(req, res) {
   try {
     const targetUnit = getTargetUnit(req);
@@ -414,6 +499,30 @@ async function getUnitReports(req, res) {
     res.json({ success: true, data: result });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message || 'Failed to load reports.' });
+  }
+}
+
+async function adjustAttendanceCount(req, res) {
+  try {
+    const targetUnit = getTargetUnit(req);
+    const { userId } = req.params;
+    const { attended } = req.body || {};
+
+    const result = await attendanceService.adjustCadetAttendanceCount({
+      unit: targetUnit,
+      userId,
+      targetAttended: attended,
+      changedBy: req.user._id,
+    });
+
+    res.json({
+      success: true,
+      message: 'Parades attended updated.',
+      data: result,
+    });
+  } catch (err) {
+    const status = err.statusCode || 500;
+    res.status(status).json({ success: false, message: err.message || 'Failed to update parade count.' });
   }
 }
 
@@ -606,6 +715,7 @@ async function getAudit(req, res) {
 module.exports = {
   importRoster,
   getRoster,
+  getAlumni,
   updateCadet,
   openSession,
   extendSession,
@@ -616,10 +726,13 @@ module.exports = {
   downloadNERCSV,
   getActiveSession,
   getLatestClosedSession,
+  getSessionHistory,
+  updateSessionStrength,
   markAttendance,
   manualMark,
   getMyAttendance,
   getUnitReports,
+  adjustAttendanceCount,
   exportReports,
   uploadBill,
   recordPayment,

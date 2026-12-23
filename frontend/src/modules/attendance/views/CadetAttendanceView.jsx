@@ -33,7 +33,6 @@ export default function CadetAttendanceView() {
 
   useEffect(() => {
     fetchAttendanceData();
-    // Refresh active session status every 30 seconds
     const interval = setInterval(fetchAttendanceData, 30000);
     return () => clearInterval(interval);
   }, [fetchAttendanceData]);
@@ -44,7 +43,7 @@ export default function CadetAttendanceView() {
     setMarkError(null);
 
     if (!navigator.geolocation) {
-      setMarkError('Geolocation is not supported by your browser. Please use a modern smartphone.');
+      setMarkError('Geolocation is not supported by your browser.');
       setMarking(false);
       return;
     }
@@ -60,18 +59,16 @@ export default function CadetAttendanceView() {
             },
           });
           setMarkResult(res.data);
-          // Refresh personal stats
           fetchAttendanceData();
         } catch (err) {
-          const errMsg = err.response?.data?.message || err.message || 'Attendance verification failed.';
-          setMarkError(errMsg);
+          setMarkError(err.response?.data?.message || err.message || 'Attendance verification failed.');
         } finally {
           setMarking(false);
         }
       },
       (err) => {
-        let msg = 'Failed to acquire device GPS coordinates.';
-        if (err.code === 1) msg = 'Location access denied. Please allow location permissions in your browser.';
+        let msg = 'Failed to acquire GPS location.';
+        if (err.code === 1) msg = 'Location permission denied. Please allow GPS access.';
         else if (err.code === 2) msg = 'Location unavailable. Ensure GPS is turned on.';
         else if (err.code === 3) msg = 'Location request timed out. Please try again.';
         setMarkError(msg);
@@ -81,189 +78,142 @@ export default function CadetAttendanceView() {
     );
   };
 
-  if (loading) return <Loader text="Loading Cadet Attendance Record…" />;
+  if (loading) return <Loader text="Loading Attendance…" />;
 
-  const isEligible = data?.isEligible;
-  const pct = data?.tenurePercentage ?? 0;
+  const minPct = data?.minAttendancePercent || 75;
+  const attended = data?.attendedCount || 0;
+  const total = data?.totalSessionsHeld || 0;
+  const hasClasses = total > 0 && data?.tenurePercentage !== null && data?.tenurePercentage !== undefined;
+  const pct = hasClasses ? data.tenurePercentage : 0;
+  const isEligible = !hasClasses || pct >= minPct;
+
+  // Calculate how many consecutive parades are needed to reach minPct
+  const needed =
+    total > 0 && !isEligible
+      ? Math.max(1, Math.ceil((minPct * total - 100 * attended) / (100 - minPct)))
+      : 0;
 
   return (
-    <div className="cadet-attendance-page">
-      {/* ── Top Header / Cadet Meta ────────────────────────── */}
-      <div className="cadet-attendance-header card">
-        <div className="cadet-title-row">
-          <div>
-            <span className="cadet-unit-badge">{data?.cadet?.unit || '3AB'} Contingent</span>
-            <h1>Cadet Attendance Record</h1>
-            <p className="cadet-submeta">
-              <strong>{data?.cadet?.name}</strong> • Regt. No: <code>{data?.cadet?.regimentalNo}</code> • Rank:{' '}
-              {data?.cadet?.rank || 'Cadet'} • Year {data?.cadet?.year || '1'}
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* ── Live Attendance Gatekeeper Action Card ─────────── */}
-      <div className={`cadet-gatekeeper-card card ${activeSession ? 'session-live' : 'session-idle'}`}>
-        <div className="gatekeeper-header">
-          <div className="gatekeeper-status-indicator">
-            <span className={`status-dot ${activeSession ? 'dot-pulse-green' : 'dot-idle'}`} />
-            <span className="status-label">
-              {activeSession ? 'LIVE TRAINING SESSION IN PROGRESS' : 'NO ACTIVE TRAINING SESSION'}
-            </span>
-          </div>
-          {activeSession && (
-            <span className="venue-tag">
-              Venue: {activeSession.venue?.name || 'Assam University NCC Ground'} (Radius: {activeSession.venue?.radiusMeters || 100}m)
-            </span>
+    <div className="ca-wrap">
+      {/* 1. Slim Live Check-In Bar */}
+      <div className={`ca-live-bar ${activeSession ? 'is-live' : 'is-idle'}`}>
+        <div className="ca-live-left">
+          <span className={`ca-dot ${activeSession ? 'live' : ''}`} />
+          {activeSession ? (
+            <div className="ca-live-text">
+              <strong>Live Parade:</strong> {activeSession.venue?.name || 'NCC Ground'}
+              <span className="ca-live-sub">
+                {' '}
+                • Closes{' '}
+                {new Date(activeSession.endTime).toLocaleTimeString('en-IN', {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}
+              </span>
+            </div>
+          ) : (
+            <span className="ca-idle-text">No live parade right now</span>
           )}
         </div>
 
-        {activeSession ? (
-          <div className="gatekeeper-body">
-            <div className="session-active-info-pill" style={{ marginBottom: '12px' }}>
-              <strong>Type:</strong> {activeSession.sessionType || 'Ground Drill / Practical Parade'} •{' '}
-              <strong>Window Closes:</strong>{' '}
-              {new Date(activeSession.endTime).toLocaleTimeString('en-IN', {
-                hour: '2-digit',
-                minute: '2-digit',
-              })}
-            </div>
-
-            <p className="gatekeeper-instruction">
-              Attendance check-in is currently <strong>OPEN</strong>. Click the button below to acquire your device GPS and verify your presence at the training venue.
-            </p>
-
+        <div className="ca-live-right">
+          {activeSession ? (
             <button
               type="button"
-              className="btn btn-primary btn-mark-geo"
+              className="ca-btn-mark"
               onClick={handleMarkAttendance}
               disabled={marking}
             >
-              {marking ? 'Verifying Coordinates via GPS…' : 'Verify Location & Mark My Attendance Now'}
+              {marking ? 'Verifying GPS…' : 'Mark Attendance'}
             </button>
-
-            {markResult && (
-              <div className="alert-box alert-success" style={{ marginTop: '16px' }}>
-                <strong>Attendance Verified &amp; Recorded!</strong>
-                <p>
-                  You are marked present for today&apos;s session (Distance from ground center:{' '}
-                  <strong>{markResult.distanceMeters ?? markResult.data?.distanceMeters ?? '0'} meters</strong>).
-                </p>
-              </div>
-            )}
-
-            {markError && (
-              <div className="alert-box alert-danger" style={{ marginTop: '16px' }}>
-                <strong>Attendance Marking Rejected:</strong>
-                <p>{markError}</p>
-                <small>If your mobile GPS is malfunctioning on ground, report directly to the SUO / CTO for audited manual fallback.</small>
-              </div>
-            )}
-          </div>
-        ) : (
-          <div className="gatekeeper-idle-body">
-            <p>
-              Attendance can only be marked when an Officer or Senior Under Officer (SUO) activates a live training session at the training ground.
-            </p>
-            <button
-              type="button"
-              className="btn btn-outline"
-              style={{ marginTop: '10px', fontSize: '0.82rem' }}
-              onClick={fetchAttendanceData}
-            >
-              Check for Live Session Now
+          ) : (
+            <button type="button" className="ca-btn-refresh" onClick={fetchAttendanceData}>
+              Refresh
             </button>
-          </div>
-        )}
+          )}
+        </div>
       </div>
 
-      {/* ── Personal Metrics Cards ─────────────────────────── */}
-      <div className="cadet-metrics-grid">
-        <div className="card metric-card">
-          <div className="metric-header">Tenure Attendance</div>
-          <div className={`metric-percentage ${pct >= (data?.minAttendancePercent || 75) ? 'text-success' : 'text-danger'}`}>
-            {pct}%
-          </div>
-          <div className="metric-progress-track">
-            <div
-              className={`metric-progress-fill ${pct >= (data?.minAttendancePercent || 75) ? 'bg-success' : 'bg-danger'}`}
-              style={{ width: `${Math.min(100, pct)}%` }}
-            />
-          </div>
-          <div className="metric-footer-text">
-            Attended <strong>{data?.attendedCount || 0}</strong> of <strong>{data?.totalSessionsHeld || 0}</strong> parades
-          </div>
+      {markResult && (
+        <div className="ca-alert ok">
+          Attendance marked present ({markResult.distanceMeters ?? markResult.data?.distanceMeters ?? 0} m from ground).
         </div>
+      )}
 
-        <div className="card metric-card">
-          <div className="metric-header">B &amp; C Exam Eligibility</div>
-          <div className="eligibility-status-box">
-            {isEligible ? (
-              <div className="eligibility-badge eligible">
-                ELIGIBLE FOR EXAMINATION
-              </div>
+      {markError && <div className="ca-alert err">{markError}</div>}
+
+      {/* 2. Single Compact Summary Strip */}
+      <div className="ca-summary-card">
+        <div className="ca-summary-row">
+          <div className="ca-summary-main">
+            {hasClasses ? (
+              <span className={`ca-pct ${isEligible ? 'ok' : 'low'}`}>{pct}%</span>
             ) : (
-              <div className="eligibility-badge ineligible">
-                ATTENDANCE SHORTAGE (&lt; {data?.minAttendancePercent || 75}%)
-              </div>
+              <span className="ca-pct" style={{ color: '#64748b', fontSize: '1.1rem' }}>No Classes Yet</span>
             )}
+            <span className="ca-parades">
+              {attended} / {total} Parades
+            </span>
           </div>
-          <p className="eligibility-note">
-            Directorate rules mandate minimum <strong>{data?.minAttendancePercent || 75}%</strong> parade attendance
-            to appear in NCC &apos;B&apos; and &apos;C&apos; certificate examinations.
-          </p>
+          <span
+            className={`ca-elig-pill ${!hasClasses ? '' : isEligible ? 'ok' : 'low'}`}
+            style={!hasClasses ? { background: '#f1f5f9', color: '#64748b' } : undefined}
+          >
+            {!hasClasses ? 'No Classes Yet' : isEligible ? 'Eligible' : `Need ${needed} more`}
+          </span>
+        </div>
+        <div className="ca-progress-track">
+          <div
+            className={`ca-progress-fill ${isEligible ? 'ok' : 'low'}`}
+            style={{ width: `${hasClasses ? Math.min(100, pct) : 0}%` }}
+          />
         </div>
       </div>
 
-      {/* ── Parade Attendance History Table ────────────────── */}
-      <div className="card cadet-history-card">
-        <div className="card-header">
-          <h2>Parade Attendance History</h2>
-          <span className="history-count">Showing last {data?.history?.length || 0} sessions</span>
+      {/* 3. Clean 3-Column Attendance History Table */}
+      <div className="ca-table-wrap">
+        <div className="ca-table-head">
+          <h3>Parade History</h3>
+          <span>{data?.history?.length || 0} sessions</span>
         </div>
 
         {data?.history && data.history.length > 0 ? (
-          <div className="table-responsive">
-            <table className="cadet-history-table">
-              <thead>
-                <tr>
-                  <th>Date</th>
-                  <th>Parade Venue</th>
-                  <th>Status</th>
-                  <th>Verification Mode</th>
-                  <th>Recorded At</th>
+          <table className="ca-table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Venue</th>
+                <th style={{ textAlign: 'right' }}>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.history.map((s, idx) => (
+                <tr key={idx}>
+                  <td>
+                    <div className="ca-date-cell">{s.date}</div>
+                    {s.markedAt && (
+                      <div className="ca-time-cell">
+                        {new Date(s.markedAt).toLocaleTimeString('en-IN', {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </div>
+                    )}
+                  </td>
+                  <td>{s.venueName || 'Main Parade Ground'}</td>
+                  <td style={{ textAlign: 'right' }}>
+                    <span className={`ca-status-pill ${s.status === 'P' ? 'present' : 'absent'}`}>
+                      {s.status === 'P' ? 'Present' : 'Absent'}
+                    </span>
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {data.history.map((s, idx) => (
-                  <tr key={idx}>
-                    <td><strong>{s.date}</strong></td>
-                    <td>{s.venueName || 'Main Parade Ground'}</td>
-                    <td>
-                      <span className={`status-pill ${s.status === 'P' ? 'pill-present' : 'pill-absent'}`}>
-                        {s.status === 'P' ? 'P — Present' : 'A — Absent'}
-                      </span>
-                    </td>
-                    <td>
-                      {s.markedVia === 'geo' && <span className="badge-geo">GPS Geofence</span>}
-                      {s.markedVia === 'manual' && <span className="badge-manual">Manual Fallback</span>}
-                      {!s.markedVia && <span className="text-muted">—</span>}
-                    </td>
-                    <td>
-                      {s.markedAt ? new Date(s.markedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : '—'}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+              ))}
+            </tbody>
+          </table>
         ) : (
-          <div className="empty-state">
-            <p>No parade attendance records found yet.</p>
-          </div>
+          <div className="ca-empty">No parade attendance records yet.</div>
         )}
       </div>
     </div>
   );
 }
-

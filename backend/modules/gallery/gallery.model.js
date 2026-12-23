@@ -46,6 +46,8 @@ const galleryReviewSchema = new mongoose.Schema(
     unit: { type: String, default: '3 Assam Bn NCC (SD)', trim: true, maxlength: 60 },
     year: { type: String, default: '', trim: true, maxlength: 30 },
     camp: { type: String, default: '', trim: true, maxlength: 80 },
+    achievement: { type: String, default: '', trim: true, maxlength: 120 },
+    submittedByCadetId: { type: mongoose.Schema.Types.ObjectId, ref: 'Cadet', default: null, index: true },
     comment: { type: String, required: true, trim: true, maxlength: 250 },
     status: {
       type: String,

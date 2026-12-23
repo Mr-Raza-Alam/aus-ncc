@@ -69,6 +69,7 @@ export default function CampAdminDashboardView({ onBanner = () => {} }) {
   const [selectedNoticeForNomination, setSelectedNoticeForNomination] = useState(null);
   const [nominationDecisions, setNominationDecisions] = useState({});
   const [savingNominations, setSavingNominations] = useState(false);
+  const [notifyNominatedByEmail, setNotifyNominatedByEmail] = useState(false);
 
   const EMPTY_NOTICE = {
     title: '',
@@ -84,6 +85,7 @@ export default function CampAdminDashboardView({ onBanner = () => {} }) {
   };
   const [noticeForm, setNoticeForm] = useState(EMPTY_NOTICE);
   const [savingNotice, setSavingNotice] = useState(false);
+  const [notifyCampByEmail, setNotifyCampByEmail] = useState(false);
   const [publishMode, setPublishMode] = useState('manual'); // 'manual' | 'fastfill'
   const [rawWhatsAppText, setRawWhatsAppText] = useState('');
 
@@ -236,16 +238,18 @@ export default function CampAdminDashboardView({ onBanner = () => {} }) {
 
     setSavingNotice(true);
     try {
-      await eventsApi.createNotice({
+      const res = await eventsApi.createNotice({
         ...noticeForm,
+        notifyByEmail: notifyCampByEmail,
         vacancies: {
           sd: Number(noticeForm.vacancies.sd) || 0,
           sw: Number(noticeForm.vacancies.sw) || 0,
           total: (Number(noticeForm.vacancies.sd) || 0) + (Number(noticeForm.vacancies.sw) || 0),
         },
       });
-      onBanner('success', `Camp notice "${noticeForm.title}" published to cadets!`);
+      onBanner('success', res?.message || `Camp notice "${noticeForm.title}" published to cadets!`);
       setShowCreateModal(false);
+      setNotifyCampByEmail(false);
       setNoticeForm(EMPTY_NOTICE);
       loadNotices();
       loadOverview();
@@ -286,8 +290,19 @@ export default function CampAdminDashboardView({ onBanner = () => {} }) {
         cadetId,
         status,
       }));
-      await eventsApi.nominateCadets(selectedNoticeForNomination._id, payload);
-      onBanner('success', 'Camp nominations successfully recorded and promulgated!');
+      const res = await eventsApi.nominateCadets(
+        selectedNoticeForNomination._id,
+        payload,
+        notifyNominatedByEmail
+      );
+      const mailInfo = res?.emailNotification;
+      const mailSuffix = mailInfo
+        ? mailInfo.error
+          ? ` (Email error: ${mailInfo.error})`
+          : ` • Email sent to ${mailInfo.sent} nominated cadet(s)${mailInfo.skipped ? ` (${mailInfo.skipped} skipped)` : ''}.`
+        : '';
+      onBanner('success', `Camp nominations recorded.${mailSuffix}`);
+      setNotifyNominatedByEmail(false);
       setSelectedNoticeForNomination(null);
       loadNotices();
     } catch (err) {
@@ -1105,7 +1120,24 @@ export default function CampAdminDashboardView({ onBanner = () => {} }) {
                 </div>
               </div>
 
-              <div className="modal-footer" style={{ justifyContent: 'center' }}>
+              <div className="modal-footer" style={{ flexDirection: 'column', alignItems: 'center', gap: 10 }}>
+                <label
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    fontSize: '0.84rem',
+                    color: '#1e293b',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={notifyCampByEmail}
+                    onChange={(e) => setNotifyCampByEmail(e.target.checked)}
+                  />
+                  <span>Also notify eligible cadets by email (BCC)</span>
+                </label>
                 <button type="submit" className="btn-primary" disabled={savingNotice} style={{ minWidth: 220, justifyContent: 'center' }}>
                   {savingNotice ? 'Publishing…' : 'Publish Circular to Cadets'}
                 </button>
@@ -1199,7 +1231,25 @@ export default function CampAdminDashboardView({ onBanner = () => {} }) {
               )}
             </div>
 
-            <div className="modal-footer">
+            <div className="modal-footer" style={{ flexWrap: 'wrap', gap: 10 }}>
+              <label
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  fontSize: '0.84rem',
+                  color: '#1e293b',
+                  marginRight: 'auto',
+                  cursor: 'pointer',
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={notifyNominatedByEmail}
+                  onChange={(e) => setNotifyNominatedByEmail(e.target.checked)}
+                />
+                <span>Notify nominated cadets by email (BCC)</span>
+              </label>
               <button type="button" className="btn-secondary" onClick={() => setSelectedNoticeForNomination(null)}>
                 Cancel
               </button>

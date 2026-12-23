@@ -406,19 +406,26 @@ export default function EventAdminDashboardView({ onBanner = () => {} }) {
   };
 
   // Publish Event Notice
+  const [notifyEventByEmail, setNotifyEventByEmail] = useState(false);
+
   const handleSaveDraft = async (e) => {
     e.preventDefault();
     setSavingDraft(true);
     try {
       const res = await eventsApi.createInstitutionalEventDraft(eventForm);
+      let publishMsg = 'Event notice published and broadcasted to cadet dashboard!';
       if (res?.data?._id) {
         try {
-          await eventsApi.approveAndPublishEvent(res.data._id);
+          const pubRes = await eventsApi.approveAndPublishEvent(res.data._id, {
+            notifyByEmail: notifyEventByEmail,
+          });
+          if (pubRes?.message) publishMsg = pubRes.message;
         } catch {
           // fallback
         }
       }
-      onBanner('success', 'Event notice published and broadcasted to cadet dashboard!');
+      setNotifyEventByEmail(false);
+      onBanner('success', publishMsg);
       loadData();
       setActiveTab('squad_roster');
     } catch (err) {
@@ -774,7 +781,26 @@ export default function EventAdminDashboardView({ onBanner = () => {} }) {
                   />
                 </div>
 
-                <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>
+                <label
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    fontSize: '0.82rem',
+                    color: '#1e293b',
+                    marginTop: 8,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={notifyEventByEmail}
+                    onChange={(e) => setNotifyEventByEmail(e.target.checked)}
+                  />
+                  <span>Also notify all active cadets by email (BCC)</span>
+                </label>
+
+                <div style={{ display: 'flex', gap: 10, marginTop: 12 }}>
                   <button type="submit" className="btn-primary" style={{ flex: 1 }} disabled={savingDraft}>
                     {savingDraft ? 'Publishing…' : 'Publish Event Notice'}
                   </button>

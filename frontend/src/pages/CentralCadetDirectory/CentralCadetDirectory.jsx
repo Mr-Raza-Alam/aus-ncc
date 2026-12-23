@@ -137,10 +137,13 @@ function BatchUploadSlot({ year, title, onImportSuccess }) {
 
 export default function CentralCadetDirectory() {
   const { user, isAdmin, activeUnit } = useAuth();
-  const [activeTab, handleTabChange] = useUrlTab('directory', ['directory', 'upload', 'promote']);
+  const [activeTab, handleTabChange] = useUrlTab('directory', ['directory', 'upload', 'promote', 'alumni']);
 
   const [loading, setLoading] = useState(true);
   const [cadets, setCadets] = useState([]);
+  const [alumniList, setAlumniList] = useState([]);
+  const [alumniBatch, setAlumniBatch] = useState('all');
+  const [alumniSearch, setAlumniSearch] = useState('');
   const [summaryCounts, setSummaryCounts] = useState({
     year1: 0,
     year2: 0,
@@ -200,14 +203,25 @@ export default function CentralCadetDirectory() {
     }
   }, [search, filterYear, filterRank, filterStatus, currentUnit]);
 
+  const fetchAlumni = useCallback(async () => {
+    try {
+      const res = await api.get('/api/attendance/alumni');
+      setAlumniList(res.data.data || []);
+    } catch (err) {
+      console.error('Failed to load alumni:', err);
+    }
+  }, [currentUnit]);
+
   const refreshAll = useCallback(() => {
     fetchRoster();
     fetchSummaryCounts();
-  }, [fetchRoster, fetchSummaryCounts]);
+    fetchAlumni();
+  }, [fetchRoster, fetchSummaryCounts, fetchAlumni]);
 
   useEffect(() => {
     fetchSummaryCounts();
-  }, [fetchSummaryCounts]);
+    fetchAlumni();
+  }, [fetchSummaryCounts, fetchAlumni]);
 
   useEffect(() => {
     fetchRoster();
@@ -311,6 +325,18 @@ export default function CentralCadetDirectory() {
               </div>
               <span className="tabdeck-arrow">→</span>
             </button>
+
+            <button
+              type="button"
+              className={`tabdeck-btn ${activeTab === 'alumni' ? 'active' : ''}`}
+              onClick={() => handleTabChange('alumni')}
+            >
+              <div className="tabdeck-btn-left">
+                <span className="tabdeck-icon">🎓</span>
+                <span className="tabdeck-btn-title">Alumni</span>
+              </div>
+              <span className="tabdeck-badge">{alumniList.length}</span>
+            </button>
           </div>
         </div>
       </div>
@@ -341,7 +367,6 @@ export default function CentralCadetDirectory() {
                 <option value="1">1st Year</option>
                 <option value="2">2nd Year</option>
                 <option value="3">3rd Year</option>
-                <option value="alumni">Alumni</option>
               </select>
 
               <select
@@ -366,7 +391,6 @@ export default function CentralCadetDirectory() {
                 <option value="all">All Status</option>
                 <option value="active">Active Only</option>
                 <option value="inactive">Inactive</option>
-                <option value="graduated">Graduated / Alumni</option>
               </select>
             </div>
           </div>
@@ -466,6 +490,121 @@ export default function CentralCadetDirectory() {
 
       {/* ── Tab 3: 1 April Annual Promotion ─────────────────── */}
       {activeTab === 'promote' && <YearlyPromotionView onPromotionComplete={refreshAll} />}
+
+      {/* ── Tab 4: Alumni Archive (Grouped by Tenure Batch) ──── */}
+      {activeTab === 'alumni' && (() => {
+        const batches = Array.from(
+          new Set(alumniList.map((a) => a.tenureBatch || 'Past Batch'))
+        ).sort((a, b) => b.localeCompare(a));
+
+        const q = alumniSearch.trim().toLowerCase();
+        const visibleAlumni = alumniList.filter((a) => {
+          const b = a.tenureBatch || 'Past Batch';
+          if (alumniBatch !== 'all' && b !== alumniBatch) return false;
+          if (
+            q &&
+            !`${a.name} ${a.regimentalNo} ${a.department || ''} ${a.serviceSelection || ''}`
+              .toLowerCase()
+              .includes(q)
+          ) {
+            return false;
+          }
+          return true;
+        });
+
+        const hasServiceSelection = visibleAlumni.some((a) => Boolean(a.serviceSelection));
+
+        return (
+          <div className="card roster-table-card">
+            <div className="card-header roster-table-header">
+              <div>
+                <h2>Alumni List ({visibleAlumni.length})</h2>
+              </div>
+
+              <div className="roster-filter-bar">
+                <select
+                  value={alumniBatch}
+                  onChange={(e) => setAlumniBatch(e.target.value)}
+                  className="roster-select"
+                >
+                  <option value="all">All Batches ({alumniList.length})</option>
+                  {batches.map((b, idx) => {
+                    const cnt = alumniList.filter((a) => (a.tenureBatch || 'Past Batch') === b).length;
+                    return (
+                      <option key={b} value={b}>
+                        Alumni-{idx + 1} ({b}) · {cnt}
+                      </option>
+                    );
+                  })}
+                </select>
+
+                <input
+                  type="text"
+                  placeholder="Search Alumni…"
+                  value={alumniSearch}
+                  onChange={(e) => setAlumniSearch(e.target.value)}
+                  className="roster-search-input"
+                />
+              </div>
+            </div>
+
+            <div className="table-responsive">
+              <table className="roster-table">
+                <thead>
+                  <tr>
+                    <th>Reg. No.</th>
+                    <th>Name</th>
+                    <th>Rank</th>
+                    <th>Dept.</th>
+                    <th>Contact</th>
+                    <th>Achievements</th>
+                    {hasServiceSelection && <th>Service Selection</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {visibleAlumni.map((a) => {
+                    const contact = a.phone || a.email || '—';
+                    const ach =
+                      Array.isArray(a.achievements) && a.achievements.length > 0
+                        ? a.achievements.join(', ')
+                        : typeof a.achievements === 'string' && a.achievements
+                        ? a.achievements
+                        : '—';
+                    return (
+                      <tr key={a._id}>
+                        <td><code>{a.regimentalNo}</code></td>
+                        <td><strong>{a.name}</strong></td>
+                        <td><span className="rank-badge">{a.rank || 'Cadet'}</span></td>
+                        <td>{a.department || '—'}</td>
+                        <td>{contact}</td>
+                        <td>{ach}</td>
+                        {hasServiceSelection && (
+                          <td>
+                            {a.serviceSelection ? (
+                              <span style={{ fontWeight: 700, color: '#15803d' }}>
+                                {a.serviceSelection}
+                              </span>
+                            ) : (
+                              '—'
+                            )}
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })}
+                  {visibleAlumni.length === 0 && (
+                    <tr>
+                      <td colSpan={hasServiceSelection ? 7 : 6} style={{ textAlign: 'center', padding: '32px' }}>
+                        No alumni records found for this batch.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* ── Edit Cadet Modal ────────────────────────────────── */}
       <Modal

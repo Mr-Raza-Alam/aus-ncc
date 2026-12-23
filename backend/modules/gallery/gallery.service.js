@@ -360,6 +360,50 @@ async function deleteReview(id) {
   return { success: true, message: 'Review removed.' };
 }
 
+async function getMyCadetReview(cadetId) {
+  if (!cadetId) return null;
+  return GalleryReview.findOne({ submittedByCadetId: cadetId }).lean();
+}
+
+async function submitCadetReview(user, { comment = '', achievement = '' }) {
+  const cleanComment = String(comment || '').trim();
+  if (!cleanComment || cleanComment.length > 250) {
+    const err = new Error('Review must be between 1 and 250 characters.');
+    err.statusCode = 400;
+    throw err;
+  }
+  const cleanAchievement = String(achievement || '').trim().slice(0, 120);
+
+  const unitLabel =
+    user?.unit === '62AB'
+      ? '62 Assam Girls Bn NCC (SW)'
+      : `3 Assam Bn NCC (${user?.gender || 'SD'})`;
+
+  const existing = await GalleryReview.findOne({ submittedByCadetId: user._id });
+  if (existing) {
+    existing.name = user.name || existing.name;
+    existing.rank = user.rank || 'Cadet';
+    existing.unit = unitLabel;
+    existing.year = user.year ? String(user.year) : '';
+    existing.achievement = cleanAchievement;
+    existing.comment = cleanComment;
+    if (existing.status === 'hidden') existing.status = 'pending';
+    await existing.save();
+    return existing;
+  }
+
+  return GalleryReview.create({
+    name: user.name || 'Cadet',
+    rank: user.rank || 'Cadet',
+    unit: unitLabel,
+    year: user.year ? String(user.year) : '',
+    achievement: cleanAchievement,
+    submittedByCadetId: user._id,
+    comment: cleanComment,
+    status: 'pending',
+  });
+}
+
 module.exports = {
   MAX_FEATURED_REVIEWS,
   getPublicShowcase,
@@ -378,6 +422,8 @@ module.exports = {
   // Reviews
   listReviews,
   createReview,
+  getMyCadetReview,
+  submitCadetReview,
   updateReviewStatus,
   deleteReview,
 };

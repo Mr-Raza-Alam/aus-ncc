@@ -129,6 +129,28 @@ async function updateReviewStatus(req, res, next) {
   }
 }
 
+async function getMyCadetReview(req, res, next) {
+  try {
+    const data = await galleryService.getMyCadetReview(req.user?._id);
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function submitCadetReview(req, res, next) {
+  try {
+    const data = await galleryService.submitCadetReview(req.user, req.body || {});
+    res.status(201).json({
+      success: true,
+      message: 'Your NCC review has been submitted for Admin review.',
+      data,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
 async function deleteReview(req, res, next) {
   try {
     const result = await galleryService.deleteReview(req.params.id);
@@ -152,6 +174,8 @@ module.exports = {
   deleteCamp,
   listReviews,
   createReview,
+  getMyCadetReview,
+  submitCadetReview,
   updateReviewStatus,
   deleteReview,
 };

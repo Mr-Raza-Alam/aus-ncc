@@ -198,7 +198,7 @@ export default function CadetRosterView() {
               <option value="all">All Status</option>
               <option value="active">Active Only</option>
               <option value="inactive">Inactive</option>
-              <option value="graduated">Graduated / Alumni</option>
+              <option value="alumni">Alumni</option>
             </select>
           </div>
         </div>
@@ -312,7 +312,7 @@ export default function CadetRosterView() {
               <option value="active">Active</option>
               <option value="inactive">Inactive</option>
               <option value="alumni">Alumni</option>
-              <option value="graduated">Graduated / Alumni</option>
+              <option value="alumni">Alumni</option>
               <option value="discharged">Discharged</option>
             </select>
           </div>

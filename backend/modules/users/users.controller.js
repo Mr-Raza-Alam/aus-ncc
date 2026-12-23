@@ -226,12 +226,27 @@ async function updateMyProfile(req, res) {
   }
 }
 
+async function uploadMyPhoto(req, res) {
+  try {
+    const updated = await usersService.updateMyPhoto(req.user._id, req.file);
+    return res.status(200).json({
+      success: true,
+      message: 'Passport photo updated successfully.',
+      data: updated,
+    });
+  } catch (err) {
+    const status = err.statusCode || 500;
+    return res.status(status).json({ success: false, message: err.message });
+  }
+}
+
 module.exports = {
   getUsers,
   createUser,
   getUserById,
   updateUser,
   updateMyProfile,
+  uploadMyPhoto,
   deactivateUser,
   promotePreview,
   promoteAll,

@@ -73,10 +73,17 @@ export const eventsApi = {
     } catch (err) { throw new Error(extractError(err)); }
   },
 
-  // ── Admin Nomination Engine ────────────────────────────────────────────────
-  nominateCadets: async (campId, nominations) => {
+  markCampFormSubmitted: async (campId, submitted = true) => {
     try {
-      const res = await api.post(`/notices/${campId}/nominate`, { nominations });
+      const res = await api.patch(`/notices/${campId}/camp-form`, { submitted });
+      return res.data;
+    } catch (err) { throw new Error(extractError(err)); }
+  },
+
+  // ── Admin Nomination Engine ────────────────────────────────────────────────
+  nominateCadets: async (campId, nominations, notifyByEmail = false) => {
+    try {
+      const res = await api.post(`/notices/${campId}/nominate`, { nominations, notifyByEmail });
       return res.data;
     } catch (err) { throw new Error(extractError(err)); }
   },
@@ -173,9 +180,9 @@ export const eventsApi = {
     } catch (err) { throw new Error(extractError(err)); }
   },
 
-  approveAndPublishEvent: async (id) => {
+  approveAndPublishEvent: async (id, payload = {}) => {
     try {
-      const res = await api.post(`/institutional/${id}/publish`);
+      const res = await api.post(`/institutional/${id}/publish`, payload);
       return res.data;
     } catch (err) { throw new Error(extractError(err)); }
   },

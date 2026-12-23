@@ -36,6 +36,13 @@ router.get(
   attendanceCtrl.getRoster
 );
 
+// GET /api/attendance/alumni [Lead/CTO/SUO(view)]
+router.get(
+  '/alumni',
+  requireSUOOrAbove,
+  attendanceCtrl.getAlumni
+);
+
 // PATCH /api/attendance/roster/:userId [Lead/CTO]
 router.patch(
   '/roster/:userId',
@@ -107,6 +114,20 @@ router.get(
   attendanceCtrl.getLatestClosedSession
 );
 
+// GET /api/attendance/session/history [SUO/CTO/Lead]
+router.get(
+  '/session/history',
+  requireSUOOrAbove,
+  attendanceCtrl.getSessionHistory
+);
+
+// PATCH /api/attendance/session/:id/strength [Lead/CTO]
+router.patch(
+  '/session/:id/strength',
+  requireLeadOrCTO,
+  attendanceCtrl.updateSessionStrength
+);
+
 // ── 3. Marking Routes ───────────────────────────────────────────────
 // POST /api/attendance/mark [cadet (geo)]
 router.post(
@@ -133,6 +154,13 @@ router.get(
   '/reports',
   requireSUOOrAbove,
   attendanceCtrl.getUnitReports
+);
+
+// PATCH /api/attendance/reports/:userId/parades [Lead/CTO]
+router.patch(
+  '/reports/:userId/parades',
+  requireLeadOrCTO,
+  attendanceCtrl.adjustAttendanceCount
 );
 
 // GET /api/attendance/reports/export [SUO/CTO]

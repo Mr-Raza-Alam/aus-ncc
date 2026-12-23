@@ -1130,6 +1130,42 @@
   vertical-align: middle;
 }
 
+.modal-content.proof-history-modal {
+  max-width: 780px;
+}
+
+.proof-history-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.proof-history-table th {
+  background: #f8fafc;
+  color: #475569;
+  font-weight: 700;
+  text-align: left;
+  padding: 10px 14px;
+  border-bottom: 1px solid #e2e8f0;
+  white-space: nowrap;
+}
+
+.proof-history-table td {
+  padding: 11px 14px;
+  border-bottom: 1px solid #f1f5f9;
+  color: #1e293b;
+  vertical-align: middle;
+}
+
+.proof-history-table td.col-nowrap {
+  white-space: nowrap;
+}
+
+.proof-history-table td.col-venue {
+  min-width: 200px;
+  line-height: 1.35;
+}
+
 .btn-icon-eye {
   background: #eff6ff;
   border: 1px solid #bfdbfe;

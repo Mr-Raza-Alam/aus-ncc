@@ -1,323 +1,270 @@
-.cadet-attendance-page {
+.ca-wrap {
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 14px;
 }
 
-.cadet-attendance-header {
-  border-top: 4px solid var(--navy);
-}
-
-.cadet-title-row {
+/* 1. Slim Live Check-In Bar */
+.ca-live-bar {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
   flex-wrap: wrap;
-  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
 }
 
-.cadet-unit-badge {
-  display: inline-block;
-  background: rgba(26, 35, 126, 0.08);
-  color: var(--navy);
-  font-weight: 700;
-  font-size: 0.75rem;
-  padding: 3px 8px;
-  border-radius: 4px;
-  text-transform: uppercase;
-  margin-bottom: 6px;
+.ca-live-bar.is-live {
+  background: #eef2ff;
+  border-color: #1a237e;
 }
 
-.cadet-attendance-header h1 {
-  font-size: 1.5rem;
-  color: var(--navy);
-  margin-bottom: 4px;
+.ca-live-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.9rem;
+  color: #1e293b;
 }
 
-.cadet-submeta {
+.ca-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: #94a3b8;
+  flex-shrink: 0;
+}
+
+.ca-dot.live {
+  background: #16a34a;
+  box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.2);
+}
+
+.ca-live-text strong {
+  color: #1a237e;
+}
+
+.ca-live-sub {
+  color: #475569;
+  font-size: 0.84rem;
+}
+
+.ca-idle-text {
+  color: #475569;
   font-size: 0.88rem;
-  color: var(--text-secondary);
 }
 
-/* ── Gatekeeper Live Action Card ────────────────────────── */
-.cadet-gatekeeper-card {
-  transition: all 0.2s ease;
+.ca-btn-mark {
+  background: #1a237e;
+  color: #ffffff;
+  border: none;
+  border-radius: 7px;
+  padding: 8px 16px;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
 }
 
-.cadet-gatekeeper-card.session-live {
-  border: 2px solid #2e7d32;
-  background: #fcfdfc;
+.ca-btn-mark:hover:not(:disabled) {
+  background: #283593;
 }
 
-.cadet-gatekeeper-card.session-idle {
-  border: 1px solid #e0e0e0;
+.ca-btn-mark:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.ca-btn-refresh {
   background: #ffffff;
+  color: #334155;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  padding: 5px 12px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
 }
 
-.gatekeeper-header {
+.ca-btn-refresh:hover {
+  border-color: #1a237e;
+  color: #1a237e;
+}
+
+.ca-alert {
+  padding: 9px 14px;
+  border-radius: 8px;
+  font-size: 0.86rem;
+  font-weight: 500;
+}
+
+.ca-alert.ok {
+  background: #dcfce7;
+  border: 1px solid #86efac;
+  color: #166534;
+}
+
+.ca-alert.err {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+}
+
+/* 2. Single Compact Summary Strip */
+.ca-summary-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 14px 16px;
   display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ca-summary-row {
+  display: flex;
+  align-items: center;
   justify-content: space-between;
-  align-items: center;
   flex-wrap: wrap;
-  gap: 12px;
-  border-bottom: 1px solid #eeeeee;
-  padding-bottom: 12px;
-  margin-bottom: 16px;
-}
-
-.gatekeeper-status-indicator {
-  display: flex;
-  align-items: center;
   gap: 8px;
 }
 
-.status-dot {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  display: inline-block;
-}
-
-.dot-pulse-green {
-  background: #2e7d32;
-  box-shadow: 0 0 0 rgba(46, 125, 50, 0.4);
-  animation: pulse-green 1.8s infinite;
-}
-
-@keyframes pulse-green {
-  0% { box-shadow: 0 0 0 0 rgba(46, 125, 50, 0.6); }
-  70% { box-shadow: 0 0 0 10px rgba(46, 125, 50, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(46, 125, 50, 0); }
-}
-
-.dot-idle {
-  background: #9e9e9e;
-}
-
-.status-label {
-  font-weight: 700;
-  font-size: 0.82rem;
-  letter-spacing: 0.5px;
-  color: var(--navy);
-}
-
-.venue-tag {
-  font-size: 0.8rem;
-  font-weight: 600;
-  background: #eef2ff;
-  color: #3730a3;
-  padding: 3px 8px;
-  border-radius: 4px;
-}
-
-.gatekeeper-body {
+.ca-summary-main {
   display: flex;
-  flex-direction: column;
+  align-items: baseline;
+  gap: 12px;
 }
 
-.gatekeeper-instruction {
-  font-size: 0.95rem;
-  color: #334155;
-  margin-bottom: 18px;
-  line-height: 1.5;
-}
-
-.btn-mark-geo {
-  background: #2e7d32 !important;
-  color: #ffffff !important;
-  border-color: #2e7d32 !important;
-  font-size: 1.05rem;
-  font-weight: 700;
-  padding: 16px 28px;
-  width: 100%;
-  max-width: 360px;
-  border-radius: 6px;
-}
-
-.btn-mark-geo:hover:not(:disabled) {
-  background: #1b5e20 !important;
-  transform: translateY(-2px);
-}
-
-.gatekeeper-idle-body p {
-  color: var(--text-secondary);
-  font-size: 0.9rem;
-  line-height: 1.5;
-}
-
-.alert-box {
-  padding: 14px 18px;
-  border-radius: 6px;
-  font-size: 0.88rem;
-  line-height: 1.5;
-}
-
-.alert-success {
-  background: #e8f5e9;
-  border-left: 4px solid #2e7d32;
-  color: #1b5e20;
-}
-
-.alert-danger {
-  background: #ffebee;
-  border-left: 4px solid #c62828;
-  color: #b71c1c;
-}
-
-/* ── Metrics Grid ───────────────────────────────────────── */
-.cadet-metrics-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 20px;
-}
-
-.metric-card {
-  display: flex;
-  flex-direction: column;
-}
-
-.metric-header {
-  font-size: 0.85rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  color: var(--text-secondary);
-  margin-bottom: 8px;
-}
-
-.metric-percentage {
-  font-size: 2.8rem;
+.ca-pct {
+  font-size: 1.7rem;
   font-weight: 800;
   line-height: 1;
-  margin-bottom: 12px;
 }
 
-.text-success { color: #2e7d32; }
-.text-danger { color: #c62828; }
-.bg-success { background: #2e7d32; }
-.bg-danger { background: #c62828; }
+.ca-pct.ok { color: #15803d; }
+.ca-pct.low { color: #dc2626; }
 
-.metric-progress-track {
-  width: 100%;
-  height: 8px;
-  background: #e2e8f0;
-  border-radius: 4px;
-  overflow: hidden;
-  margin-bottom: 10px;
+.ca-parades {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #475569;
 }
 
-.metric-progress-fill {
-  height: 100%;
-  transition: width 0.4s ease;
-}
-
-.metric-footer-text {
-  font-size: 0.85rem;
-  color: #4b5563;
-}
-
-.eligibility-status-box {
-  margin-bottom: 12px;
-}
-
-.eligibility-badge {
-  display: inline-block;
-  padding: 8px 14px;
-  border-radius: 4px;
-  font-size: 0.85rem;
+.ca-elig-pill {
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 0.78rem;
   font-weight: 700;
-  letter-spacing: 0.4px;
 }
 
-.eligibility-badge.eligible {
-  background: #e8f5e9;
-  color: #1b5e20;
-  border: 1px solid #a5d6a7;
+.ca-elig-pill.ok {
+  background: #dcfce7;
+  color: #166534;
 }
 
-.eligibility-badge.ineligible {
-  background: #ffebee;
-  color: #c62828;
-  border: 1px solid #ef9a9a;
+.ca-elig-pill.low {
+  background: #fee2e2;
+  color: #991b1b;
 }
 
-.eligibility-note {
-  font-size: 0.82rem;
-  color: var(--text-secondary);
-  line-height: 1.5;
+.ca-progress-track {
+  width: 100%;
+  height: 7px;
+  background: #e2e8f0;
+  border-radius: 999px;
+  overflow: hidden;
 }
 
-/* ── History Table ──────────────────────────────────────── */
-.cadet-history-card .card-header {
+.ca-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.3s ease;
+}
+
+.ca-progress-fill.ok { background: #16a34a; }
+.ca-progress-fill.low { background: #dc2626; }
+
+/* 3. Clean 3-Column History Table */
+.ca-table-wrap {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.ca-table-head {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  padding: 12px 16px;
+  border-bottom: 1px solid #f1f5f9;
 }
 
-.history-count {
-  font-size: 0.8rem;
-  color: var(--text-secondary);
+.ca-table-head h3 {
+  margin: 0;
+  font-size: 0.95rem;
+  color: #0f172a;
 }
 
-.cadet-history-table {
+.ca-table-head span {
+  font-size: 0.78rem;
+  color: #64748b;
+}
+
+.ca-table {
   width: 100%;
   border-collapse: collapse;
   font-size: 0.88rem;
 }
 
-.cadet-history-table th {
-  background: #f8fafc;
-  color: var(--navy);
-  padding: 12px 14px;
-  border-bottom: 2px solid #e2e8f0;
+.ca-table th,
+.ca-table td {
+  padding: 11px 16px;
   text-align: left;
-}
-
-.cadet-history-table td {
-  padding: 12px 14px;
   border-bottom: 1px solid #f1f5f9;
 }
 
-.status-pill {
+.ca-table th {
+  background: #f8fafc;
+  color: #334155;
+  font-weight: 700;
+  font-size: 0.8rem;
+}
+
+.ca-date-cell {
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.ca-time-cell {
+  font-size: 0.75rem;
+  color: #64748b;
+  margin-top: 1px;
+}
+
+.ca-status-pill {
   display: inline-block;
-  padding: 3px 8px;
-  border-radius: 4px;
-  font-size: 0.78rem;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.75rem;
   font-weight: 700;
 }
 
-.pill-present {
-  background: #e8f5e9;
-  color: #1b5e20;
+.ca-status-pill.present {
+  background: #dcfce7;
+  color: #166534;
 }
 
-.pill-absent {
-  background: #ffebee;
-  color: #c62828;
+.ca-status-pill.absent {
+  background: #fee2e2;
+  color: #991b1b;
 }
 
-.badge-geo {
-  display: inline-block;
-  background: #eef2ff;
-  color: #3730a3;
-  font-size: 0.74rem;
-  padding: 2px 6px;
-  border-radius: 3px;
-  font-weight: 600;
-}
-
-.badge-manual {
-  display: inline-block;
-  background: #fff8e1;
-  color: #b78103;
-  font-size: 0.74rem;
-  padding: 2px 6px;
-  border-radius: 3px;
-  font-weight: 600;
-}
-
-.empty-state {
-  padding: 32px;
+.ca-empty {
   text-align: center;
-  color: var(--text-secondary);
+  padding: 28px 16px;
+  color: #64748b;
+  font-size: 0.9rem;
 }
-

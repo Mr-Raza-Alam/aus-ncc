@@ -2,6 +2,7 @@ const Cadet = require('./cadet.model');
 const Admin = require('./admin.model');
 const { parse } = require('csv-parse/sync');
 const { sendCadetWelcomeEmail } = require('../../shared/mailer');
+const { uploadFile } = require('../../shared/storage');
 
 /**
  * Generates a default password from the cadet's date of birth (DDMMYYYY).
@@ -333,12 +334,55 @@ async function updateMyProfile(userId, profileData) {
   return user;
 }
 
+async function updateMyPhoto(userId, file) {
+  if (!file || !file.buffer) {
+    const error = new Error('Photo file is required.');
+    error.statusCode = 400;
+    throw error;
+  }
+  if (file.size > 1024 * 1024) {
+    const error = new Error('Photo size must be 1 MB or less.');
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const key = `avatars/${userId}.jpg`;
+  const uploadedUrl = await uploadFile(
+    file.buffer,
+    key,
+    file.mimetype || 'image/jpeg'
+  );
+  const photoUrl = uploadedUrl.startsWith('data:')
+    ? uploadedUrl
+    : `${uploadedUrl}?v=${Date.now()}`;
+
+  let user = await Cadet.findByIdAndUpdate(
+    userId,
+    { $set: { photoUrl } },
+    { new: true }
+  );
+  if (!user) {
+    user = await Admin.findByIdAndUpdate(
+      userId,
+      { $set: { photoUrl } },
+      { new: true }
+    );
+  }
+  if (!user) {
+    const error = new Error('User not found.');
+    error.statusCode = 404;
+    throw error;
+  }
+  return user;
+}
+
 module.exports = {
   createUser,
   getUsers,
   getUserById,
   updateUser,
   updateMyProfile,
+  updateMyPhoto,
   deactivateUser,
   importCadetsFromCSV,
   promoteAll,

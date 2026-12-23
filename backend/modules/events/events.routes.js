@@ -20,6 +20,7 @@ router.delete('/notices/:id', authenticate, requireLeadOrCTO, scopeToUnit, event
 
 // ── Cadet Application / Expression of Interest ───────────────────────────────
 router.post('/notices/:id/apply', authenticate, scopeToUnit, eventsController.applyForCamp);
+router.patch('/notices/:id/camp-form', authenticate, scopeToUnit, eventsController.markCampFormSubmitted);
 
 // ── Admin Nomination Engine ──────────────────────────────────────────────────
 router.post('/notices/:id/nominate', authenticate, requireSUOOrAbove, scopeToUnit, eventsController.nominateCadets);

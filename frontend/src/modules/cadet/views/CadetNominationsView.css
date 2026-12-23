@@ -1,0 +1,250 @@
+.cnom-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.cnom-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid #e2e8f0;
+  padding-bottom: 12px;
+}
+
+.cnom-tabs {
+  display: flex;
+  gap: 8px;
+}
+
+.cnom-tab {
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #334155;
+  padding: 8px 16px;
+  border-radius: 8px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cnom-tab.active {
+  background: #1a237e;
+  color: #ffffff;
+  border-color: #1a237e;
+}
+
+.cnom-alert {
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-size: 0.88rem;
+}
+
+.cnom-alert.success { background: #dcfce7; border: 1px solid #86efac; color: #166534; }
+.cnom-alert.error { background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; }
+
+.cnom-info-card {
+  background: #f8fafc;
+  border: 1px dashed #cbd5e1;
+  border-radius: 10px;
+  padding: 28px 20px;
+  text-align: center;
+  color: #475569;
+  font-size: 0.92rem;
+}
+
+.cnom-table-wrap {
+  overflow-x: auto;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+}
+
+.cnom-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+  min-width: 680px;
+}
+
+.cnom-table th,
+.cnom-table td {
+  padding: 12px 14px;
+  text-align: left;
+  border-bottom: 1px solid #f1f5f9;
+  vertical-align: middle;
+}
+
+.cnom-table th {
+  background: #f8fafc;
+  color: #334155;
+  font-weight: 700;
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.cnom-primary-cell {
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.cnom-sub-cell {
+  font-size: 0.76rem;
+  color: #64748b;
+  margin-top: 2px;
+}
+
+.cnom-checkbox {
+  width: 17px;
+  height: 17px;
+  accent-color: #1a237e;
+  cursor: pointer;
+}
+
+.cnom-checkbox:disabled {
+  cursor: default;
+  opacity: 0.75;
+}
+
+.cnom-check-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #1e293b;
+  white-space: nowrap;
+}
+
+.cnom-status {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.cnom-status.none { background: #f1f5f9; color: #64748b; }
+.cnom-status.applied { background: #e0f2fe; color: #075985; }
+.cnom-status.nominated { background: #dcfce7; color: #166534; }
+.cnom-status.standby { background: #fef9c3; color: #854d0e; }
+.cnom-status.rejected { background: #fee2e2; color: #991b1b; }
+.cnom-status.attended { background: #eef2ff; color: #1a237e; }
+
+.cnom-role-select {
+  min-width: 185px;
+  padding: 6px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  background: #ffffff;
+  font-size: 0.82rem;
+  color: #0f172a;
+}
+
+.cnom-btn-primary {
+  background: #1a237e;
+  color: #ffffff;
+  border: none;
+  border-radius: 7px;
+  padding: 8px 14px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cnom-btn-outline {
+  background: #ffffff;
+  color: #1a237e;
+  border: 1px solid #1a237e;
+  border-radius: 7px;
+  padding: 6px 12px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cnom-btn-sm {
+  padding: 4px 10px;
+  font-size: 0.76rem;
+}
+
+.cnom-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 60;
+}
+
+.cnom-modal {
+  background: #ffffff;
+  border-radius: 12px;
+  max-width: 480px;
+  width: 100%;
+  padding: 20px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-shadow: 0 20px 40px rgba(15, 23, 42, 0.25);
+}
+
+.cnom-modal h3 { margin: 0; font-size: 1.08rem; color: #0f172a; }
+
+.cnom-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cnom-field label {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #334155;
+}
+
+.cnom-field input,
+.cnom-field textarea {
+  padding: 8px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  font-size: 0.88rem;
+}
+
+.cnom-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.cnom-claims-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.cnom-claims-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cnom-claims-head h4 {
+  margin: 0;
+  font-size: 0.95rem;
+  color: #0f172a;
+}
+
+.cnom-empty-row {
+  text-align: center !important;
+  color: #64748b;
+  padding: 28px 16px !important;
+}

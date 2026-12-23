@@ -635,6 +635,180 @@ async function sendSuoMilestoneEmail({
   return sendMail({ to: recipient, subject, text, html });
 }
 
+/**
+ * Non-blocking BCC broadcast email when Admin publishes a Camp Notice or Institutional Event.
+ * Only 1 SMTP send per published notice (~20-40/year total).
+ */
+async function sendCampOrEventNoticeEmail({
+  kind = 'camp', // 'camp' | 'event'
+  unit = '3AB',
+  title,
+  dateLabel = '',
+  venue = '',
+  summary = '',
+  emails = [],
+}) {
+  const { frontendUrl } = getEmailConfig();
+  const validEmails = normalizeEmailList(emails);
+  const skipped = Math.max(0, emails.length - validEmails.length);
+
+  if (validEmails.length === 0) {
+    return { sent: 0, skipped };
+  }
+
+  const isCamp = kind === 'camp';
+  const unitName = isCamp
+    ? (unit === '62AB' ? '62 Assam Girls Bn NCC' : '3 Assam Bn NCC')
+    : 'Assam University Silchar (3AB & 62AB)';
+  const portalUrl = `${frontendUrl}/dashboard`;
+  const kindLabel = isCamp ? 'Camp Notice' : 'Institutional Event';
+  const ctaLabel = isCamp ? 'View Notice & Nominate →' : 'View Event & Participate →';
+  const subject = `AUS-NCC ${kindLabel}: ${title}`;
+
+  const text = [
+    `Jai Hind Cadets (${unitName}),`,
+    '',
+    `A new ${kindLabel} has been published on the AUS-NCC Portal Notice Board:`,
+    `Title: ${title}`,
+    dateLabel ? `Schedule: ${dateLabel}` : null,
+    venue ? `Venue: ${venue}` : null,
+    summary ? `\n${summary}` : null,
+    '',
+    `View full details: ${portalUrl}`,
+    '(If your session has expired, log in first to open your Notice Board.)',
+    '',
+    'Unity and Discipline,',
+    'AUS-NCC Portal Administration, Assam University Silchar',
+  ]
+    .filter((line) => line !== null)
+    .join('\n');
+
+  const html = `
+    <div style="font-family: Arial, sans-serif; max-width: 580px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden;">
+      <div style="background: #1a237e; color: #ffffff; padding: 18px 24px;">
+        <h2 style="margin: 0; font-size: 18px;">AUS-NCC ${kindLabel}</h2>
+        <p style="margin: 4px 0 0; font-size: 12px; color: #fcd34d;">${unitName}</p>
+      </div>
+      <div style="padding: 24px; color: #1e293b; line-height: 1.6;">
+        <p style="margin-top: 0;">Jai Hind Cadets,</p>
+        <p>A new <strong>${kindLabel.toLowerCase()}</strong> has been posted on your <strong>Notice Board</strong>:</p>
+        <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-left: 4px solid #1a237e; padding: 14px 18px; border-radius: 6px; margin: 16px 0; font-size: 14px;">
+          <div style="font-weight: 700; font-size: 15px; color: #0f172a; margin-bottom: 6px;">${title}</div>
+          ${dateLabel ? `<div><strong>Schedule:</strong> ${dateLabel}</div>` : ''}
+          ${venue ? `<div><strong>Venue:</strong> ${venue}</div>` : ''}
+          ${summary ? `<p style="margin: 8px 0 0; font-size: 13px; color: #334155;">${summary}</p>` : ''}
+        </div>
+        <p style="margin: 20px 0;">
+          <a href="${portalUrl}" style="display: inline-block; background: #1a237e; color: #ffffff; text-decoration: none; padding: 10px 18px; border-radius: 6px; font-weight: 700; font-size: 13px;">
+            ${ctaLabel}
+          </a>
+        </p>
+        <p style="font-size: 12px; color: #64748b; margin-top: -8px;">
+          If your session has expired, log in first to open your Notice Board.
+        </p>
+        <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 20px 0;" />
+        <p style="font-size: 12px; color: #64748b; margin-bottom: 0;">
+          Unity and Discipline • एकता और अनुशासन<br/>
+          AUS-NCC Department Portal, Assam University Silchar
+        </p>
+      </div>
+    </div>
+  `;
+
+  await sendMail({ bcc: validEmails, subject, text, html });
+  return { sent: validEmails.length, skipped };
+}
+
+/**
+ * Non-blocking BCC email sent to nominated cadets when Admin selects them for a camp.
+ * Reminds cadets to complete the hardcopy camp form signed by Medical Officer (Doctor) & Registrar Sir.
+ */
+async function sendCampNominationEmail({
+  unit = '3AB',
+  title,
+  dateLabel = '',
+  location = '',
+  instructions = '',
+  circularDocUrl = '',
+  emails = [],
+}) {
+  const { frontendUrl } = getEmailConfig();
+  const validEmails = normalizeEmailList(emails);
+  const skipped = Math.max(0, emails.length - validEmails.length);
+
+  if (validEmails.length === 0) {
+    return { sent: 0, skipped };
+  }
+
+  const unitName = unit === '62AB' ? '62 Assam Girls Bn NCC' : '3 Assam Bn NCC';
+  const portalUrl = `${frontendUrl}/dashboard`;
+  const subject = `AUS-NCC Camp Selection: Nominated for ${title} (${unit})`;
+
+  const text = [
+    `Jai Hind Cadets (${unitName}),`,
+    '',
+    `Congratulations! You have been NOMINATED / SELECTED for the following camp:`,
+    `Camp: ${title}`,
+    dateLabel ? `Dates: ${dateLabel}` : null,
+    location ? `Location: ${location}` : null,
+    '',
+    'REQUIRED NEXT STEPS:',
+    '1. Collect / download the offline hardcopy camp joining form.',
+    '2. Obtain signatures from the Medical Officer (Doctor) and the Registrar Sir.',
+    '3. Submit the signed hardcopy form to the SUO / NCC Office.',
+    '4. Log in to the portal -> Nominations tab and tick the Form checkbox once submitted.',
+    instructions ? `\nInstructions: ${instructions}` : null,
+    circularDocUrl ? `\nCamp Form / Circular: ${circularDocUrl}` : null,
+    '',
+    `Open Portal: ${portalUrl}`,
+    '',
+    'Unity and Discipline,',
+    'AUS-NCC Portal Administration, Assam University Silchar',
+  ]
+    .filter((line) => line !== null)
+    .join('\n');
+
+  const html = `
+    <div style="font-family: Arial, sans-serif; max-width: 580px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden;">
+      <div style="background: #1a237e; color: #ffffff; padding: 18px 24px;">
+        <h2 style="margin: 0; font-size: 18px;">Camp Nomination Confirmed</h2>
+        <p style="margin: 4px 0 0; font-size: 12px; color: #fcd34d;">${unitName} • Assam University Silchar</p>
+      </div>
+      <div style="padding: 24px; color: #1e293b; line-height: 1.6;">
+        <p style="margin-top: 0;">Jai Hind,</p>
+        <p>Congratulations! You have been <strong>nominated / selected</strong> for:</p>
+        <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-left: 4px solid #16a34a; padding: 14px 18px; border-radius: 6px; margin: 16px 0; font-size: 14px;">
+          <div style="font-weight: 700; font-size: 15px; color: #0f172a; margin-bottom: 6px;">${title}</div>
+          ${dateLabel ? `<div><strong>Dates:</strong> ${dateLabel}</div>` : ''}
+          ${location ? `<div><strong>Location:</strong> ${location}</div>` : ''}
+        </div>
+        <h4 style="margin: 16px 0 8px; color: #1a237e; font-size: 14px;">Next Steps (Offline Camp Form)</h4>
+        <ol style="padding-left: 20px; margin: 0 0 16px; font-size: 13px; color: #334155;">
+          <li>Collect or download the offline hardcopy camp joining form.</li>
+          <li>Get signatures from the <strong>Medical Officer (Doctor)</strong> and <strong>Registrar Sir</strong>.</li>
+          <li>Submit the signed hardcopy form to the SUO / NCC Office.</li>
+          <li>Open your <strong>Nominations</strong> tab and tick the <strong>Form</strong> checkbox once submitted.</li>
+        </ol>
+        ${instructions ? `<p style="font-size: 13px; color: #334155;"><strong>Instructions:</strong> ${instructions}</p>` : ''}
+        <p style="margin: 20px 0;">
+          <a href="${portalUrl}" style="display: inline-block; background: #1a237e; color: #ffffff; text-decoration: none; padding: 10px 18px; border-radius: 6px; font-weight: 700; font-size: 13px;">
+            Open Nominations Tab →
+          </a>
+          ${circularDocUrl ? `<a href="${circularDocUrl}" style="display: inline-block; margin-left: 8px; background: #ffffff; color: #1a237e; border: 1px solid #1a237e; text-decoration: none; padding: 9px 14px; border-radius: 6px; font-weight: 700; font-size: 13px;">Download Form</a>` : ''}
+        </p>
+        <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 20px 0;" />
+        <p style="font-size: 12px; color: #64748b; margin-bottom: 0;">
+          Unity and Discipline • एकता और अनुशासन<br/>
+          AUS-NCC Department Portal, Assam University Silchar
+        </p>
+      </div>
+    </div>
+  `;
+
+  await sendMail({ bcc: validEmails, subject, text, html });
+  return { sent: validEmails.length, skipped };
+}
+
 module.exports = {
   getAdminNotifyEmail,
   sendMail,
@@ -646,4 +820,6 @@ module.exports = {
   sendPromotionBatchEmails,
   sendIntakeStatusBatchEmails,
   sendSuoMilestoneEmail,
+  sendCampOrEventNoticeEmail,
+  sendCampNominationEmail,
 };

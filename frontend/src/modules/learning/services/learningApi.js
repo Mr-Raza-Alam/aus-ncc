@@ -273,6 +273,20 @@ export const learningApi = {
     } catch (err) { throw new Error(extractError(err)); }
   },
 
+  getCadetSyllabusSubjects: async (params = {}) => {
+    try {
+      const res = await cadetApi.get('/syllabus-subjects', { params });
+      return res.data;
+    } catch (err) { throw new Error(extractError(err)); }
+  },
+
+  getCadetPYQs: async (params = {}) => {
+    try {
+      const res = await cadetApi.get('/pyqs', { params });
+      return res.data;
+    } catch (err) { throw new Error(extractError(err)); }
+  },
+
   // ── B & C Certificate PYQ Hub ──────────────────────────────────────
   getPYQs: async (params = {}) => {
     try {

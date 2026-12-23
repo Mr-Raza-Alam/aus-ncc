@@ -51,6 +51,7 @@ const cadetSchema = new mongoose.Schema(
     enrollmentYear: { type: Number },
     tenureBatch: { type: String, trim: true, default: '2026-2029' }, // e.g. '2026-2029'
     dischargeYear: { type: Number },
+    alumniAt: { type: Date, default: null },
     designation: { type: String, trim: true },
     permissions: { type: [String], default: [] }, // E.g. SUO elevated session / report permissions
     camps: { type: [String], default: [] }, // Attended camps (e.g. CATC-45, EBSB, RDC)
@@ -67,6 +68,7 @@ const cadetSchema = new mongoose.Schema(
     },
     mustChangePassword: { type: Boolean, default: true },
     profileCompleted: { type: Boolean, default: false },
+    photoUrl: { type: String, trim: true, default: '' },
   },
   {
     collection: 'cadets',

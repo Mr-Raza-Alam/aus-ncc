@@ -1,4 +1,20 @@
 const eventsService = require('./events.service');
+const CampNotice = require('./models/campNotice.model');
+const Cadet = require('../users/cadet.model');
+const { sendCampOrEventNoticeEmail, sendCampNominationEmail } = require('../../shared/mailer');
+
+function formatNoticeDate(d) {
+  if (!d) return '';
+  try {
+    return new Date(d).toLocaleDateString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
+  } catch {
+    return '';
+  }
+}
 
 // ── Overview ─────────────────────────────────────────────────────────────────
 async function getOverview(req, res, next) {
@@ -37,11 +53,44 @@ async function getNoticeDetails(req, res, next) {
 async function createNotice(req, res, next) {
   try {
     const unit = req.body.unit || req.effectiveUnit || '3AB';
+    const { notifyByEmail = false } = req.body || {};
     const data = await eventsService.createCampNotice({ ...req.body, unit }, req.user);
+
+    let emailNotification = null;
+    if (notifyByEmail) {
+      try {
+        const cadets = await Cadet.find({
+          unit,
+          status: 'active',
+          year: { $in: [2, 3, '2', '3'] },
+        })
+          .select('email')
+          .lean();
+        const dateLabel = [formatNoticeDate(data.startDate), formatNoticeDate(data.endDate)]
+          .filter(Boolean)
+          .join(' to ');
+        emailNotification = await sendCampOrEventNoticeEmail({
+          kind: 'camp',
+          unit,
+          title: data.title,
+          dateLabel,
+          venue: data.location || data.venue || '',
+          summary: (data.description || '').slice(0, 260),
+          emails: cadets.map((c) => c.email),
+        });
+      } catch (mailErr) {
+        console.error('[MAIL][CAMP-NOTICE] Failed sending camp notice email:', mailErr.message);
+        emailNotification = { sent: 0, skipped: 0, error: mailErr.message };
+      }
+    }
+
     res.status(201).json({
       success: true,
-      message: 'Camp notice published successfully!',
+      message: emailNotification && !emailNotification.error
+        ? `Camp notice published & emailed to ${emailNotification.sent} cadet(s)${emailNotification.skipped ? ` (${emailNotification.skipped} skipped)` : ''}!`
+        : 'Camp notice published successfully!',
       data,
+      emailNotification,
     });
   } catch (err) {
     next(err);
@@ -88,12 +137,85 @@ async function applyForCamp(req, res, next) {
 async function nominateCadets(req, res, next) {
   try {
     const { id } = req.params;
-    const { nominations } = req.body; // array: [{ cadetId, status }]
+    const { nominations, notifyByEmail = false } = req.body; // array: [{ cadetId, status }]
     if (!Array.isArray(nominations)) {
       return res.status(400).json({ success: false, message: 'Nominations must be an array.' });
     }
     const result = await eventsService.nominateCadets(id, nominations, req.user);
-    res.json(result);
+
+    let emailNotification = null;
+    if (notifyByEmail) {
+      const nominatedIds = nominations
+        .filter((n) => n && n.status === 'nominated' && n.cadetId)
+        .map((n) => n.cadetId);
+
+      if (nominatedIds.length > 0) {
+        try {
+          const [notice, cadets] = await Promise.all([
+            CampNotice.findById(id).lean(),
+            Cadet.find({ _id: { $in: nominatedIds } }).select('email').lean(),
+          ]);
+          if (notice) {
+            const dateLabel = [formatNoticeDate(notice.startDate), formatNoticeDate(notice.endDate)]
+              .filter(Boolean)
+              .join(' to ');
+            emailNotification = await sendCampNominationEmail({
+              unit: notice.unit,
+              title: notice.title,
+              dateLabel,
+              location: notice.location || '',
+              instructions: notice.instructions || '',
+              circularDocUrl: notice.circularDocUrl || '',
+              emails: cadets.map((c) => c.email),
+            });
+          }
+        } catch (mailErr) {
+          console.error('[MAIL][CAMP-NOMINATE] Failed sending nomination email:', mailErr.message);
+          emailNotification = { sent: 0, skipped: 0, error: mailErr.message };
+        }
+      }
+    }
+
+    res.json({ ...result, emailNotification });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function markCampFormSubmitted(req, res, next) {
+  try {
+    const { id } = req.params;
+    const { submitted = true } = req.body || {};
+    const cadetId = req.user?._id;
+
+    const notice = await CampNotice.findById(id);
+    if (!notice) {
+      return res.status(404).json({ success: false, message: 'Camp notice not found.' });
+    }
+
+    const entry = (notice.applicants || []).find(
+      (a) => String(a.cadetId) === String(cadetId)
+    );
+    if (!entry) {
+      return res.status(404).json({ success: false, message: 'You have not applied for this camp.' });
+    }
+    if (!['nominated', 'attended'].includes(entry.status)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Camp form checkbox is only available after you are selected/nominated.',
+      });
+    }
+
+    entry.isCampFormSubmitted = Boolean(submitted);
+    await notice.save();
+
+    res.json({
+      success: true,
+      message: entry.isCampFormSubmitted
+        ? 'Offline camp form marked as submitted to SUO.'
+        : 'Offline camp form marked as pending.',
+      data: { isCampFormSubmitted: entry.isCampFormSubmitted },
+    });
   } catch (err) {
     next(err);
   }
@@ -244,11 +366,37 @@ async function updateInstitutionalEventDraft(req, res, next) {
 async function approveAndPublishEvent(req, res, next) {
   try {
     const { id } = req.params;
+    const { notifyByEmail = false } = req.body || {};
     const data = await eventsService.approveAndPublishEvent(id, req.user);
+
+    let emailNotification = null;
+    if (notifyByEmail) {
+      try {
+        // Institutional events are shared across both 3AB & 62AB (all active years)
+        const cadets = await Cadet.find({ status: 'active' }).select('email').lean();
+        const dateLabel = formatNoticeDate(data.eventDate || data.startDate);
+        emailNotification = await sendCampOrEventNoticeEmail({
+          kind: 'event',
+          unit: 'SHARED',
+          title: data.title,
+          dateLabel,
+          venue: data.venue || '',
+          summary: (data.description || data.summary || '').slice(0, 260),
+          emails: cadets.map((c) => c.email),
+        });
+      } catch (mailErr) {
+        console.error('[MAIL][EVENT-NOTICE] Failed sending event notice email:', mailErr.message);
+        emailNotification = { sent: 0, skipped: 0, error: mailErr.message };
+      }
+    }
+
     res.json({
       success: true,
-      message: 'Event circular approved and broadcasted to cadet notice boards!',
+      message: emailNotification && !emailNotification.error
+        ? `Event published & emailed to ${emailNotification.sent} cadet(s)${emailNotification.skipped ? ` (${emailNotification.skipped} skipped)` : ''}!`
+        : 'Event circular approved and broadcasted to cadet notice boards!',
       data,
+      emailNotification,
     });
   } catch (err) {
     next(err);
@@ -368,6 +516,7 @@ module.exports = {
   deleteNotice,
   applyForCamp,
   nominateCadets,
+  markCampFormSubmitted,
   submitFeedback,
   verifyFeedback,
   claimPastCamp,

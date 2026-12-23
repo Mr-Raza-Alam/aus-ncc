@@ -56,6 +56,7 @@ router.post(
 
 // Cadet onboarding & own profile update (must be before /:id)
 router.put('/me/profile', authenticate, ctrl.updateMyProfile);
+router.post('/me/photo', authenticate, upload.single('photo'), ctrl.uploadMyPhoto);
 
 // Single user CRUD
 router.get('/:id', authenticate, ctrl.getUserById);

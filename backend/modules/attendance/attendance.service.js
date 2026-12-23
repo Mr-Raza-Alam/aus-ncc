@@ -19,6 +19,20 @@ const AUS_CAMPUS_CENTER = { lat: 24.6865, lng: 92.7483 };
 const MAX_CAMPUS_RADIUS_METERS = 4000; // 4 km perimeter covers all Assam University Silchar grounds
 
 // ── 1. Settings Helper ──────────────────────────────────────────────
+function getTrainingYearSessionFilter(unit, settings) {
+  const filter = { unit, status: 'closed' };
+  if (settings?.lastPromotionAt) {
+    filter.closedAt = { $gte: settings.lastPromotionAt };
+  }
+  return filter;
+}
+
+function isSessionEligibleForCadet(session, cadetCreatedAt) {
+  if (!cadetCreatedAt) return true;
+  const sessionTime = new Date(session.closedAt || session.startTime).getTime();
+  return sessionTime >= new Date(cadetCreatedAt).getTime();
+}
+
 async function getOrCreateSettings(unit) {
   let settings = await AttendanceSettings.findOne({ unit });
   if (!settings) {
@@ -362,6 +376,7 @@ async function closeAttendanceSession({ sessionId, unit, user, declaredPresentCo
   session.sessionCategory = sessionCategory || 'casual';
   session.status = 'closed';
   session.closedAt = new Date();
+  session.totalStrength = await Cadet.countDocuments({ unit, status: 'active' });
 
   // Compute present count from attendance_records
   const actualPresentCount = await AttendanceRecord.countDocuments({
@@ -627,20 +642,47 @@ async function manualMarkAttendance({ sessionId, userId, status = 'P', reason = 
 // ── 5. Analytics & Reports ──────────────────────────────────────────
 async function getCadetPersonalAttendance(user) {
   const { _id: userId, unit } = user;
-  const settings = await getOrCreateSettings(unit);
+  const [settings, cadetDoc] = await Promise.all([
+    getOrCreateSettings(unit),
+    Cadet.findById(userId).select('createdAt status year alumniAt').lean(),
+  ]);
 
-  // All closed/concluded sessions in this unit
-  const sessions = await AttendanceSession.find({ unit, status: 'closed' }).sort({ startTime: -1 });
-  const totalSessionsCount = sessions.length;
+  const isAlumni =
+    cadetDoc?.status === 'alumni' ||
+    cadetDoc?.year === 'alumni' ||
+    user.status === 'alumni' ||
+    user.year === 'alumni';
 
-  const records = await AttendanceRecord.find({
-    unit,
-    userId,
-    status: 'P',
+  const sessionQuery = isAlumni
+    ? { unit, status: 'closed' }
+    : getTrainingYearSessionFilter(unit, settings);
+
+  const allSessions = await AttendanceSession.find(sessionQuery).sort({ startTime: -1 });
+  const cadetCreatedAt = cadetDoc?.createdAt || user.createdAt;
+  const alumniAtMs = isAlumni && cadetDoc?.alumniAt ? new Date(cadetDoc.alumniAt).getTime() : null;
+
+  const sessions = allSessions.filter((s) => {
+    if (!isSessionEligibleForCadet(s, cadetCreatedAt)) return false;
+    if (alumniAtMs) {
+      const sessionTime = new Date(s.closedAt || s.startTime).getTime();
+      if (sessionTime > alumniAtMs) return false;
+    }
+    return true;
   });
+  const totalSessionsCount = sessions.length;
+  const sessionIds = sessions.map((s) => s._id);
+
+  const records = sessionIds.length
+    ? await AttendanceRecord.find({
+        unit,
+        userId,
+        sessionId: { $in: sessionIds },
+        status: 'P',
+      })
+    : [];
 
   const presentCount = records.length;
-  const tenurePercentage = totalSessionsCount === 0 ? 100 : Math.round((presentCount / totalSessionsCount) * 100);
+  const tenurePercentage = totalSessionsCount === 0 ? null : Math.round((presentCount / totalSessionsCount) * 100);
 
   // Recent history mapping
   const recordMap = new Map();
@@ -671,7 +713,7 @@ async function getCadetPersonalAttendance(user) {
     attendedCount: presentCount,
     tenurePercentage,
     minAttendancePercent: settings.minAttendancePercent,
-    isEligible: tenurePercentage >= settings.minAttendancePercent,
+    isEligible: tenurePercentage === null ? true : tenurePercentage >= settings.minAttendancePercent,
     history,
   };
 }
@@ -692,26 +734,35 @@ async function getUnitAttendanceReports({ unit, year, search }) {
   }
 
   const cadets = await Cadet.find(cadetQuery).sort({ year: 1, regimentalNo: 1 });
-  const sessions = await AttendanceSession.find({ unit, status: 'closed' });
+  const sessions = await AttendanceSession.find(getTrainingYearSessionFilter(unit, settings));
   const totalSessionsCount = sessions.length;
 
   const sessionIds = sessions.map((s) => s._id);
-  const records = await AttendanceRecord.find({
-    unit,
-    sessionId: { $in: sessionIds },
-    status: 'P',
-  });
+  const records = sessionIds.length
+    ? await AttendanceRecord.find({
+        unit,
+        sessionId: { $in: sessionIds },
+        status: 'P',
+      }).lean()
+    : [];
 
-  // Count present per cadet
-  const countMap = new Map();
+  const presentSessionSetByUser = new Map();
   records.forEach((r) => {
     const uId = String(r.userId);
-    countMap.set(uId, (countMap.get(uId) || 0) + 1);
+    if (!presentSessionSetByUser.has(uId)) presentSessionSetByUser.set(uId, new Set());
+    presentSessionSetByUser.get(uId).add(String(r.sessionId));
   });
 
   const report = cadets.map((c) => {
-    const attended = countMap.get(String(c._id)) || 0;
-    const percentage = totalSessionsCount === 0 ? 100 : Math.round((attended / totalSessionsCount) * 100);
+    const eligibleSessions = sessions.filter((s) => isSessionEligibleForCadet(s, c.createdAt));
+    const eligibleSet = new Set(eligibleSessions.map((s) => String(s._id)));
+    const userPresentSet = presentSessionSetByUser.get(String(c._id)) || new Set();
+    let attended = 0;
+    userPresentSet.forEach((sid) => {
+      if (eligibleSet.has(sid)) attended += 1;
+    });
+    const cadetTotal = eligibleSessions.length;
+    const percentage = cadetTotal === 0 ? null : Math.round((attended / cadetTotal) * 100);
     return {
       userId: c._id,
       name: c.name,
@@ -721,9 +772,9 @@ async function getUnitAttendanceReports({ unit, year, search }) {
       gender: c.gender,
       department: c.department,
       attended,
-      totalSessionsHeld: totalSessionsCount,
+      totalSessionsHeld: cadetTotal,
       percentage,
-      isFlagged: percentage < settings.minAttendancePercent,
+      isFlagged: percentage !== null && percentage < settings.minAttendancePercent,
     };
   });
 
@@ -733,6 +784,115 @@ async function getUnitAttendanceReports({ unit, year, search }) {
     minAttendancePercent: settings.minAttendancePercent,
     cadetCount: cadets.length,
     report,
+  };
+}
+
+/**
+ * Inline Report Adjustment: Adjust a cadet's attended parade count across closed sessions.
+ * Keeps AttendanceRecord, Reports, Export CSV, and Cadet History 100% consistent.
+ */
+async function adjustCadetAttendanceCount({ unit, userId, targetAttended, changedBy }) {
+  const cadet = await Cadet.findOne({ _id: userId, unit });
+  if (!cadet) {
+    const err = new Error('Cadet not found in this unit.');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const settings = await getOrCreateSettings(unit);
+  const allYearSessions = await AttendanceSession.find(
+    getTrainingYearSessionFilter(unit, settings)
+  )
+    .sort({ startTime: -1, createdAt: -1 })
+    .lean();
+  const closedSessions = allYearSessions.filter((s) => isSessionEligibleForCadet(s, cadet.createdAt));
+  const totalSessionsHeld = closedSessions.length;
+
+  const target = Math.floor(Number(targetAttended));
+  if (Number.isNaN(target) || target < 0 || target > totalSessionsHeld) {
+    const err = new Error(`Parades attended must be between 0 and ${totalSessionsHeld}.`);
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const sessionIds = closedSessions.map((s) => s._id);
+  const presentRecords = await AttendanceRecord.find({
+    unit,
+    userId: cadet._id,
+    sessionId: { $in: sessionIds },
+    status: 'P',
+  }).lean();
+
+  const presentSet = new Set(presentRecords.map((r) => String(r.sessionId)));
+  const currentAttended = presentSet.size;
+  const delta = target - currentAttended;
+
+  if (delta > 0) {
+    const toMarkPresent = closedSessions
+      .filter((s) => !presentSet.has(String(s._id)))
+      .slice(0, delta);
+
+    for (const s of toMarkPresent) {
+      await AttendanceRecord.findOneAndUpdate(
+        { sessionId: s._id, userId: cadet._id },
+        {
+          $set: {
+            unit,
+            status: 'P',
+            markedVia: 'manual',
+            markedBy: changedBy,
+            markedAt: new Date(),
+            manualReason: 'Admin report count adjustment',
+          },
+        },
+        { upsert: true, new: true }
+      );
+    }
+  } else if (delta < 0) {
+    const toMarkAbsent = closedSessions
+      .filter((s) => presentSet.has(String(s._id)))
+      .slice(0, Math.abs(delta));
+
+    for (const s of toMarkAbsent) {
+      await AttendanceRecord.findOneAndUpdate(
+        { sessionId: s._id, userId: cadet._id },
+        {
+          $set: {
+            unit,
+            status: 'A',
+            markedVia: 'manual',
+            markedBy: changedBy,
+            markedAt: new Date(),
+            manualReason: 'Admin report count adjustment',
+          },
+        },
+        { upsert: true, new: true }
+      );
+    }
+  }
+
+  if (delta !== 0) {
+    await logAudit({
+      unit,
+      action: 'ATTENDANCE_MANUAL_OVERRIDE',
+      entity: 'AttendanceRecord',
+      entityId: cadet._id,
+      changedBy,
+      before: { attended: currentAttended },
+      after: { attended: target, totalSessionsHeld },
+      reason: `Adjusted parade count for ${cadet.regimentalNo} (${cadet.name}) from ${currentAttended} to ${target} / ${totalSessionsHeld}.`,
+    });
+  }
+
+  const percentage = totalSessionsHeld === 0 ? null : Math.round((target / totalSessionsHeld) * 100);
+  const isFlagged = percentage !== null && percentage < settings.minAttendancePercent;
+
+  return {
+    userId: cadet._id,
+    attended: target,
+    totalSessionsHeld,
+    percentage,
+    isFlagged,
   };
 }
 
@@ -890,7 +1050,7 @@ async function executeYearlyPromotion({ unit, changedBy, excludedIds = [], notif
   if (thirdIds.length > 0) {
     await Cadet.updateMany(
       { _id: { $in: thirdIds }, unit },
-      { $set: { year: 'alumni', status: 'alumni' } }
+      { $set: { year: 'alumni', status: 'alumni', alumniAt: new Date() } }
     );
   }
 
@@ -912,6 +1072,13 @@ async function executeYearlyPromotion({ unit, changedBy, excludedIds = [], notif
 
   const promotedTotal = firstIds.length + secondIds.length + thirdIds.length;
   const retainedCount = preview.counts.totalAffected - promotedTotal;
+
+  // Start fresh training year for Ref. Record & Attendance Report
+  await AttendanceSettings.findOneAndUpdate(
+    { unit },
+    { $set: { lastPromotionAt: new Date() } },
+    { upsert: true }
+  );
 
   // CDH-02: Optional non-blocking BCC batch emails per cohort
   let emailNotification = null;
@@ -1045,6 +1212,93 @@ async function getUnitAuditLogs({ unit, limit = 150 }) {
   };
 }
 
+async function getSessionHistory(unit) {
+  const settings = await getOrCreateSettings(unit);
+  const [sessions, currentTotalStrength] = await Promise.all([
+    AttendanceSession.find(getTrainingYearSessionFilter(unit, settings))
+      .sort({ date: -1, closedAt: -1 })
+      .lean(),
+    Cadet.countDocuments({ unit, status: 'active' }),
+  ]);
+
+  const sessionIds = sessions.map((s) => s._id);
+  const counts = sessionIds.length
+    ? await AttendanceRecord.aggregate([
+        { $match: { sessionId: { $in: sessionIds }, status: 'P' } },
+        { $group: { _id: '$sessionId', count: { $sum: 1 } } },
+      ])
+    : [];
+  const countMap = new Map(counts.map((c) => [String(c._id), c.count]));
+
+  return sessions.map((s) => {
+    const actualPresent = countMap.get(String(s._id)) || 0;
+    const presentCount = s.manualPresentOverride
+      ? (s.declaredPresentCount ?? 0)
+      : (actualPresent || s.declaredPresentCount || 0);
+    const totalStrength = s.totalStrength > 0 ? s.totalStrength : currentTotalStrength;
+    return {
+      _id: s._id,
+      date: s.date,
+      startTime: s.startTime,
+      endTime: s.endTime,
+      closedAt: s.closedAt,
+      venueName: s.venue?.name || 'Assam University Parade Ground',
+      sessionCategory: s.sessionCategory || 'casual',
+      typeLabel: s.sessionCategory === 'refreshment' ? 'R-day' : 'N-day',
+      presentCount,
+      totalStrength,
+      photoUrl: s.photoUrl || null,
+      coords: s.photoCoords || s.venue || null,
+      nerUploaded: Boolean(s.nerUploaded),
+      nerRefNo: s.nerRefNo || '',
+    };
+  });
+}
+
+async function updateSessionStrength({ sessionId, unit, presentCount, changedBy }) {
+  const session = await AttendanceSession.findOne({ _id: sessionId, unit, status: 'closed' });
+  if (!session) {
+    const err = new Error('Closed session not found.');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const maxStrength = session.totalStrength > 0
+    ? session.totalStrength
+    : await Cadet.countDocuments({ unit, status: 'active' });
+  const target = Math.floor(Number(presentCount));
+  if (Number.isNaN(target) || target < 0 || target > maxStrength) {
+    const err = new Error(`Present strength must be between 0 and ${maxStrength}.`);
+    err.statusCode = 400;
+    throw err;
+  }
+
+  session.declaredPresentCount = target;
+  session.manualPresentOverride = true;
+  if (!session.totalStrength || session.totalStrength <= 0) {
+    session.totalStrength = maxStrength;
+  }
+  if (session.sessionCategory === 'refreshment') {
+    session.entitlementAmount = target * 18;
+  }
+  await session.save();
+
+  await logAudit({
+    unit,
+    action: 'ATTENDANCE_SESSION_STRENGTH_EDIT',
+    entity: 'AttendanceSession',
+    entityId: session._id,
+    changedBy,
+    reason: `Updated P-Strength for ${session.date} to ${target} / ${session.totalStrength}.`,
+  });
+
+  return {
+    _id: session._id,
+    presentCount: target,
+    totalStrength: session.totalStrength,
+  };
+}
+
 module.exports = {
   getOrCreateSettings,
   validateAndImportRosterCSV,
@@ -1057,10 +1311,13 @@ module.exports = {
   generateSessionNERCSV,
   getActiveSession,
   getLatestClosedSession,
+  getSessionHistory,
+  updateSessionStrength,
   markCadetAttendanceGeo,
   manualMarkAttendance,
   getCadetPersonalAttendance,
   getUnitAttendanceReports,
+  adjustCadetAttendanceCount,
   uploadRefreshmentBill,
   recordRefreshmentPayment,
   getRefreshmentLedger,

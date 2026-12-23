@@ -34,8 +34,7 @@ export default function OfficerSessionView() {
   const [uploadSuccessFlash, setUploadSuccessFlash] = useState(false);
   const [savedSuccessFlash, setSavedSuccessFlash] = useState(false);
   const [showInspectionDoor, setShowInspectionDoor] = useState(false);
-  const [card2Tab, setCard2Tab] = useState('track'); // 'track' | 'history'
-  const [proofLogs, setProofLogs] = useState([]);
+  const [card2Tab, setCard2Tab] = useState('track');
   const [previewPhotoModal, setPreviewPhotoModal] = useState(null);
 
   // Countdown timer state
@@ -81,11 +80,10 @@ export default function OfficerSessionView() {
   const fetchSessionData = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshingTally(true);
     try {
-      const [resActive, resLatestClosed, resSettings, resLedger] = await Promise.all([
+      const [resActive, resLatestClosed, resSettings] = await Promise.all([
         api.get('/api/attendance/session/active'),
         api.get('/api/attendance/session/latest-closed').catch(() => ({ data: { data: null } })),
         api.get('/api/attendance/settings').catch(() => ({ data: { data: {} } })),
-        api.get('/api/attendance/refreshment/ledger').catch(() => ({ data: { data: { sessions: [] } } })),
       ]);
 
       const session = resActive.data.data;
@@ -102,37 +100,6 @@ export default function OfficerSessionView() {
       if (resSettings.data.data?.nerPortalUrl) {
         setNerPortalUrl(resSettings.data.data.nerPortalUrl);
       }
-
-      // Populate Proof History Logs
-      const ledgerSessions = resLedger.data?.data?.sessions || [];
-      const logs = ledgerSessions.map((s) => ({
-        _id: s._id,
-        date: s.date || (s.startTime ? new Date(s.startTime).toLocaleDateString('en-IN') : 'Today'),
-        time: s.closedAt
-          ? new Date(s.closedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
-          : (s.startTime ? new Date(s.startTime).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : '09:00 AM'),
-        photoUrl: s.photoUrl || null,
-        coords: s.photoCoords || s.venue,
-        venueName: s.venue?.name || 'Assam University Parade Ground',
-        nerUploaded: s.nerUploaded || false,
-      }));
-
-      // If latest closed session has a photo and is not in logs, prepend it
-      if (resLatestClosed.data?.data?.session?.photoUrl) {
-        const cl = resLatestClosed.data.data.session;
-        if (!logs.some((l) => l._id === cl._id)) {
-          logs.unshift({
-            _id: cl._id,
-            date: cl.date || 'Today',
-            time: cl.closedAt ? new Date(cl.closedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : '09:00 AM',
-            photoUrl: cl.photoUrl,
-            coords: cl.photoCoords || cl.venue,
-            venueName: cl.venue?.name || 'Assam University Parade Ground',
-            nerUploaded: cl.nerUploaded || false,
-          });
-        }
-      }
-      setProofLogs(logs);
     } catch (err) {
       console.error('Failed to load session:', err);
     } finally {
@@ -541,13 +508,6 @@ export default function OfficerSessionView() {
               onClick={() => setCard2Tab('track')}
             >
               🥪 Refreshment Track
-            </button>
-            <button
-              type="button"
-              className={`tabdeck-tab-btn ${card2Tab === 'history' ? 'active' : ''}`}
-              onClick={() => setCard2Tab('history')}
-            >
-              📜 Proof History Log
             </button>
           </div>
 

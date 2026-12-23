@@ -32,6 +32,10 @@ const attendanceSettingsSchema = new mongoose.Schema(
       type: String,
       default: 'https://ner.nccindia.nic.in',
     },
+    lastPromotionAt: {
+      type: Date,
+      default: null,
+    },
   },
   { timestamps: true }
 );

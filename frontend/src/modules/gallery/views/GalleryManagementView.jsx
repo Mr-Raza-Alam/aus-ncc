@@ -676,6 +676,11 @@ export default function GalleryManagementView() {
                     <td>
                       <div className="rev-cdt-name">{r.name}</div>
                       <div className="rev-cdt-sub">{r.rank}{r.year ? ` • ${r.year}` : ''}</div>
+                      {r.achievement && (
+                        <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#15803d', marginTop: 2 }}>
+                          {r.achievement}
+                        </div>
+                      )}
                     </td>
                     <td className="rev-unit-cell">{r.unit}</td>
                     <td className="rev-comment-cell">

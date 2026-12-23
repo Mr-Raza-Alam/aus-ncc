@@ -23,6 +23,7 @@ const applicantSchema = new mongoose.Schema({
     default: 'applied',
   },
   appliedAt: { type: Date, default: Date.now },
+  isCampFormSubmitted: { type: Boolean, default: false },
   specialSkills: { type: String, default: '' }, // e.g. "Firing (.22 Marksman), Solo Singer, Guard of Honour"
   attendancePercent: { type: Number, default: 0 },
   hasAttendedPastCamp: { type: Boolean, default: false },

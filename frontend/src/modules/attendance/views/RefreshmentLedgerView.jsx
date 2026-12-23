@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { useAuth } from '../../../shared/auth/AuthContext';
 import api from '../../../shared/api/axios';
 import Loader from '../../../components/Loader/Loader';
 import { compressImage, COMPRESSION_PROFILES } from '../../../shared/utils/mediaCompressor';
@@ -68,8 +69,14 @@ function formatDateTime(dateStr, startTime, endTime) {
 }
 
 export default function RefreshmentLedgerView() {
+  const { isCTO, isLeadAdmin } = useAuth();
+  const canEditStrength = isCTO || isLeadAdmin;
   const [loading, setLoading] = useState(true);
-  const [ledgerData, setLedgerData] = useState(null);
+  const [sessions, setSessions] = useState([]);
+  const [typeFilter, setTypeFilter] = useState('all'); // 'all' | 'R-day' | 'N-day'
+  const [editingStrength, setEditingStrength] = useState(false);
+  const [strengthDrafts, setStrengthDrafts] = useState({});
+  const [savingStrength, setSavingStrength] = useState(false);
 
   // Geo-location proof image preview modal
   const [previewGeoProof, setPreviewGeoProof] = useState(null);
@@ -85,8 +92,8 @@ export default function RefreshmentLedgerView() {
 
   const fetchLedger = useCallback(async () => {
     try {
-      const res = await api.get('/api/attendance/refreshment/ledger');
-      setLedgerData(res.data.data);
+      const res = await api.get('/api/attendance/session/history');
+      setSessions(Array.isArray(res.data?.data) ? res.data.data : []);
     } catch (err) {
       console.error('Failed to load refreshment records:', err);
     } finally {
@@ -145,20 +152,66 @@ export default function RefreshmentLedgerView() {
     }
   };
 
-  if (loading) return <Loader text="Loading Refreshment Records…" />;
+  const startEditingStrength = () => {
+    const drafts = {};
+    sessions.forEach((s) => {
+      drafts[s._id] = String(s.presentCount ?? 0);
+    });
+    setStrengthDrafts(drafts);
+    setEditingStrength(true);
+  };
 
-  const sessions = ledgerData?.sessions || [];
-  const totalCadetsServed = sessions.reduce((acc, curr) => acc + (curr.declaredPresentCount || 0), 0);
-  const totalNerUploaded = sessions.filter((s) => s.nerUploaded).length;
+  const cancelEditingStrength = () => {
+    setEditingStrength(false);
+    setStrengthDrafts({});
+  };
+
+  const handleSaveAllStrength = async () => {
+    setSavingStrength(true);
+    try {
+      const updates = sessions.filter((s) => {
+        const nextVal = Number(strengthDrafts[s._id]);
+        return !Number.isNaN(nextVal) && nextVal !== (s.presentCount ?? 0);
+      });
+
+      if (updates.length > 0) {
+        await Promise.all(
+          updates.map((s) =>
+            api.patch(`/api/attendance/session/${s._id}/strength`, {
+              presentCount: Number(strengthDrafts[s._id]),
+            })
+          )
+        );
+        await fetchLedger();
+      }
+      setEditingStrength(false);
+      setStrengthDrafts({});
+    } catch (err) {
+      console.error('Failed to update P-Strength:', err);
+      alert(err.response?.data?.message || 'Failed to update P-Strength.');
+    } finally {
+      setSavingStrength(false);
+    }
+  };
+
+  if (loading) return <Loader text="Loading Class Record…" />;
+
+  const refreshmentSessions = sessions.filter((s) => s.sessionCategory === 'refreshment');
+  const totalCadetsServed = refreshmentSessions.reduce((acc, curr) => acc + (curr.presentCount || 0), 0);
+  const totalNerUploaded = refreshmentSessions.filter((s) => s.nerUploaded).length;
+  const filteredSessions = typeFilter === 'all'
+    ? sessions
+    : sessions.filter((s) => s.typeLabel === typeFilter);
+  const showProofAndNerCols = typeFilter !== 'N-day';
 
   return (
     <div className="refreshment-ledger-page">
       {/* ── Top Demography & Metrics Deck ──────────────────────── */}
       <div className="refreshment-top-grid">
         <div className="refreshment-demography-card">
-          <h1 className="refreshment-demography-title">Refreshment Record &amp; Muster Ledger</h1>
+          <h1 className="refreshment-demography-title">Class Record &amp; Register</h1>
           <p className="refreshment-demography-subtext">
-            Official training muster logs, parade strength roll-calls, geotagged proof of session conduct, 
+            Complete parade class register (R-day &amp; N-day), strength roll-calls, geotagged ground proof,
             and North Eastern Region (NER) Directorate welfare compliance filings.
           </p>
         </div>
@@ -170,8 +223,8 @@ export default function RefreshmentLedgerView() {
           <div className="refreshment-summary-grid">
             <div className="summary-metric-box">
               <span className="metric-lbl">Total Refreshment Parades</span>
-              <span className="metric-val">{sessions.length}</span>
-              <span className="metric-sub">Verified Sessions</span>
+              <span className="metric-val">{refreshmentSessions.length}</span>
+              <span className="metric-sub">Verified R-day Sessions</span>
             </div>
             <div className="summary-metric-box">
               <span className="metric-lbl">Total Strength Served</span>
@@ -180,21 +233,64 @@ export default function RefreshmentLedgerView() {
             </div>
             <div className="summary-metric-box">
               <span className="metric-lbl">NER Compliance Status</span>
-              <span className="metric-val text-success">{totalNerUploaded} / {sessions.length}</span>
+              <span className="metric-val text-success">{totalNerUploaded} / {refreshmentSessions.length}</span>
               <span className="metric-sub">Dispatches Filed to Directorate</span>
             </div>
           </div>
         </div>
       </div>
 
-      {/* ── Single Focused Table: Refreshment Record ─────────────── */}
+      {/* ── Single Focused Table: Ref. Record ─────────────── */}
       <div className="refreshment-table-card">
-        <div className="table-card-top-header">
+        <div className="table-card-top-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
           <div>
-            <h3 className="table-heading-title">Refreshment Record</h3>
+            <h3 className="table-heading-title">Class Record</h3>
             <p className="table-heading-desc">
-              Weekly muster strength, geotagged parade proof, and NER dispatch tracking.
+              All closed parade sessions with venue, class type, present strength, geotagged proof, and NER dispatch status.
             </p>
+          </div>
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+            {editingStrength && (
+              <div style={{ display: 'flex', gap: '6px', alignItems: 'center', marginRight: '8px' }}>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  style={{ padding: '6px 12px', fontSize: '0.8rem' }}
+                  disabled={savingStrength}
+                  onClick={handleSaveAllStrength}
+                >
+                  {savingStrength ? 'Saving…' : 'Save P-Strength'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  style={{ padding: '6px 10px', fontSize: '0.8rem' }}
+                  disabled={savingStrength}
+                  onClick={cancelEditingStrength}
+                >
+                  Cancel
+                </button>
+              </div>
+            )}
+            <select
+              value={typeFilter}
+              onChange={(e) => setTypeFilter(e.target.value)}
+              aria-label="Filter by class type"
+              style={{
+                padding: '6px 12px',
+                fontSize: '0.84rem',
+                borderRadius: '6px',
+                border: '1px solid #cbd5e1',
+                backgroundColor: '#ffffff',
+                color: '#1e293b',
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              <option value="all">All</option>
+              <option value="R-day">R-day</option>
+              <option value="N-day">N-day</option>
+            </select>
           </div>
         </div>
 
@@ -202,105 +298,172 @@ export default function RefreshmentLedgerView() {
           <table className="refreshment-data-table">
             <thead>
               <tr>
-                <th>Date &amp; Time</th>
-                <th>Parade Type</th>
-                <th>Strength</th>
-                <th style={{ textAlign: 'center' }}>Geo-location Proof</th>
-                <th style={{ textAlign: 'center' }}>NER Status</th>
+                <th>S no.</th>
+                <th>Date</th>
+                <th>Venue</th>
+                <th>Type</th>
+                <th>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                    <span>P-Strength</span>
+                    {canEditStrength && !editingStrength && sessions.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={startEditingStrength}
+                        title="Edit P-Strength"
+                        style={{
+                          background: 'transparent',
+                          border: '1px solid #cbd5e1',
+                          borderRadius: '4px',
+                          padding: '1px 6px',
+                          fontSize: '0.75rem',
+                          cursor: 'pointer',
+                          color: '#334155',
+                        }}
+                      >
+                        ✎
+                      </button>
+                    )}
+                  </span>
+                </th>
+                {showProofAndNerCols && <th style={{ textAlign: 'center' }}>Geo-location Proof</th>}
+                {showProofAndNerCols && <th style={{ textAlign: 'center' }}>NER Status</th>}
               </tr>
             </thead>
             <tbody>
-              {sessions.map((s) => (
+              {filteredSessions.map((s, idx) => (
                 <tr key={s._id}>
-                  {/* Date & Time: e.g. 12/11/26 & 10-12 am */}
+                  <td>{idx + 1}</td>
+
                   <td>
-                    <span className="datetime-cell">
-                      {formatDateTime(s.date, s.startTime, s.endTime)}
+                    <span className="datetime-cell">{s.date}</span>
+                  </td>
+
+                  <td>{s.venueName}</td>
+
+                  <td>
+                    <span
+                      className={`ner-status-badge ${s.typeLabel === 'R-day' ? 'badge-pending' : 'badge-uploaded'}`}
+                      style={{ fontSize: '0.78rem', padding: '3px 10px' }}
+                    >
+                      {s.typeLabel}
                     </span>
                   </td>
 
-                  {/* Parade Type */}
                   <td>
-                    <span className="parade-type-text">{s.sessionType}</span>
-                  </td>
-
-                  {/* Strength */}
-                  <td>
-                    <strong className="strength-cadet-text">
-                      {s.declaredPresentCount || 0} Cadets
-                    </strong>
-                  </td>
-
-                  {/* Geo-location Proof (With in-browser compression on upload) */}
-                  <td style={{ textAlign: 'center' }}>
-                    {(() => {
-                      const proofImg = s.photoUrl || (s.nerUploaded ? '/glimpses/ncc_pic12.jpeg' : null);
-                      if (proofImg) {
-                        return (
-                          <button
-                            type="button"
-                            className="btn-view-geo-proof"
-                            title="Click to view full geotagged ground proof"
-                            onClick={() =>
-                              setPreviewGeoProof({
-                                img: proofImg,
-                                title: `Parade Geo-Proof • ${formatDateTime(s.date, s.startTime, s.endTime)}`,
-                                coords: s.photoCoords
-                                  ? `${s.photoCoords.lat.toFixed(4)}° N, ${s.photoCoords.lng.toFixed(4)}° E`
-                                  : 'AU Parade Ground (24.6865° N, 92.7485° E)',
-                              })
-                            }
-                          >
-                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-                              <circle cx="12" cy="12" r="3"></circle>
-                            </svg>
-                            <span>View Proof</span>
-                          </button>
-                        );
-                      }
-                      return (
-                        <label className="btn-upload-geo-proof" title="Upload parade photo (auto-compressed)">
-                          {uploadingSessionId === s._id ? 'Compressing…' : '+ Upload Proof'}
-                          <input
-                            type="file"
-                            accept="image/*"
-                            style={{ display: 'none' }}
-                            onChange={(e) => handleUploadGeoProof(s._id, e.target.files?.[0])}
-                          />
-                        </label>
-                      );
-                    })()}
-                  </td>
-
-                  {/* NER Status (Uploaded / Pending) */}
-                  <td style={{ textAlign: 'center' }}>
-                    {s.nerUploaded ? (
-                      <span className="ner-status-badge badge-uploaded" title={s.nerRefNo ? `Ref: ${s.nerRefNo}` : ''}>
-                        ✓ Uploaded {s.nerRefNo ? `(${s.nerRefNo})` : ''}
+                    {editingStrength ? (
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                        <input
+                          type="number"
+                          min={0}
+                          max={s.totalStrength}
+                          value={strengthDrafts[s._id] ?? ''}
+                          onChange={(e) =>
+                            setStrengthDrafts((prev) => ({ ...prev, [s._id]: e.target.value }))
+                          }
+                          style={{
+                            width: '64px',
+                            padding: '4px 6px',
+                            border: '1px solid #94a3b8',
+                            borderRadius: '4px',
+                            fontSize: '0.85rem',
+                            fontWeight: 600,
+                          }}
+                        />
+                        <span>/ {s.totalStrength}</span>
                       </span>
                     ) : (
-                      <button
-                        type="button"
-                        className="ner-status-badge badge-pending"
+                      <strong
+                        className="strength-cadet-text"
                         onClick={() => {
-                          setSelectedSessionForNer(s);
-                          setNerRefInput(s.nerRefNo || '');
-                          setNerModalOpen(true);
+                          if (canEditStrength) startEditingStrength();
                         }}
-                        title="Click to mark as uploaded to NER"
+                        style={canEditStrength ? { cursor: 'pointer' } : undefined}
+                        title={canEditStrength ? 'Click to edit P-Strength' : undefined}
                       >
-                        Pending (Click to Update)
-                      </button>
+                        {s.presentCount} / {s.totalStrength}
+                      </strong>
                     )}
                   </td>
+
+                  {showProofAndNerCols && (
+                    <>
+                      {/* Geo-location Proof */}
+                      <td style={{ textAlign: 'center' }}>
+                        {(() => {
+                          const proofImg = s.photoUrl || (s.nerUploaded ? '/glimpses/ncc_pic12.jpeg' : null);
+                          if (proofImg) {
+                            return (
+                              <button
+                                type="button"
+                                className="btn-view-geo-proof"
+                                title="Click to view full geotagged ground proof"
+                                onClick={() =>
+                                  setPreviewGeoProof({
+                                    img: proofImg,
+                                    title: `Parade Geo-Proof : ${formatDateTime(s.date, s.startTime, s.endTime)}`,
+                                    coords: s.coords
+                                      ? `${Number(s.coords.lat).toFixed(4)}° N, ${Number(s.coords.lng).toFixed(4)}° E`
+                                      : 'AU Parade Ground (24.6865° N, 92.7485° E)',
+                                  })
+                                }
+                              >
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                                  <circle cx="12" cy="12" r="3"></circle>
+                                </svg>
+                                <span>View Proof</span>
+                              </button>
+                            );
+                          }
+                          if (s.typeLabel === 'R-day') {
+                            return (
+                              <label className="btn-upload-geo-proof" title="Upload parade photo (auto-compressed)">
+                                {uploadingSessionId === s._id ? 'Compressing…' : '+ Upload Proof'}
+                                <input
+                                  type="file"
+                                  accept="image/*"
+                                  style={{ display: 'none' }}
+                                  onChange={(e) => handleUploadGeoProof(s._id, e.target.files?.[0])}
+                                />
+                              </label>
+                            );
+                          }
+                          return <span style={{ color: '#64748b', fontSize: '0.82rem', fontWeight: 500 }}>Normal Day</span>;
+                        })()}
+                      </td>
+
+                      {/* NER Status (Uploaded / Pending for R-day; Not Req. for N-day) */}
+                      <td style={{ textAlign: 'center' }}>
+                        {s.typeLabel !== 'R-day' ? (
+                          <span style={{ color: '#64748b', fontSize: '0.82rem', fontWeight: 500 }}>Not Req.</span>
+                        ) : s.nerUploaded ? (
+                          <span className="ner-status-badge badge-uploaded" title={s.nerRefNo ? `Ref: ${s.nerRefNo}` : ''}>
+                            ✓ Uploaded {s.nerRefNo ? `(${s.nerRefNo})` : ''}
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            className="ner-status-badge badge-pending"
+                            onClick={() => {
+                              setSelectedSessionForNer(s);
+                              setNerRefInput(s.nerRefNo || '');
+                              setNerModalOpen(true);
+                            }}
+                            title="Click to mark as uploaded to NER"
+                          >
+                            Pending (Click to Update)
+                          </button>
+                        )}
+                      </td>
+                    </>
+                  )}
                 </tr>
               ))}
 
-              {sessions.length === 0 && (
+              {filteredSessions.length === 0 && (
                 <tr>
-                  <td colSpan="5" className="text-center-empty">
-                    No refreshment records logged yet. Once a Saturday drill session is locked in the Session Controller, it will automatically populate here.
+                  <td colSpan={showProofAndNerCols ? 7 : 5} className="text-center-empty">
+                    No closed parade records found for this filter.
                   </td>
                 </tr>
               )}

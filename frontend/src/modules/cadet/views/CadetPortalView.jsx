@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
 import { useAuth } from '../../../shared/auth/AuthContext';
 import CadetHomeDashboardView from './CadetHomeDashboardView';
-import CadetAttendanceView from '../../attendance/views/CadetAttendanceView';
-import CampCadetDashboardView from '../../events/views/CampCadetDashboardView';
+import CadetClassroomView from './CadetClassroomView';
+import CadetNoticeBoardView from './CadetNoticeBoardView';
+import CadetNominationsView from './CadetNominationsView';
+import CadetEventsView from './CadetEventsView';
 import CadetTestsView from '../../learning/views/CadetTestsView';
 import './CadetPortalView.css';
 
@@ -14,6 +16,7 @@ export default function CadetPortalView() {
   const rank = user?.rank || 'Cadet';
   const name = user?.name || 'Cadet';
   const unit = user?.unit === '62AB' ? '62 Assam Bn NCC' : '3 Assam Bn NCC';
+  const isAlumni = user?.status === 'alumni' || user?.year === 'alumni';
 
   return (
     <div className="cadet-portal-wrapper">
@@ -28,13 +31,15 @@ export default function CadetPortalView() {
             >
               Home
             </button>
-            <button
-              type="button"
-              className={`cadet-pillar-btn ${activeTab === 'classroom' ? 'active' : ''}`}
-              onClick={() => setActiveTab('classroom')}
-            >
-              Classroom
-            </button>
+            {!isAlumni && (
+              <button
+                type="button"
+                className={`cadet-pillar-btn ${activeTab === 'classroom' ? 'active' : ''}`}
+                onClick={() => setActiveTab('classroom')}
+              >
+                Classroom
+              </button>
+            )}
             <button
               type="button"
               className={`cadet-pillar-btn ${activeTab === 'noticeboard' ? 'active' : ''}`}
@@ -42,20 +47,24 @@ export default function CadetPortalView() {
             >
               Notice Board
             </button>
-            <button
-              type="button"
-              className={`cadet-pillar-btn ${activeTab === 'tests' ? 'active' : ''}`}
-              onClick={() => setActiveTab('tests')}
-            >
-              Tests
-            </button>
-            <button
-              type="button"
-              className={`cadet-pillar-btn ${activeTab === 'nominations' ? 'active' : ''}`}
-              onClick={() => setActiveTab('nominations')}
-            >
-              Nominations
-            </button>
+            {!isAlumni && (
+              <button
+                type="button"
+                className={`cadet-pillar-btn ${activeTab === 'tests' ? 'active' : ''}`}
+                onClick={() => setActiveTab('tests')}
+              >
+                Tests
+              </button>
+            )}
+            {!isAlumni && (
+              <button
+                type="button"
+                className={`cadet-pillar-btn ${activeTab === 'nominations' ? 'active' : ''}`}
+                onClick={() => setActiveTab('nominations')}
+              >
+                Nominations
+              </button>
+            )}
             <button
               type="button"
               className={`cadet-pillar-btn ${activeTab === 'events' ? 'active' : ''}`}
@@ -80,10 +89,9 @@ export default function CadetPortalView() {
           <div className="cadet-tab-panel">
             <div className="cadet-tab-header">
               <h2>Classroom &amp; Training</h2>
-              <p>Mark attendance during active parades and prepare with official NCC manuals.</p>
+              <p>Mark parade attendance, review your history, read year-wise syllabus notes, and download PYQ papers.</p>
             </div>
-            {/* Embedded Live Attendance & Check-in View */}
-            <CadetAttendanceView />
+            <CadetClassroomView />
           </div>
         )}
 
@@ -91,10 +99,9 @@ export default function CadetPortalView() {
           <div className="cadet-tab-panel">
             <div className="cadet-tab-header">
               <h2>Official Notice Board</h2>
-              <p>Official circulars, reporting schedules, and battalion orders published by the Department.</p>
+              <p>Published camp circulars, institutional events, and scheduled assessments for all cadets.</p>
             </div>
-            {/* Embedded Camp & Event Circular Notices */}
-            <CampCadetDashboardView />
+            <CadetNoticeBoardView onNavigate={setActiveTab} />
           </div>
         )}
 
@@ -112,15 +119,9 @@ export default function CadetPortalView() {
           <div className="cadet-tab-panel">
             <div className="cadet-tab-header">
               <h2>Camp &amp; Event Nominations</h2>
-              <p>Apply for open camp vacancies (CATC, EBSB, RDC) and express preference for special squads.</p>
+              <p>Apply for camps and institutional events, track selection status, and confirm offline form submission.</p>
             </div>
-            <div className="card" style={{ padding: '32px', textAlign: 'center' }}>
-              <h3 style={{ color: 'var(--navy, #1a237e)' }}>Nomination Desk</h3>
-              <p style={{ color: '#64748b', maxWidth: '500px', margin: '8px auto 16px' }}>
-                Active nomination circulars with 75% attendance verification will appear here for 1-click application.
-              </p>
-              <span className="badge badge-success">Ready for Integration</span>
-            </div>
+            <CadetNominationsView />
           </div>
         )}
 
@@ -128,15 +129,9 @@ export default function CadetPortalView() {
           <div className="cadet-tab-panel">
             <div className="cadet-tab-header">
               <h2>Annual Events Calendar</h2>
-              <p>Official calendar of all training, ceremonial, and institutional events scheduled for the academic year.</p>
+              <p>View upcoming and past institutional events along with your assigned duty and reporting details.</p>
             </div>
-            <div className="card" style={{ padding: '32px', textAlign: 'center' }}>
-              <h3 style={{ color: 'var(--navy, #1a237e)' }}>AUS-NCC Event Calendar</h3>
-              <p style={{ color: '#64748b', maxWidth: '500px', margin: '8px auto 16px' }}>
-                Month-by-month schedule of all parades, blood donation drives, national day celebrations, and social service camps.
-              </p>
-              <span className="badge badge-blue">Annual Training Calendar</span>
-            </div>
+            <CadetEventsView onNavigate={setActiveTab} />
           </div>
         )}
       </div>

@@ -22,6 +22,10 @@ router.post('/camps', authenticate, requireSUOOrAbove, galleryController.createC
 router.patch('/camps/:id', authenticate, requireSUOOrAbove, galleryController.updateCamp);
 router.delete('/camps/:id', authenticate, requireSUOOrAbove, galleryController.deleteCamp);
 
+// Cadet Review Submission (Authenticated Cadet)
+router.get('/cadet/review', authenticate, galleryController.getMyCadetReview);
+router.post('/cadet/review', authenticate, galleryController.submitCadetReview);
+
 // Tab 3: Cadet Reviews (max 20 featured)
 router.get('/reviews', authenticate, requireSUOOrAbove, galleryController.listReviews);
 router.post('/reviews', authenticate, requireSUOOrAbove, galleryController.createReview);

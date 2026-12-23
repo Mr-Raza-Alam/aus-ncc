@@ -56,7 +56,16 @@ export default function CadetIdCardModal({ user, onClose }) {
               {/* Card Body (Photo + Meta) */}
               <div className="cdt-front-body">
                 <div className="cdt-photo-box">
-                  <div className="cdt-photo-avatar">{getInitials(name)}</div>
+                  {user?.photoUrl ? (
+                    <img
+                      src={user.photoUrl}
+                      alt={`${name} passport`}
+                      className="cdt-photo-avatar"
+                      style={{ objectFit: 'cover', display: 'block' }}
+                    />
+                  ) : (
+                    <div className="cdt-photo-avatar">{getInitials(name)}</div>
+                  )}
                   <span className="cdt-photo-rank-tag">{rank}</span>
                 </div>
 

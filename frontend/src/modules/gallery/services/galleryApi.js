@@ -79,6 +79,16 @@ const galleryApi = {
     const res = await api.delete(`/api/gallery/reviews/${id}`);
     return res.data;
   },
+
+  // Cadet Review Submission
+  getMyCadetReview: async () => {
+    const res = await api.get('/api/gallery/cadet/review');
+    return res.data?.data || null;
+  },
+  submitCadetReview: async (payload) => {
+    const res = await api.post('/api/gallery/cadet/review', payload);
+    return res.data;
+  },
 };
 
 export default galleryApi;

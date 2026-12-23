@@ -69,6 +69,14 @@ const attendanceSessionSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    totalStrength: {
+      type: Number,
+      default: 0,
+    },
+    manualPresentOverride: {
+      type: Boolean,
+      default: false,
+    },
     sessionCategory: {
       type: String,
       enum: ['casual', 'refreshment'],
