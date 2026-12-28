@@ -5,8 +5,11 @@ import { useUrlTab } from '../../shared/utils/navigation';
 import Loader from '../../components/Loader/Loader';
 import Modal from '../../components/Modal/Modal';
 import FormInput from '../../components/FormInput/FormInput';
+import Pagination from '../../components/Pagination/Pagination';
 import YearlyPromotionView from '../../modules/attendance/views/YearlyPromotionView';
 import './CentralCadetDirectory.css';
+
+const PAGE_SIZE = 10;
 
 function BatchUploadSlot({ year, title, onImportSuccess }) {
   const [file, setFile] = useState(null);
@@ -154,15 +157,23 @@ export default function CentralCadetDirectory() {
   const [filterYear, setFilterYear] = useState('all');
   const [filterRank, setFilterRank] = useState('all');
   const [filterStatus, setFilterStatus] = useState('active');
+  const [currentPage, setCurrentPage] = useState(1);
 
-  // Edit cadet modal state
+  // Edit cadet modal state (6 critical Admin-controlled fields only)
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [editingCadet, setEditingCadet] = useState(null);
-  const [editRank, setEditRank] = useState('');
+  const [editRegNo, setEditRegNo] = useState('');
+  const [editName, setEditName] = useState('');
   const [editDepartment, setEditDepartment] = useState('');
   const [editPhone, setEditPhone] = useState('');
+  const [editYear, setEditYear] = useState('1');
   const [editStatus, setEditStatus] = useState('active');
+  const [editNotifyEmail, setEditNotifyEmail] = useState(false);
   const [editSubmitting, setEditSubmitting] = useState(false);
+
+  // Delete confirmation modal state
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   const currentUnit = isAdmin ? activeUnit : user?.unit || '3AB';
   const unitDisplayName = currentUnit === '62AB' ? '62 Assam Girls Bn NCC' : '3 Assam Bn NCC';
@@ -227,12 +238,19 @@ export default function CentralCadetDirectory() {
     fetchRoster();
   }, [fetchRoster]);
 
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [search, filterYear, filterRank, filterStatus, currentUnit]);
+
   const openEditModal = (cadet) => {
     setEditingCadet(cadet);
-    setEditRank(cadet.rank || 'Cadet');
+    setEditRegNo(cadet.regimentalNo || '');
+    setEditName(cadet.name || '');
     setEditDepartment(cadet.department || '');
     setEditPhone(cadet.phone || '');
+    setEditYear(String(cadet.year ?? 1));
     setEditStatus(cadet.status || 'active');
+    setEditNotifyEmail(false);
     setEditModalOpen(true);
   };
 
@@ -243,10 +261,13 @@ export default function CentralCadetDirectory() {
 
     try {
       await api.patch(`/api/attendance/roster/${editingCadet._id}`, {
-        rank: editRank,
-        department: editDepartment,
-        phone: editPhone,
+        regimentalNo: editRegNo.trim(),
+        name: editName.trim(),
+        department: editDepartment.trim(),
+        phone: editPhone.trim(),
+        year: editStatus === 'alumni' ? 'alumni' : Number(editYear),
         status: editStatus,
+        notifyByEmail: editNotifyEmail,
       });
       setEditModalOpen(false);
       refreshAll();
@@ -254,6 +275,20 @@ export default function CentralCadetDirectory() {
       alert(err.response?.data?.message || 'Failed to update cadet.');
     } finally {
       setEditSubmitting(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await api.delete(`/api/attendance/roster/${deleteTarget._id}`);
+      setDeleteTarget(null);
+      refreshAll();
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to delete cadet.');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -321,7 +356,7 @@ export default function CentralCadetDirectory() {
             >
               <div className="tabdeck-btn-left">
                 <span className="tabdeck-icon">🎖️</span>
-                <span className="tabdeck-btn-title">1 April Annual Promotion</span>
+                <span className="tabdeck-btn-title">1st April Promotion</span>
               </div>
               <span className="tabdeck-arrow">→</span>
             </button>
@@ -388,73 +423,122 @@ export default function CentralCadetDirectory() {
                 onChange={(e) => setFilterStatus(e.target.value)}
                 className="roster-select"
               >
-                <option value="all">All Status</option>
                 <option value="active">Active Only</option>
-                <option value="inactive">Inactive</option>
+                <option value="suspended">Suspended</option>
+                <option value="all">All Status</option>
               </select>
             </div>
           </div>
 
-          <div className="table-responsive">
-            <table className="roster-table">
-              <thead>
-                <tr>
-                  <th>Regimental No</th>
-                  <th>Cadet Name</th>
-                  <th>Rank</th>
-                  <th>Year</th>
-                  <th>Gender</th>
-                  <th>Department</th>
-                  <th>Phone</th>
-                  <th>Status</th>
-                  <th>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {cadets.map((c) => (
-                  <tr key={c._id}>
-                    <td className="reg-no-cell">{c.regimentalNo}</td>
-                    <td><strong>{c.name}</strong></td>
-                    <td><span className="rank-badge">{c.rank}</span></td>
-                    <td>Year {c.year}</td>
-                    <td><span className="gender-tag">{c.gender}</span></td>
-                    <td>{c.department || '—'}</td>
-                    <td>{c.phone || '—'}</td>
-                    <td>
-                      <span className={`status-pill ${c.status === 'active' ? 'active' : 'inactive'}`}>
-                        {c.status}
-                      </span>
-                    </td>
-                    <td>
-                      <button
-                        type="button"
-                        className="btn btn-outline btn-edit-cadet"
-                        onClick={() => openEditModal(c)}
-                      >
-                        Edit
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-                {cadets.length === 0 && (
-                  <tr>
-                    <td colSpan="9" style={{ textAlign: 'center', padding: '36px' }}>
-                      <p style={{ marginBottom: '10px', color: 'var(--text-secondary)' }}>
-                        No cadet records found in the directory.
-                      </p>
-                      <button
-                        type="button"
-                        className="btn btn-primary"
-                        onClick={() => handleTabChange('upload')}
-                      >
-                        Upload CSV Batch Intake →
-                      </button>
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
+          {(() => {
+            const showYearCol = filterYear === 'all';
+            const totalColSpan = showYearCol ? 7 : 6;
+            const totalPages = Math.max(1, Math.ceil(cadets.length / PAGE_SIZE));
+            const safePage = Math.min(currentPage, totalPages);
+            const paginatedCadets = cadets.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+
+            return (
+              <>
+                <div className="table-responsive">
+                  <table className="roster-table">
+                    <thead>
+                      <tr>
+                        <th>Reg. No.</th>
+                        <th>Name</th>
+                        {showYearCol && <th>Year</th>}
+                        <th>Dept.</th>
+                        <th>Contact</th>
+                        <th>Blood Grp.</th>
+                        <th style={{ textAlign: 'center' }}>Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {paginatedCadets.map((c) => (
+                        <tr key={c._id}>
+                          <td className="reg-no-cell">{c.regimentalNo}</td>
+                          <td><strong>{c.name}</strong></td>
+                          {showYearCol && <td>Year {c.year}</td>}
+                          <td>{c.department || '—'}</td>
+                          <td>
+                            <div className="cdt-contact-cell">
+                              <span>{c.phone || '—'}</span>
+                              {c.emergencyContact?.phone && (
+                                <span className="cdt-guardian-phone">
+                                  G: {c.emergencyContact.phone}
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td>
+                            {c.bloodGroup ? (
+                              <span className="blood-grp-tag">{c.bloodGroup}</span>
+                            ) : (
+                              '—'
+                            )}
+                          </td>
+                          <td>
+                            <div className="cdt-action-icons">
+                              <button
+                                type="button"
+                                className="cdt-icon-btn edit"
+                                onClick={() => openEditModal(c)}
+                                title="Edit cadet"
+                                aria-label={`Edit ${c.name}`}
+                              >
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                  <path d="M12 20h9" />
+                                  <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                                </svg>
+                              </button>
+                              <button
+                                type="button"
+                                className="cdt-icon-btn delete"
+                                onClick={() => setDeleteTarget(c)}
+                                title="Delete cadet"
+                                aria-label={`Delete ${c.name}`}
+                              >
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                  <path d="M3 6h18" />
+                                  <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
+                                  <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                                  <line x1="10" y1="11" x2="10" y2="17" />
+                                  <line x1="14" y1="11" x2="14" y2="17" />
+                                </svg>
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                      {cadets.length === 0 && (
+                        <tr>
+                          <td colSpan={totalColSpan} style={{ textAlign: 'center', padding: '36px' }}>
+                            <p style={{ marginBottom: '10px', color: 'var(--text-secondary)' }}>
+                              No cadet records found in the directory.
+                            </p>
+                            <button
+                              type="button"
+                              className="btn btn-primary"
+                              onClick={() => handleTabChange('upload')}
+                            >
+                              Upload CSV Batch Intake →
+                            </button>
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+
+                <Pagination
+                  currentPage={safePage}
+                  totalItems={cadets.length}
+                  pageSize={PAGE_SIZE}
+                  onPageChange={setCurrentPage}
+                  itemLabel="cadets"
+                />
+              </>
+            );
+          })()}
         </div>
       )}
 
@@ -606,69 +690,101 @@ export default function CentralCadetDirectory() {
         );
       })()}
 
-      {/* ── Edit Cadet Modal ────────────────────────────────── */}
+      {/* ── Edit Cadet Modal (6 Critical Fields + Read-Only Strip) ── */}
       <Modal
         isOpen={editModalOpen}
         onClose={() => setEditModalOpen(false)}
         title={`Edit Cadet: ${editingCadet?.name || ''}`}
       >
+        {editingCadet && (
+          <div className="cdt-readonly-strip">
+            <div><span>Rank</span><strong>{editingCadet.rank || 'Cadet'}</strong></div>
+            <div><span>Gender</span><strong>{editingCadet.gender || '—'}</strong></div>
+            <div><span>Blood Grp.</span><strong>{editingCadet.bloodGroup || '—'}</strong></div>
+            <div><span>Email</span><strong>{editingCadet.email || '—'}</strong></div>
+            <div><span>Guardian</span><strong>{editingCadet.emergencyContact?.phone || '—'}</strong></div>
+          </div>
+        )}
+
         <form onSubmit={handleEditSubmit} className="edit-cadet-form">
-          <div className="form-group">
-            <label className="form-label">Service Rank</label>
-            <select
-              className="form-input"
-              value={editRank}
-              onChange={(e) => setEditRank(e.target.value)}
-            >
-              <option value="Cadet">Cadet</option>
-              <option value="Lance Corporal">Lance Corporal</option>
-              <option value="Corporal">Corporal</option>
-              <option value="Sergeant">Sergeant</option>
-              <option value="CQMS">CQMS</option>
-              <option value="CSM">CSM</option>
-              <option value="JUO">JUO</option>
-              <option value="SUO">SUO</option>
-            </select>
+          <div className="cdt-edit-grid">
+            <FormInput
+              label="Reg. No."
+              name="regimentalNo"
+              type="text"
+              required
+              value={editRegNo}
+              onChange={(e) => setEditRegNo(e.target.value)}
+            />
+            <FormInput
+              label="Name"
+              name="name"
+              type="text"
+              required
+              value={editName}
+              onChange={(e) => setEditName(e.target.value)}
+            />
           </div>
 
-          <FormInput
-            label="Department / Course"
-            name="dept"
-            type="text"
-            value={editDepartment}
-            onChange={(e) => setEditDepartment(e.target.value)}
-          />
-
-          <FormInput
-            label="Contact Phone"
-            name="phone"
-            type="text"
-            value={editPhone}
-            onChange={(e) => setEditPhone(e.target.value)}
-          />
-
-          <div className="form-group">
-            <label className="form-label">Enrollment Status</label>
-            <select
-              className="form-input"
-              value={editStatus}
-              onChange={(e) => setEditStatus(e.target.value)}
-            >
-              <option value="active">Active</option>
-              <option value="inactive">Inactive</option>
-              <option value="graduated">Graduated / Alumni</option>
-              <option value="discharged">Discharged</option>
-            </select>
+          <div className="cdt-edit-grid">
+            <FormInput
+              label="Department"
+              name="dept"
+              type="text"
+              value={editDepartment}
+              onChange={(e) => setEditDepartment(e.target.value)}
+            />
+            <FormInput
+              label="Phone"
+              name="phone"
+              type="text"
+              value={editPhone}
+              onChange={(e) => setEditPhone(e.target.value)}
+            />
           </div>
+
+          <div className="cdt-edit-grid">
+            <div className="form-group">
+              <label className="form-label">Year</label>
+              <select
+                className="form-input"
+                value={editStatus === 'alumni' ? 'alumni' : editYear}
+                disabled={editStatus === 'alumni'}
+                onChange={(e) => setEditYear(e.target.value)}
+              >
+                <option value="1">Year 1</option>
+                <option value="2">Year 2</option>
+                <option value="3">Year 3</option>
+                {editStatus === 'alumni' && <option value="alumni">Alumni</option>}
+              </select>
+            </div>
+
+            <div className="form-group">
+              <label className="form-label">Status</label>
+              <select
+                className="form-input"
+                value={editStatus}
+                onChange={(e) => setEditStatus(e.target.value)}
+              >
+                <option value="active">Active</option>
+                <option value="suspended">Suspended</option>
+                <option value="alumni">Alumni</option>
+              </select>
+            </div>
+          </div>
+
+          {editingCadet?.email && editStatus !== editingCadet.status && (
+            <label className="cdt-notify-check">
+              <input
+                type="checkbox"
+                checked={editNotifyEmail}
+                onChange={(e) => setEditNotifyEmail(e.target.checked)}
+              />
+              <span>Notify cadet by email about this status change</span>
+            </label>
+          )}
 
           <div className="modal-actions" style={{ marginTop: '16px', display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
-            <button
-              type="submit"
-              className="btn btn-primary"
-              disabled={editSubmitting}
-            >
-              {editSubmitting ? 'Saving Changes…' : 'Save Changes'}
-            </button>
             <button
               type="button"
               className="btn btn-outline"
@@ -676,8 +792,47 @@ export default function CentralCadetDirectory() {
             >
               Cancel
             </button>
+            <button
+              type="submit"
+              className="btn btn-primary"
+              disabled={editSubmitting}
+            >
+              {editSubmitting ? 'Saving Changes…' : 'Save Changes'}
+            </button>
           </div>
         </form>
+      </Modal>
+
+      {/* ── Delete Cadet Confirmation Modal ─────────────────── */}
+      <Modal
+        isOpen={Boolean(deleteTarget)}
+        onClose={() => !deleting && setDeleteTarget(null)}
+        title="Delete Cadet Record"
+      >
+        <p style={{ margin: '0 0 18px', color: '#334155', lineHeight: 1.5 }}>
+          Are you sure you want to permanently remove{' '}
+          <strong>{deleteTarget?.name}</strong>{' '}
+          (<code>{deleteTarget?.regimentalNo}</code>) from the directory?
+        </p>
+        <div className="modal-actions" style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
+          <button
+            type="button"
+            className="btn btn-outline"
+            disabled={deleting}
+            onClick={() => setDeleteTarget(null)}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="btn"
+            style={{ background: '#dc2626', color: '#ffffff', border: 'none' }}
+            disabled={deleting}
+            onClick={handleConfirmDelete}
+          >
+            {deleting ? 'Deleting…' : 'Delete Cadet'}
+          </button>
+        </div>
       </Modal>
     </div>
   );

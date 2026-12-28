@@ -1,15 +1,19 @@
+import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { useAuth } from '../../shared/auth/AuthContext';
 import { goBackOrFallback } from '../../shared/utils/navigation';
 import Navbar from '../Navbar/Navbar';
 import Footer from '../Footer/Footer';
 import './Layout.css';
+
+const MOBILE_HINT_KEY = 'aus_ncc_hide_mobile_admin_hint';
 
 const SERVICE_TITLES = {
   '/dashboard/cadets': 'Cadet Directory Hub',
   '/dashboard/roster': 'Cadet Directory Hub',
   '/dashboard/attendance': 'Attendance Board',
   '/dashboard/attendance/session': 'Live Attendance Session',
-  '/dashboard/attendance/roster': 'Cadet Roster',
+  '/dashboard/attendance/roster': 'Cadet Directory',
   '/dashboard/refreshment': 'Refreshment Ledger',
   '/dashboard/attendance/refreshment': 'Refreshment Ledger',
   '/dashboard/reports': 'Attendance Reports',
@@ -17,8 +21,8 @@ const SERVICE_TITLES = {
   '/dashboard/attendance/promote': 'Yearly Promotion',
   '/dashboard/settings': 'Attendance Settings',
   '/dashboard/attendance/settings': 'Attendance Settings',
-  '/dashboard/attendance/audit': 'Audit Trail',
-  '/dashboard/users': 'Vendor Management',
+  '/dashboard/users': 'System Administration',
+  '/dashboard/account': 'Account & Settings',
   '/dashboard/learning': 'Learning & Certificate Prep',
   '/dashboard/events': 'Events Management',
   '/dashboard/camps': 'Camp Management',
@@ -28,8 +32,25 @@ const SERVICE_TITLES = {
 };
 
 export default function Layout({ children }) {
+  const { isAdmin } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
+  const [hideMobileHint, setHideMobileHint] = useState(() => {
+    try {
+      return sessionStorage.getItem(MOBILE_HINT_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  const dismissMobileHint = () => {
+    setHideMobileHint(true);
+    try {
+      sessionStorage.setItem(MOBILE_HINT_KEY, '1');
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   const normalizedPath = location.pathname.replace(/\/+$/, '');
   const showContextBar = normalizedPath !== '/dashboard';
@@ -40,6 +61,22 @@ export default function Layout({ children }) {
       <Navbar />
       <main className="layout-main">
         <div className="container">
+          {isAdmin && !hideMobileHint && (
+            <div className="layout-mobile-admin-hint" role="note">
+              <span>
+                For wide tables and full controls, rotate your phone sideways or enable{' '}
+                <strong>Desktop site</strong> in your browser menu.
+              </span>
+              <button
+                type="button"
+                className="layout-mobile-hint-close"
+                onClick={dismissMobileHint}
+                aria-label="Dismiss tip"
+              >
+                ×
+              </button>
+            </div>
+          )}
           {showContextBar && (
             <div className="layout-context-bar">
               <button

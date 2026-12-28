@@ -234,7 +234,7 @@ export default function CandidateDashboardView() {
                   <p>
                     You have qualified through all selection trials for 3 Assam Battalion NCC!
                     Please follow the 5-step handshake below: download the official enrollment form,
-                    obtain medical fitness sign, submit your physical dossier to SUO at the NCC office,
+                    obtain medical fitness sign, submit your physical enrollment form to SUO at the NCC office,
                     register on the DG NCC portal, and enter your permanent Regimental Number.
                   </p>
                 </div>
@@ -249,7 +249,7 @@ export default function CandidateDashboardView() {
                   <p>
                     You are currently placed on the Waiting List in order of merit. If any selected candidate does not submit
                     medical fitness or complete DG NCC enrollment within the deadline, vacant seats will be allotted to the
-                    waiting list roster.
+                    waiting list.
                   </p>
                 </div>
               </div>
@@ -367,7 +367,7 @@ export default function CandidateDashboardView() {
                   <div className="step-details">
                     <h4>Download Official Enrollment &amp; Medical Form</h4>
                     <p>
-                      Download the recruitment dossier. Fill your details, obtain signature and seal from a Government/University Medical Officer, and University Dean/HOD.
+                      Download the enrollment form. Fill your details, obtain signature and seal from a Government/University Medical Officer, and University Dean/HOD.
                     </p>
                     {settings?.enrollmentFormUrl ? (
                       <a
@@ -390,7 +390,7 @@ export default function CandidateDashboardView() {
                 <div className="timeline-step">
                   <div className="step-number">2</div>
                   <div className="step-details">
-                    <h4>Submit Physical Dossier to SUO at NCC Office</h4>
+                    <h4>Submit Physical Form to SUO at NCC Office</h4>
                     <p>
                       Submit the signed original physical form and medical fitness certificate to the Senior Under Officer (SUO) or senior cadets at the AUS NCC Office.
                     </p>
@@ -413,14 +413,14 @@ export default function CandidateDashboardView() {
                 <div className="timeline-step">
                   <div className="step-number">3</div>
                   <div className="step-details">
-                    <h4>Battalion HQ Dossier Clearance</h4>
+                    <h4>Battalion HQ Form Clearance</h4>
                     <p>
-                      AUS-NCC administration submits consolidated candidate dossiers to 3 Assam Battalion NCC HQ, Silchar.
+                      AUS-NCC administration submits consolidated candidate enrollment forms to 3 Assam Battalion NCC HQ, Silchar.
                     </p>
                     <div className="verification-status-pill">
                       {applicant?.physicalFormForwardedToUnit ? (
                         <span className="status-confirmed">
-                          ✓ Dossier Forwarded to 3 Assam Bn HQ on{' '}
+                          ✓ Forms Forwarded to 3 Assam Bn HQ on{' '}
                           {new Date(applicant.physicalFormForwardedAt).toLocaleDateString()}
                         </span>
                       ) : (
@@ -455,7 +455,7 @@ export default function CandidateDashboardView() {
                       rel="noopener noreferrer"
                       className="btn-national-portal"
                     >
-                      Open DG NCC National Portal (nccindia.gov.in) ↗
+                      Open DG NCC National Portal (nccindia.gov.in) →
                     </a>
                   </div>
                 </div>

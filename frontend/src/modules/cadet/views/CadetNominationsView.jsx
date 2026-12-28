@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { eventsApi } from '../../events/services/eventsApi';
 import { useAuth } from '../../../shared/auth/AuthContext';
 import Loader from '../../../components/Loader/Loader';
+import { formatDateIST } from '../../../shared/utils/dateTime';
 import './CadetNominationsView.css';
 
 function cleanTitle(str = '') {
@@ -9,16 +10,7 @@ function cleanTitle(str = '') {
 }
 
 function formatDate(d) {
-  if (!d) return '';
-  try {
-    return new Date(d).toLocaleDateString('en-IN', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-    });
-  } catch {
-    return '';
-  }
+  return formatDateIST(d, '');
 }
 
 function calcDays(startDate, endDate, fallback) {

@@ -1,0 +1,65 @@
+.vmp-root {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.vmp-frame {
+  position: relative;
+  width: 100%;
+  border-radius: 10px;
+  border: 1px solid #cbd5e1;
+  overflow: hidden;
+  background: #e2e8f0;
+}
+
+.vmp-map {
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+}
+
+.vmp-pin-wrap {
+  background: transparent;
+  border: none;
+  filter: drop-shadow(0 3px 5px rgba(15, 23, 42, 0.35));
+}
+
+.vmp-layer-toggle {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 500;
+  display: inline-flex;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  overflow: hidden;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.14);
+}
+
+.vmp-layer-btn {
+  border: none;
+  background: transparent;
+  padding: 5px 10px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #475569;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.vmp-layer-btn.active {
+  background: #1a237e;
+  color: #ffc107;
+}
+
+.vmp-hint {
+  margin: 0;
+  font-size: 0.76rem;
+  color: #64748b;
+}
+
+.vmp-hint strong {
+  color: #1a237e;
+}

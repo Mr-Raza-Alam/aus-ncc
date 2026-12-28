@@ -437,6 +437,198 @@
   font-weight: 500;
 }
 
+/* ── Admin Home Split Layout (Welcome Left + Services Right) ── */
+.admin-home-layout {
+  display: grid;
+  grid-template-columns: minmax(290px, 340px) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.admin-welcome-card {
+  background: var(--white);
+  border: 1px solid #e2e8f0;
+  border-top: 5px solid var(--navy);
+  border-radius: var(--border-radius-lg);
+  box-shadow: var(--shadow-sm);
+  padding: 28px 22px;
+  position: sticky;
+  top: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.admin-welcome-avatar-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.admin-welcome-avatar {
+  width: 104px;
+  height: 128px;
+  border-radius: 12px;
+  background: var(--navy);
+  color: var(--white);
+  border: 2px solid #e2e8f0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.9rem;
+  font-weight: 800;
+  overflow: hidden;
+  box-shadow: 0 4px 12px rgba(0, 33, 71, 0.12);
+}
+
+.admin-welcome-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+  display: block;
+}
+
+.admin-avatar-edit-btn {
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  color: var(--navy);
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 4px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.admin-avatar-edit-btn:hover {
+  background: #e2e8f0;
+}
+
+.admin-photo-error {
+  font-size: 0.76rem;
+  color: #b91c1c;
+  margin-bottom: 8px;
+}
+
+.admin-welcome-salutation {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--gold-dark, #b78103);
+}
+
+.admin-welcome-name {
+  font-size: 1.45rem;
+  font-weight: 800;
+  color: var(--navy);
+  margin: 2px 0 6px;
+  line-height: 1.25;
+}
+
+.admin-welcome-role {
+  display: inline-block;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #1e3a8a;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  padding: 4px 12px;
+  border-radius: 999px;
+  margin-bottom: 18px;
+}
+
+.admin-welcome-meta {
+  width: 100%;
+  border-top: 1px solid #f1f5f9;
+  border-bottom: 1px solid #f1f5f9;
+  padding: 12px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: left;
+  margin-bottom: 14px;
+}
+
+.admin-welcome-meta-row {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.admin-welcome-meta-row span {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #64748b;
+  font-weight: 700;
+}
+
+.admin-welcome-meta-row strong {
+  font-size: 0.84rem;
+  color: #1e293b;
+}
+
+.admin-welcome-email {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.78rem !important;
+  word-break: break-all;
+}
+
+.admin-welcome-motto {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #1e3a8a;
+  margin-bottom: 16px;
+}
+
+.admin-welcome-settings-link {
+  width: 100%;
+  text-align: center;
+  padding: 9px 14px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  color: var(--navy);
+  font-size: 0.84rem;
+  font-weight: 700;
+  text-decoration: none;
+  background: #f8fafc;
+  transition: all 0.15s ease;
+}
+
+.admin-welcome-settings-link:hover {
+  background: var(--navy);
+  color: #ffffff;
+  border-color: var(--navy);
+}
+
+.admin-services-panel {
+  min-width: 0;
+}
+
+.cards-grid.admin-cards-two-col {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  margin-bottom: 0;
+}
+
+@media (max-width: 980px) {
+  .admin-home-layout {
+    grid-template-columns: 1fr;
+  }
+  .admin-welcome-card {
+    position: static;
+  }
+}
+
+@media (max-width: 640px) {
+  .cards-grid.admin-cards-two-col {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 768px) {
   .admin-overview-header {
     flex-direction: column;

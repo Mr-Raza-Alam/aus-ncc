@@ -131,7 +131,7 @@ export default function UnitDetailPage() {
                     className="back-link"
                     style={{ marginTop: '6px', display: 'inline-block', fontSize: '0.82rem' }}
                   >
-                    View Official CTO Profile ↗
+                    View Official CTO Profile →
                   </a>
                 )}
               </div>

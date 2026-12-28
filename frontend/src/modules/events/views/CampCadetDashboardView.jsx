@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { eventsApi } from '../services/eventsApi';
 import { useAuth } from '../../../shared/auth/AuthContext';
+import { formatDateIST, formatDateTimeIST } from '../../../shared/utils/dateTime';
 import './CampAdminDashboardView.css';
 
 const CAMP_TYPES = [
@@ -26,16 +27,7 @@ function campTypeBadge(type) {
 }
 
 function formatDate(d) {
-  if (!d) return '—';
-  try {
-    return new Date(d).toLocaleDateString('en-IN', {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-    });
-  } catch {
-    return String(d);
-  }
+  return formatDateIST(d, '—');
 }
 
 export default function CampCadetDashboardView({ onBanner = () => {} }) {
@@ -449,8 +441,10 @@ export default function CampCadetDashboardView({ onBanner = () => {} }) {
                       ) : (
                         <span className="badge badge-blue">⏳ Applied (Under Review)</span>
                       )
+                    ) : n.votingOpen ? (
+                      <span className="badge badge-green">Voting Open</span>
                     ) : (
-                      <span className="badge badge-green">🟢 Open to Apply</span>
+                      <span className="badge badge-gray">Voting Closed</span>
                     )}
                   </div>
 
@@ -479,12 +473,16 @@ export default function CampCadetDashboardView({ onBanner = () => {} }) {
                         </span>
                       </div>
                     </div>
-                    <div className="camp-meta-row" style={{ fontSize: '0.78rem', color: '#b45309' }}>
-                      <span>⏳</span>
-                      <span>
-                        Deadline: <strong>{formatDate(n.applicationDeadline)}</strong>
-                      </span>
-                    </div>
+                    {(n.votingDeadline || n.applicationDeadline) && (
+                      <div className="camp-meta-row" style={{ fontSize: '0.78rem', color: '#b45309' }}>
+                        <span>Closing:</span>
+                        <strong>
+                          {n.votingDeadline
+                            ? formatDateTimeIST(n.votingDeadline)
+                            : formatDate(n.applicationDeadline)}
+                        </strong>
+                      </div>
+                    )}
                   </div>
 
                   {n.instructions && (
@@ -503,13 +501,19 @@ export default function CampCadetDashboardView({ onBanner = () => {} }) {
 
                   <div className="camp-card-actions">
                     {!myApp ? (
-                      <button
-                        className="btn-primary"
-                        style={{ width: '100%', justifyContent: 'center' }}
-                        onClick={() => setApplyingNotice(n)}
-                      >
-                        ✋ Express Interest &amp; Apply for Nomination
-                      </button>
+                      n.votingOpen && n.status === 'published' ? (
+                        <button
+                          className="btn-primary"
+                          style={{ width: '100%', justifyContent: 'center' }}
+                          onClick={() => setApplyingNotice(n)}
+                        >
+                          Express Interest &amp; Vote
+                        </button>
+                      ) : (
+                        <div style={{ fontSize: '0.8rem', color: '#64748b', textAlign: 'center', width: '100%', padding: '8px', background: '#f8fafc', borderRadius: 6 }}>
+                          Voting is not open right now
+                        </div>
+                      )
                     ) : myApp.status === 'nominated' && !myApp.feedback?.attended ? (
                       <button
                         className="btn-secondary"
@@ -542,7 +546,7 @@ export default function CampCadetDashboardView({ onBanner = () => {} }) {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
           <div>
             <h2 style={{ fontSize: '1.2rem', fontWeight: 700, color: 'var(--navy, #1a237e)', margin: 0 }}>
-              📜 My Camp Dossier &amp; Verified Records
+              My Camp Records
             </h2>
             <p style={{ fontSize: '0.82rem', color: '#64748b', margin: '2px 0 0' }}>
               Permanent record of all camps attended, key achievements, and reflections during your NCC tenure.

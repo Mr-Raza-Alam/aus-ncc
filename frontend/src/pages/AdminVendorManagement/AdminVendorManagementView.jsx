@@ -1,89 +1,16 @@
-import { useState } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useAuth } from '../../shared/auth/AuthContext';
 import { useUrlTab } from '../../shared/utils/navigation';
+import vendorApi from '../../modules/vendor/services/vendorApi';
+import Pagination from '../../components/Pagination/Pagination';
 import { compressImage, COMPRESSION_PROFILES } from '../../shared/utils/mediaCompressor';
+import { formatDateIST, formatDateTimeIST, getTodayISTIso } from '../../shared/utils/dateTime';
+import RoleManagementTab from './RoleManagementTab';
+import adminsApi from './adminsApi';
 import './AdminVendorManagementView.css';
 
-// Initial vendor master records scoped by unit
-const INITIAL_VENDORS = [
-  {
-    id: 'VEND-3AB-01',
-    unit: '3AB',
-    shopName: 'Annapurna Hotel & Refreshments',
-    venue: 'AU Main Gate Commercial Complex',
-    ownerName: 'Rameshwar Nath',
-    mobile: '+91 94350 11223',
-  },
-  {
-    id: 'VEND-62AB-01',
-    unit: '62AB',
-    shopName: 'Maa Kali Canteen & Bakery',
-    venue: 'Near Sports Complex Ground',
-    ownerName: 'Debabrata Das',
-    mobile: '+91 98640 44556',
-  },
-];
+const PAGE_SIZE = 10;
 
-// Initial Refreshment & Billing Ledger records
-const INITIAL_REPORTS = [
-  {
-    id: 'REF-101',
-    unit: '3AB',
-    date: '21 Nov 2026',
-    time: '09:15 AM',
-    billAmount: 1332,
-    suppliedItems: 'Boiled Eggs, Bananas & Energy Drink (Standard Drill)',
-    billProof: '/glimpses/ncc_pic12.jpeg',
-    creditStatus: 'Pending',
-    utrNo: '—',
-  },
-  {
-    id: 'REF-102',
-    unit: '3AB',
-    date: '14 Nov 2026',
-    time: '09:10 AM',
-    billAmount: 1368,
-    suppliedItems: 'Paneer Sandwiches, Fruits & Milk (Full Session)',
-    billProof: '/glimpses/ncc_pic11.jpeg',
-    creditStatus: 'Pending',
-    utrNo: '—',
-  },
-  {
-    id: 'REF-103',
-    unit: '3AB',
-    date: '07 Nov 2026',
-    time: '09:20 AM',
-    billAmount: 1296,
-    suppliedItems: 'High-Protein Sprouted Grams, Eggs & Bananas',
-    billProof: '/glimpses/ncc_pic1.jpeg',
-    creditStatus: 'Paid',
-    utrNo: 'SBI92837410294',
-  },
-  {
-    id: 'REF-201',
-    unit: '62AB',
-    date: '21 Nov 2026',
-    time: '09:25 AM',
-    billAmount: 936,
-    suppliedItems: 'Boiled Eggs, Bananas & Energy Drink (Standard Drill)',
-    billProof: '/glimpses/ncc_pic7.jpeg',
-    creditStatus: 'Pending',
-    utrNo: '—',
-  },
-  {
-    id: 'REF-202',
-    unit: '62AB',
-    date: '14 Nov 2026',
-    time: '09:15 AM',
-    billAmount: 900,
-    suppliedItems: 'High-Protein Sprouted Grams, Eggs & Bananas',
-    billProof: '/glimpses/ncc_pic9.jpeg',
-    creditStatus: 'Paid',
-    utrNo: 'PNB81726354192',
-  },
-];
-
-// Refreshment items dropdown menu
 const SUPPLIED_ITEMS_OPTIONS = [
   'Boiled Eggs, Bananas & Energy Drink (Standard Drill)',
   'Paneer Sandwiches, Fruits & Milk (Full Session)',
@@ -93,11 +20,26 @@ const SUPPLIED_ITEMS_OPTIONS = [
 ];
 
 export default function AdminVendorManagementView() {
-  const { user } = useAuth();
-  const [topTab, setTopTab] = useUrlTab('vendors', ['vendors', 'officers', 'audit']);
+  const { user, isLeadAdmin, isCTO, hasServiceAccess } = useAuth();
+  const canVerifyOrDelete = isLeadAdmin || isCTO;
+  const canViewVendors = isLeadAdmin || hasServiceAccess('vendors');
+
+  const allowedTopTabs = useMemo(() => {
+    const tabs = [];
+    if (canViewVendors) tabs.push('vendors');
+    tabs.push('officers');
+    if (isLeadAdmin) tabs.push('audit');
+    return tabs;
+  }, [canViewVendors, isLeadAdmin]);
+
+  const [rawTopTab, setTopTab] = useUrlTab(canViewVendors ? 'vendors' : 'officers', ['vendors', 'officers', 'audit']);
+  const topTab = allowedTopTabs.includes(rawTopTab) ? rawTopTab : allowedTopTabs[0];
   const [subTableTab, setSubTableTab] = useState('directory'); // 'directory' | 'refreshment' | 'billing'
 
-  // Unit context
+  const [auditLogs, setAuditLogs] = useState([]);
+  const [auditLoading, setAuditLoading] = useState(false);
+  const [auditPage, setAuditPage] = useState(1);
+
   const activeUnit = (() => {
     try {
       const stored = sessionStorage.getItem('aus_ncc_selected_unit');
@@ -108,179 +50,306 @@ export default function AdminVendorManagementView() {
     return user?.battalionContext || '3AB';
   })();
 
-  const [vendors, setVendors] = useState(INITIAL_VENDORS);
-  const [reports, setReports] = useState(INITIAL_REPORTS);
+  const [vendors, setVendors] = useState([]);
+  const [reports, setReports] = useState([]);
+  const [payments, setPayments] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [banner, setBanner] = useState(null); // { type, message }
+
+  const [vendorPage, setVendorPage] = useState(1);
+  const [reportPage, setReportPage] = useState(1);
+  const [billingPage, setBillingPage] = useState(1);
 
   // Modal: Vendor Directory
   const [showVendorModal, setShowVendorModal] = useState(false);
   const [editingVendorId, setEditingVendorId] = useState(null);
+  const [savingVendor, setSavingVendor] = useState(false);
   const [vendorForm, setVendorForm] = useState({
     shop: '',
     venue: '',
     vendor: '',
     contact: '',
+    vendorStatus: 'backup',
   });
 
   // Modal: Add Refreshment Report
   const [showAddReportModal, setShowAddReportModal] = useState(false);
+  const [savingReport, setSavingReport] = useState(false);
   const [reportForm, setReportForm] = useState({
-    date: new Date().toISOString().split('T')[0],
+    date: getTodayISTIso(),
     time: '09:15 AM',
     billAmount: '',
     suppliedItems: SUPPLIED_ITEMS_OPTIONS[0],
     billProofFile: null,
   });
 
-  // Proof viewer modal
+  // Proof viewer & delete confirm modals
   const [previewProof, setPreviewProof] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null); // { kind: 'contact' | 'report', id, label }
+  const [deleting, setDeleting] = useState(false);
+  const [verifyingKey, setVerifyingKey] = useState(null);
 
-  // Scoped lists
-  const scopedVendors = vendors.filter((v) => v.unit === activeUnit);
-  const scopedReports = reports.filter((r) => r.unit === activeUnit);
+  const showNotice = useCallback((type, message) => {
+    setBanner({ type, message });
+    setTimeout(() => {
+      setBanner((prev) => (prev?.message === message ? null : prev));
+    }, 4000);
+  }, []);
 
-  // Summary Metrics
-  const totalBilled = scopedReports.reduce((acc, curr) => acc + curr.billAmount, 0);
-  const totalPaid = scopedReports
-    .filter((r) => r.creditStatus === 'Paid')
-    .reduce((acc, curr) => acc + curr.billAmount, 0);
-  const pendingDue = totalBilled - totalPaid;
+  const loadAll = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [cRes, rRes, pRes] = await Promise.all([
+        vendorApi.adminListContacts(activeUnit),
+        vendorApi.adminListReports(activeUnit),
+        vendorApi.adminListPayments(activeUnit),
+      ]);
+      setVendors(Array.isArray(cRes?.data) ? cRes.data : []);
+      setReports(Array.isArray(rRes?.data) ? rRes.data : []);
+      setPayments(Array.isArray(pRes?.data) ? pRes.data : []);
+    } catch (err) {
+      showNotice('error', err?.response?.data?.message || err.message || 'Failed to load vendor records.');
+    } finally {
+      setLoading(false);
+    }
+  }, [activeUnit, showNotice]);
 
-  // Vendor Directory Handlers
+  useEffect(() => {
+    if (topTab === 'vendors' && canViewVendors) loadAll();
+  }, [topTab, canViewVendors, loadAll]);
+
+  useEffect(() => {
+    if (topTab !== 'audit' || !isLeadAdmin) return;
+    let active = true;
+    setAuditLoading(true);
+    adminsApi
+      .listAuditLogs()
+      .then((res) => {
+        if (active) setAuditLogs(Array.isArray(res?.data) ? res.data : []);
+      })
+      .catch((err) => {
+        if (active) {
+          showNotice('error', err?.response?.data?.message || err.message || 'Failed to load activity log.');
+        }
+      })
+      .finally(() => {
+        if (active) setAuditLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [topTab, isLeadAdmin, showNotice]);
+
+  const pagedAuditLogs = useMemo(() => {
+    const start = (auditPage - 1) * PAGE_SIZE;
+    return auditLogs.slice(start, start + PAGE_SIZE);
+  }, [auditLogs, auditPage]);
+
+  // Summary metrics computed live from MongoDB records
+  const totalBilled = useMemo(
+    () => reports.reduce((acc, curr) => acc + (Number(curr.billAmount) || 0), 0),
+    [reports]
+  );
+  const totalVerifiedPaid = useMemo(
+    () => payments.filter((p) => p.verified).reduce((acc, curr) => acc + (Number(curr.amount) || 0), 0),
+    [payments]
+  );
+  const pendingDue = Math.max(0, totalBilled - totalVerifiedPaid);
+
+  const pagedVendors = useMemo(() => {
+    const start = (vendorPage - 1) * PAGE_SIZE;
+    return vendors.slice(start, start + PAGE_SIZE);
+  }, [vendors, vendorPage]);
+
+  const pagedReports = useMemo(() => {
+    const start = (reportPage - 1) * PAGE_SIZE;
+    return reports.slice(start, start + PAGE_SIZE);
+  }, [reports, reportPage]);
+
+  const pagedPayments = useMemo(() => {
+    const start = (billingPage - 1) * PAGE_SIZE;
+    return payments.slice(start, start + PAGE_SIZE);
+  }, [payments, billingPage]);
+
+  // Vendor Directory handlers
   const handleOpenAddVendor = () => {
     setEditingVendorId(null);
-    setVendorForm({ shop: '', venue: '', vendor: '', contact: '' });
+    setVendorForm({ shop: '', venue: '', vendor: '', contact: '', vendorStatus: 'backup' });
     setShowVendorModal(true);
   };
 
   const handleOpenEditVendor = (v) => {
-    setEditingVendorId(v.id);
+    setEditingVendorId(v._id);
     setVendorForm({
-      shop: v.shopName,
-      venue: v.venue,
-      vendor: v.ownerName,
-      contact: v.mobile,
+      shop: v.shopName || '',
+      venue: v.venue || '',
+      vendor: v.ownerName || '',
+      contact: v.mobile || '',
+      vendorStatus: v.vendorStatus === 'active' ? 'active' : 'backup',
     });
     setShowVendorModal(true);
   };
 
-  const handleDeleteVendor = (id) => {
-    if (window.confirm('Are you sure you want to delete this vendor record?')) {
-      setVendors((prev) => prev.filter((v) => v.id !== id));
-    }
-  };
-
-  const handleSaveVendor = (e) => {
+  const handleSaveVendor = async (e) => {
     e.preventDefault();
     if (!vendorForm.shop.trim()) return;
-
-    if (editingVendorId) {
-      setVendors((prev) =>
-        prev.map((v) =>
-          v.id === editingVendorId
-            ? {
-                ...v,
-                shopName: vendorForm.shop,
-                venue: vendorForm.venue || 'AU Commercial Complex',
-                ownerName: vendorForm.vendor,
-                mobile: vendorForm.contact,
-              }
-            : v
-        )
-      );
-    } else {
-      const newEntry = {
-        id: `VEND-${activeUnit}-${Date.now()}`,
+    setSavingVendor(true);
+    try {
+      const payload = {
         unit: activeUnit,
-        shopName: vendorForm.shop,
-        venue: vendorForm.venue || 'AU Commercial Complex',
-        ownerName: vendorForm.vendor || 'Proprietor',
-        mobile: vendorForm.contact || '',
+        shopName: vendorForm.shop.trim(),
+        venue: vendorForm.venue.trim(),
+        ownerName: vendorForm.vendor.trim(),
+        mobile: vendorForm.contact.trim(),
+        vendorStatus: vendorForm.vendorStatus,
       };
-      setVendors((prev) => [newEntry, ...prev]);
+      if (editingVendorId) {
+        await vendorApi.adminUpdateContact(editingVendorId, payload);
+        showNotice('success', 'Vendor updated.');
+      } else {
+        await vendorApi.adminCreateContact(payload);
+        showNotice('success', 'Vendor added to directory.');
+      }
+      setShowVendorModal(false);
+      loadAll();
+    } catch (err) {
+      showNotice('error', err?.response?.data?.message || err.message || 'Could not save vendor.');
+    } finally {
+      setSavingVendor(false);
     }
-    setShowVendorModal(false);
   };
 
-  // Add Refreshment Report Handler (with in-browser compression)
+  // Refreshment Report handler (compresses & uploads to R2 / dev Data URI)
   const handleSaveReport = async (e) => {
     e.preventDefault();
     if (!reportForm.billAmount) return;
+    setSavingReport(true);
+    try {
+      const fd = new FormData();
+      fd.append('unit', activeUnit);
+      fd.append('date', reportForm.date);
+      fd.append('time', reportForm.time || '09:15 AM');
+      fd.append('billAmount', String(Number(reportForm.billAmount)));
+      fd.append('suppliedItems', reportForm.suppliedItems);
 
-    let compressedProofUrl = null;
-    if (reportForm.billProofFile) {
-      try {
+      if (reportForm.billProofFile) {
         const compressed = await compressImage(reportForm.billProofFile, COMPRESSION_PROFILES.DOCUMENT_SCAN);
-        compressedProofUrl = URL.createObjectURL(compressed);
-      } catch (err) {
-        console.error('Failed to compress bill proof:', err);
+        fd.append('billProof', compressed);
       }
+
+      await vendorApi.adminCreateReport(fd);
+      showNotice('success', 'Refreshment report saved and synced to Vendor Portal.');
+      setShowAddReportModal(false);
+      setReportForm({
+        date: getTodayISTIso(),
+        time: '09:15 AM',
+        billAmount: '',
+        suppliedItems: SUPPLIED_ITEMS_OPTIONS[0],
+        billProofFile: null,
+      });
+      loadAll();
+    } catch (err) {
+      showNotice('error', err?.response?.data?.message || err.message || 'Could not save refreshment report.');
+    } finally {
+      setSavingReport(false);
     }
+  };
 
-    const newReport = {
-      id: `REF-${Date.now()}`,
-      unit: activeUnit,
-      date: reportForm.date,
-      time: reportForm.time || '09:15 AM',
-      billAmount: Number(reportForm.billAmount),
-      suppliedItems: reportForm.suppliedItems,
-      billProof: compressedProofUrl,
-      creditStatus: 'Pending',
-      utrNo: '—',
-    };
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      if (deleteTarget.kind === 'contact') {
+        await vendorApi.adminDeleteContact(deleteTarget.id, activeUnit);
+        showNotice('success', 'Vendor removed.');
+      } else {
+        await vendorApi.adminDeleteReport(deleteTarget.id, activeUnit);
+        showNotice('success', 'Refreshment report deleted.');
+      }
+      setDeleteTarget(null);
+      loadAll();
+    } catch (err) {
+      showNotice('error', err?.response?.data?.message || err.message || 'Delete failed.');
+    } finally {
+      setDeleting(false);
+    }
+  };
 
-    setReports((prev) => [newReport, ...prev]);
-    setShowAddReportModal(false);
-    setReportForm({
-      date: new Date().toISOString().split('T')[0],
-      time: '09:15 AM',
-      billAmount: '',
-      suppliedItems: SUPPLIED_ITEMS_OPTIONS[0],
-      billProofFile: null,
-    });
+  const handleToggleVerifyPayment = async (p) => {
+    const key = `${p.vendorId}-${p._id}`;
+    setVerifyingKey(key);
+    try {
+      await vendorApi.adminVerifyPayment(p.vendorId, p._id, !p.verified);
+      showNotice('success', !p.verified ? 'Payment marked as verified.' : 'Payment reset to pending.');
+      loadAll();
+    } catch (err) {
+      showNotice('error', err?.response?.data?.message || err.message || 'Could not update payment status.');
+    } finally {
+      setVerifyingKey(null);
+    }
   };
 
   return (
     <div className="admin-vendor-management">
-      {/* ── Top Level System Administration Sub-Navigation Tabs ── */}
+      {/* Top Level System Administration Sub-Navigation Tabs */}
       <div className="sys-admin-nav-bar">
         <div className="sys-admin-tabs">
-          <button
-            type="button"
-            className={`sys-tab-btn ${topTab === 'vendors' ? 'active' : ''}`}
-            onClick={() => setTopTab('vendors')}
-          >
-            Vendors &amp; Supply Ledger
-          </button>
+          {canViewVendors && (
+            <button
+              type="button"
+              className={`sys-tab-btn ${topTab === 'vendors' ? 'active' : ''}`}
+              onClick={() => setTopTab('vendors')}
+            >
+              Vendors &amp; Supply
+            </button>
+          )}
           <button
             type="button"
             className={`sys-tab-btn ${topTab === 'officers' ? 'active' : ''}`}
             onClick={() => setTopTab('officers')}
           >
-            Officer Accounts &amp; RBAC
+            Role Management
           </button>
-          <button
-            type="button"
-            className={`sys-tab-btn ${topTab === 'audit' ? 'active' : ''}`}
-            onClick={() => setTopTab('audit')}
-          >
-            Security Audit Trail
-          </button>
+          {isLeadAdmin && (
+            <button
+              type="button"
+              className={`sys-tab-btn ${topTab === 'audit' ? 'active' : ''}`}
+              onClick={() => setTopTab('audit')}
+            >
+              Activity Log
+            </button>
+          )}
         </div>
       </div>
 
+      {banner && (
+        <div
+          style={{
+            marginBottom: 14,
+            padding: '10px 14px',
+            borderRadius: 8,
+            fontSize: '0.84rem',
+            fontWeight: 600,
+            color: banner.type === 'error' ? '#991b1b' : '#166534',
+            background: banner.type === 'error' ? '#fee2e2' : '#dcfce7',
+            border: `1px solid ${banner.type === 'error' ? '#fecaca' : '#bbf7d0'}`,
+          }}
+        >
+          {banner.message}
+        </div>
+      )}
+
       {topTab === 'vendors' && (
         <div className="vendor-tab-content">
-          {/* ── Section 1: Demography & Summary Deck ────────────────── */}
+          {/* Section 1: Demography & Summary Deck */}
           <div className="vendor-top-grid">
-            {/* Left Card: Title, Description & 3 Table Switcher Tabs */}
             <div className="vendor-demography-card">
               <h1 className="vendor-demography-title">Vendor &amp; Supply Management</h1>
               <p className="vendor-demography-subtext">
-                Manage catering establishments, view session refreshment distribution invoices, 
-                and audit quarterly fund credits for {activeUnit === '62AB' ? '62 Assam Bn NCC' : '3 Assam Bn NCC'}.
+                Maintain backup canteen contacts, publish live refreshment reports for the Vendor Portal,
+                and verify unit payment credits for {activeUnit === '62AB' ? '62 Assam Bn NCC' : '3 Assam Bn NCC'}.
               </p>
 
-              {/* 3 Sub-table Switcher Tabs */}
               <div className="vendor-section-tabs">
                 <button
                   type="button"
@@ -306,7 +375,6 @@ export default function AdminVendorManagementView() {
               </div>
             </div>
 
-            {/* Right Card: Summary Metrics Deck */}
             <div className="vendor-summary-deck-card">
               <div className="summary-deck-header">
                 <h3>Quarterly Unit Fund Reconciliation</h3>
@@ -315,41 +383,33 @@ export default function AdminVendorManagementView() {
                 <div className="summary-metric-box">
                   <span className="metric-lbl">Total Refreshment Billed</span>
                   <span className="metric-val">₹{totalBilled.toLocaleString('en-IN')}</span>
-                  <span className="metric-sub">Accumulated Weekly Bills</span>
+                  <span className="metric-sub">Accumulated Reports</span>
                 </div>
                 <div className="summary-metric-box">
-                  <span className="metric-lbl">Disbursed by Unit</span>
-                  <span className="metric-val text-success">₹{totalPaid.toLocaleString('en-IN')}</span>
-                  <span className="metric-sub">Direct Bank Transfers</span>
+                  <span className="metric-lbl">Verified Paid</span>
+                  <span className="metric-val text-success">₹{totalVerifiedPaid.toLocaleString('en-IN')}</span>
+                  <span className="metric-sub">Confirmed Transfers</span>
                 </div>
                 <div className="summary-metric-box highlight-due">
                   <span className="metric-lbl">Current Outstanding Due</span>
                   <span className="metric-val text-amber">₹{pendingDue.toLocaleString('en-IN')}</span>
-                  <span className="metric-sub">Pending Next Disbursement</span>
+                  <span className="metric-sub">Billed minus Verified</span>
                 </div>
                 <div className="summary-metric-box">
                   <span className="metric-lbl">Listed Vendors</span>
-                  <span className="metric-val">{scopedVendors.length}</span>
-                  <span className="metric-sub">Assigned to Battalion</span>
+                  <span className="metric-val">{vendors.length}</span>
+                  <span className="metric-sub">Active &amp; Backup</span>
                 </div>
               </div>
             </div>
           </div>
 
-          {/* ── Section 2: Tab-Switched Tables ───────────────────────── */}
-          
-          {/* Table 1: Vendor Directory (Venue -> Shop Venue) */}
+          {/* Table 1: Vendor Directory */}
           {subTableTab === 'directory' && (
             <div className="vendor-table-card">
               <div className="table-card-top-header">
-                <div>
-                  <h3 className="table-heading-title">Vendor Directory</h3>
-                </div>
-                <button
-                  type="button"
-                  className="btn-list-vendor"
-                  onClick={handleOpenAddVendor}
-                >
+                <h3 className="table-heading-title">Vendor Directory</h3>
+                <button type="button" className="btn-list-vendor" onClick={handleOpenAddVendor}>
                   + List Vendor
                 </button>
               </div>
@@ -362,66 +422,83 @@ export default function AdminVendorManagementView() {
                       <th>Shop Venue</th>
                       <th>Vendor Name</th>
                       <th>Contact No.</th>
+                      <th>Status</th>
                       <th style={{ textAlign: 'center' }}>Action</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {scopedVendors.map((vendor) => (
-                      <tr key={vendor.id}>
-                        <td><strong>{vendor.shopName}</strong></td>
-                        <td>{vendor.venue}</td>
-                        <td>{vendor.ownerName}</td>
-                        <td>
-                          <span className="phone-code-pill">{vendor.mobile}</span>
-                        </td>
-                        <td style={{ textAlign: 'center' }}>
-                          <div className="action-icons-row">
-                            <button
-                              type="button"
-                              className="icon-action-btn btn-edit"
-                              title="Edit Vendor Details"
-                              onClick={() => handleOpenEditVendor(vendor)}
-                            >
-                              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
-                                <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
-                              </svg>
-                            </button>
-                            <button
-                              type="button"
-                              className="icon-action-btn btn-delete"
-                              title="Delete Vendor"
-                              onClick={() => handleDeleteVendor(vendor.id)}
-                            >
-                              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                <polyline points="3 6 5 6 21 6"></polyline>
-                                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
-                              </svg>
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                    {scopedVendors.length === 0 && (
+                    {loading ? (
+                      <tr><td colSpan="6" className="text-center-empty">Loading vendors…</td></tr>
+                    ) : pagedVendors.length === 0 ? (
                       <tr>
-                        <td colSpan="5" className="text-center-empty">
-                          No vendors listed yet. Click "+ List Vendor" to add one.
+                        <td colSpan="6" className="text-center-empty">
+                          No vendors listed yet. Click &quot;+ List Vendor&quot; to add one.
                         </td>
                       </tr>
+                    ) : (
+                      pagedVendors.map((vendor) => (
+                        <tr key={vendor._id}>
+                          <td><strong>{vendor.shopName}</strong></td>
+                          <td>{vendor.venue || '—'}</td>
+                          <td>{vendor.ownerName || '—'}</td>
+                          <td>
+                            {vendor.mobile
+                              ? <span className="phone-code-pill">{vendor.mobile}</span>
+                              : '—'}
+                          </td>
+                          <td>
+                            <span className={`status-pill ${vendor.vendorStatus === 'active' ? 'status-active' : 'status-pending'}`}>
+                              {vendor.vendorStatus === 'active' ? 'Active' : 'Backup'}
+                            </span>
+                          </td>
+                          <td style={{ textAlign: 'center' }}>
+                            <div className="action-icons-row">
+                              <button
+                                type="button"
+                                className="icon-action-btn btn-edit"
+                                title="Edit Vendor Details"
+                                onClick={() => handleOpenEditVendor(vendor)}
+                              >
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                  <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+                                  <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+                                </svg>
+                              </button>
+                              {canVerifyOrDelete && (
+                                <button
+                                  type="button"
+                                  className="icon-action-btn btn-delete"
+                                  title="Delete Vendor"
+                                  onClick={() => setDeleteTarget({ kind: 'contact', id: vendor._id, label: vendor.shopName })}
+                                >
+                                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                    <polyline points="3 6 5 6 21 6"></polyline>
+                                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                                  </svg>
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))
                     )}
                   </tbody>
                 </table>
               </div>
+              <Pagination
+                currentPage={vendorPage}
+                totalItems={vendors.length}
+                pageSize={PAGE_SIZE}
+                onPageChange={setVendorPage}
+              />
             </div>
           )}
 
-          {/* Table 2: Refreshment Reports (With + Add Report) */}
+          {/* Table 2: Refreshment Reports */}
           {subTableTab === 'refreshment' && (
             <div className="vendor-table-card">
               <div className="table-card-top-header">
-                <div>
-                  <h3 className="table-heading-title">Refreshment Reports</h3>
-                </div>
+                <h3 className="table-heading-title">Refreshment Reports</h3>
                 <button
                   type="button"
                   className="btn-list-vendor"
@@ -441,59 +518,82 @@ export default function AdminVendorManagementView() {
                       <th>Bill Amt.</th>
                       <th>Supplied Items</th>
                       <th style={{ textAlign: 'center' }}>Bill Proof</th>
+                      {canVerifyOrDelete && <th style={{ textAlign: 'center' }}>Action</th>}
                     </tr>
                   </thead>
                   <tbody>
-                    {scopedReports.map((report, idx) => (
-                      <tr key={report.id}>
-                        <td className="sno-cell">{idx + 1}</td>
-                        <td><strong>{report.date}</strong></td>
-                        <td className="session-cell">{report.time}</td>
-                        <td>
-                          <strong className="bill-amount-text">₹{report.billAmount.toLocaleString('en-IN')}</strong>
+                    {loading ? (
+                      <tr><td colSpan={canVerifyOrDelete ? 7 : 6} className="text-center-empty">Loading reports…</td></tr>
+                    ) : pagedReports.length === 0 ? (
+                      <tr>
+                        <td colSpan={canVerifyOrDelete ? 7 : 6} className="text-center-empty">
+                          No refreshment reports recorded yet. Click &quot;+ Add Report&quot; to log one.
                         </td>
-                        <td className="items-summary-cell">{report.suppliedItems}</td>
-                        <td style={{ textAlign: 'center' }}>
-                          <div className="proof-action-cell">
-                            {report.billProof ? (
+                      </tr>
+                    ) : (
+                      pagedReports.map((report, idx) => (
+                        <tr key={report._id}>
+                          <td className="sno-cell">{(reportPage - 1) * PAGE_SIZE + idx + 1}</td>
+                          <td><strong>{formatDateIST(report.date)}</strong></td>
+                          <td className="session-cell">{report.time || '—'}</td>
+                          <td>
+                            <strong className="bill-amount-text">₹{Number(report.billAmount || 0).toLocaleString('en-IN')}</strong>
+                          </td>
+                          <td className="items-summary-cell">{report.suppliedItems}</td>
+                          <td style={{ textAlign: 'center' }}>
+                            <div className="proof-action-cell">
+                              {report.billProofUrl ? (
+                                <button
+                                  type="button"
+                                  className="icon-action-btn btn-view-proof"
+                                  title="View Bill Receipt Proof"
+                                  onClick={() => setPreviewProof({ img: report.billProofUrl, title: `Bill Proof - ${formatDateIST(report.date)} (${report.time || ''})` })}
+                                >
+                                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                                    <circle cx="12" cy="12" r="3"></circle>
+                                  </svg>
+                                </button>
+                              ) : (
+                                <span className="no-proof-text">Not Uploaded</span>
+                              )}
+                            </div>
+                          </td>
+                          {canVerifyOrDelete && (
+                            <td style={{ textAlign: 'center' }}>
                               <button
                                 type="button"
-                                className="icon-action-btn btn-view-proof"
-                                title="View Bill Receipt Proof"
-                                onClick={() => setPreviewProof({ img: report.billProof, title: `Bill Proof - ${report.date} (${report.time})` })}
+                                className="icon-action-btn btn-delete"
+                                title="Delete Report"
+                                onClick={() => setDeleteTarget({ kind: 'report', id: report._id, label: `₹${report.billAmount} (${formatDateIST(report.date)})` })}
                               >
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-                                  <circle cx="12" cy="12" r="3"></circle>
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                  <polyline points="3 6 5 6 21 6"></polyline>
+                                  <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
                                 </svg>
                               </button>
-                            ) : (
-                              <span className="no-proof-text">Pending Upload</span>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                    {scopedReports.length === 0 && (
-                      <tr>
-                        <td colSpan="6" className="text-center-empty">
-                          No refreshment reports recorded yet. Click "+ Add Report" to log one.
-                        </td>
-                      </tr>
+                            </td>
+                          )}
+                        </tr>
+                      ))
                     )}
                   </tbody>
                 </table>
               </div>
+              <Pagination
+                currentPage={reportPage}
+                totalItems={reports.length}
+                pageSize={PAGE_SIZE}
+                onPageChange={setReportPage}
+              />
             </div>
           )}
 
-          {/* Table 3: Billing Reports (Includes UTR No. column) */}
+          {/* Table 3: Billing Reports (Live Vendor-Submitted Payments + Verify toggle) */}
           {subTableTab === 'billing' && (
             <div className="vendor-table-card">
               <div className="table-card-top-header">
-                <div>
-                  <h3 className="table-heading-title">Billing Reports</h3>
-                </div>
+                <h3 className="table-heading-title">Billing Reports</h3>
               </div>
 
               <div className="table-responsive">
@@ -503,80 +603,153 @@ export default function AdminVendorManagementView() {
                       <th>S.No</th>
                       <th>Date</th>
                       <th>Time</th>
+                      <th>Vendor</th>
                       <th>Bill Amount</th>
                       <th>UTR No.</th>
-                      <th>Credit Status</th>
+                      <th>Status</th>
+                      {canVerifyOrDelete && <th style={{ textAlign: 'center' }}>Action</th>}
                     </tr>
                   </thead>
                   <tbody>
-                    {scopedReports.map((report, idx) => (
-                      <tr key={report.id}>
-                        <td className="sno-cell">{idx + 1}</td>
-                        <td><strong>{report.date}</strong></td>
-                        <td className="session-cell">{report.time}</td>
-                        <td>
-                          <strong className="bill-amount-text">₹{report.billAmount.toLocaleString('en-IN')}</strong>
-                        </td>
-                        <td>
-                          <code className="utr-code-pill">{report.utrNo}</code>
-                        </td>
-                        <td>
-                          <span className={`status-pill ${report.creditStatus === 'Paid' ? 'status-active' : 'status-pending'}`}>
-                            {report.creditStatus}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                    {scopedReports.length === 0 && (
+                    {loading ? (
+                      <tr><td colSpan={canVerifyOrDelete ? 8 : 7} className="text-center-empty">Loading billing reports…</td></tr>
+                    ) : pagedPayments.length === 0 ? (
                       <tr>
-                        <td colSpan="6" className="text-center-empty">
-                          No billing reports available yet.
+                        <td colSpan={canVerifyOrDelete ? 8 : 7} className="text-center-empty">
+                          No vendor payment updates submitted yet.
                         </td>
                       </tr>
+                    ) : (
+                      pagedPayments.map((p, idx) => {
+                        const rowKey = `${p.vendorId}-${p._id}`;
+                        const busy = verifyingKey === rowKey;
+                        return (
+                          <tr key={rowKey}>
+                            <td className="sno-cell">{(billingPage - 1) * PAGE_SIZE + idx + 1}</td>
+                            <td><strong>{formatDateIST(p.date, p.date)}</strong></td>
+                            <td className="session-cell">{p.time || '—'}</td>
+                            <td>
+                              <div>{p.canteen || p.vendorName}</div>
+                            </td>
+                            <td>
+                              <strong className="bill-amount-text">₹{Number(p.amount || 0).toLocaleString('en-IN')}</strong>
+                            </td>
+                            <td>
+                              <code className="utr-code-pill">{p.reference}</code>
+                            </td>
+                            <td>
+                              <span className={`status-pill ${p.verified ? 'status-active' : 'status-pending'}`}>
+                                {p.verified ? 'Verified' : 'Pending'}
+                              </span>
+                            </td>
+                            {canVerifyOrDelete && (
+                              <td style={{ textAlign: 'center' }}>
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => handleToggleVerifyPayment(p)}
+                                  style={{
+                                    padding: '4px 10px',
+                                    fontSize: '0.76rem',
+                                    fontWeight: 600,
+                                    borderRadius: 6,
+                                    border: '1px solid #cbd5e1',
+                                    background: p.verified ? '#f8fafc' : '#1a237e',
+                                    color: p.verified ? '#475569' : '#ffffff',
+                                    cursor: 'pointer',
+                                  }}
+                                >
+                                  {busy ? '…' : p.verified ? 'Undo' : 'Verify'}
+                                </button>
+                              </td>
+                            )}
+                          </tr>
+                        );
+                      })
                     )}
                   </tbody>
                 </table>
               </div>
+              <Pagination
+                currentPage={billingPage}
+                totalItems={payments.length}
+                pageSize={PAGE_SIZE}
+                onPageChange={setBillingPage}
+              />
             </div>
           )}
         </div>
       )}
 
-      {topTab === 'officers' && (
-        <div className="placeholder-subtab-box">
-          <h3>Officer Accounts &amp; Role-Based Access Control (RBAC)</h3>
-          <p>
-            System Administrator console for provisioning Caretaker Officers (CTO), Assistant ANOs, 
-            and Unit Admin access credentials across 3 Assam Bn NCC and 62 Assam Bn NCC.
-          </p>
-          <span className="badge-phase">Configured • Active System Service</span>
+      {topTab === 'officers' && <RoleManagementTab onNotice={showNotice} />}
+
+      {topTab === 'audit' && isLeadAdmin && (
+        <div className="vendor-table-card">
+          <div className="table-card-top-header">
+            <h3 className="table-heading-title">Activity Log</h3>
+            <span className="role-mode-badge">Latest 100 Entries</span>
+          </div>
+          <div className="table-responsive">
+            <table className="vendor-data-table">
+              <thead>
+                <tr>
+                  <th>Date &amp; Time</th>
+                  <th>Action</th>
+                  <th>Unit</th>
+                  <th>Actor</th>
+                  <th>Details</th>
+                </tr>
+              </thead>
+              <tbody>
+                {auditLoading ? (
+                  <tr>
+                    <td colSpan={5} className="text-center-empty">Loading activity log…</td>
+                  </tr>
+                ) : pagedAuditLogs.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="text-center-empty">No activity entries recorded yet.</td>
+                  </tr>
+                ) : (
+                  pagedAuditLogs.map((log) => (
+                    <tr key={log._id}>
+                      <td style={{ whiteSpace: 'nowrap' }}>{formatDateTimeIST(log.changedAt)}</td>
+                      <td>
+                        <code className="utr-code-pill">{log.action}</code>
+                      </td>
+                      <td>{log.unit || '—'}</td>
+                      <td>
+                        <div style={{ fontWeight: 600 }}>{log.actorName || 'System'}</div>
+                        {log.actorEmail && (
+                          <div style={{ fontSize: '0.74rem', color: '#64748b' }}>{log.actorEmail}</div>
+                        )}
+                      </td>
+                      <td style={{ fontSize: '0.8rem', color: '#475569' }}>
+                        {log.metadata?.incomingEmail
+                          ? `${log.metadata.outgoingEmail || ''} → ${log.metadata.incomingEmail}`
+                          : log.after?.email || log.metadata?.cancelledEmail || log.metadata?.email || log.entity || '—'}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+          <Pagination
+            currentPage={auditPage}
+            totalItems={auditLogs.length}
+            pageSize={PAGE_SIZE}
+            onPageChange={setAuditPage}
+          />
         </div>
       )}
 
-      {topTab === 'audit' && (
-        <div className="placeholder-subtab-box">
-          <h3>Security &amp; Transaction Audit Trail</h3>
-          <p>
-            Immutable logging of session authorizations, muster submissions, voucher updates, 
-            and candidate promotion lifecycle operations.
-          </p>
-          <span className="badge-phase">Security Log Active</span>
-        </div>
-      )}
-
-      {/* ── Modal: List Vendor Form ──────────────────────────────── */}
+      {/* Modal: List / Edit Vendor */}
       {showVendorModal && (
         <div className="modal-backdrop" onClick={() => setShowVendorModal(false)}>
           <div className="modal-dialog-card" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h3>{editingVendorId ? 'Edit Vendor' : 'List Vendor'}</h3>
-              <button
-                type="button"
-                className="btn-modal-close"
-                onClick={() => setShowVendorModal(false)}
-              >
-                ✕
-              </button>
+              <button type="button" className="btn-modal-close" onClick={() => setShowVendorModal(false)}>✕</button>
             </div>
             <form onSubmit={handleSaveVendor} className="modal-form">
               <div className="form-group">
@@ -589,7 +762,6 @@ export default function AdminVendorManagementView() {
                   onChange={(e) => setVendorForm({ ...vendorForm, shop: e.target.value })}
                 />
               </div>
-
               <div className="form-group">
                 <label>Shop Venue</label>
                 <input
@@ -599,7 +771,6 @@ export default function AdminVendorManagementView() {
                   onChange={(e) => setVendorForm({ ...vendorForm, venue: e.target.value })}
                 />
               </div>
-
               <div className="form-group">
                 <label>Vendor</label>
                 <input
@@ -609,7 +780,6 @@ export default function AdminVendorManagementView() {
                   onChange={(e) => setVendorForm({ ...vendorForm, vendor: e.target.value })}
                 />
               </div>
-
               <div className="form-group">
                 <label>Contact</label>
                 <input
@@ -619,10 +789,19 @@ export default function AdminVendorManagementView() {
                   onChange={(e) => setVendorForm({ ...vendorForm, contact: e.target.value })}
                 />
               </div>
-
+              <div className="form-group">
+                <label>Status</label>
+                <select
+                  value={vendorForm.vendorStatus}
+                  onChange={(e) => setVendorForm({ ...vendorForm, vendorStatus: e.target.value })}
+                >
+                  <option value="active">Active</option>
+                  <option value="backup">Backup</option>
+                </select>
+              </div>
               <div className="modal-actions-center">
-                <button type="submit" className="btn btn-primary btn-modal-save">
-                  Save
+                <button type="submit" className="btn btn-primary btn-modal-save" disabled={savingVendor}>
+                  {savingVendor ? 'Saving…' : 'Save'}
                 </button>
               </div>
             </form>
@@ -630,19 +809,13 @@ export default function AdminVendorManagementView() {
         </div>
       )}
 
-      {/* ── Modal: Add Refreshment Report Form ──────────────────── */}
+      {/* Modal: Add Refreshment Report */}
       {showAddReportModal && (
         <div className="modal-backdrop" onClick={() => setShowAddReportModal(false)}>
           <div className="modal-dialog-card" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h3>Add Refreshment Report</h3>
-              <button
-                type="button"
-                className="btn-modal-close"
-                onClick={() => setShowAddReportModal(false)}
-              >
-                ✕
-              </button>
+              <button type="button" className="btn-modal-close" onClick={() => setShowAddReportModal(false)}>✕</button>
             </div>
             <form onSubmit={handleSaveReport} className="modal-form">
               <div className="form-group">
@@ -654,7 +827,6 @@ export default function AdminVendorManagementView() {
                   onChange={(e) => setReportForm({ ...reportForm, date: e.target.value })}
                 />
               </div>
-
               <div className="form-group">
                 <label>Time (Collected from Vendor) *</label>
                 <input
@@ -665,7 +837,6 @@ export default function AdminVendorManagementView() {
                   onChange={(e) => setReportForm({ ...reportForm, time: e.target.value })}
                 />
               </div>
-
               <div className="form-group">
                 <label>Bill Amount (₹) *</label>
                 <input
@@ -677,7 +848,6 @@ export default function AdminVendorManagementView() {
                   onChange={(e) => setReportForm({ ...reportForm, billAmount: e.target.value })}
                 />
               </div>
-
               <div className="form-group">
                 <label>Supplied Item *</label>
                 <select
@@ -685,13 +855,10 @@ export default function AdminVendorManagementView() {
                   onChange={(e) => setReportForm({ ...reportForm, suppliedItems: e.target.value })}
                 >
                   {SUPPLIED_ITEMS_OPTIONS.map((item, idx) => (
-                    <option key={idx} value={item}>
-                      {item}
-                    </option>
+                    <option key={idx} value={item}>{item}</option>
                   ))}
                 </select>
               </div>
-
               <div className="form-group">
                 <label>Bill Proof (Auto-compressed Image)</label>
                 <input
@@ -699,12 +866,11 @@ export default function AdminVendorManagementView() {
                   accept="image/*"
                   onChange={(e) => setReportForm({ ...reportForm, billProofFile: e.target.files?.[0] || null })}
                 />
-                <span className="form-hint-note">Image will be compressed in-browser before storing.</span>
+                <span className="form-hint-note">Uploaded securely after in-browser compression.</span>
               </div>
-
               <div className="modal-actions-center">
-                <button type="submit" className="btn btn-primary btn-modal-save">
-                  Save
+                <button type="submit" className="btn btn-primary btn-modal-save" disabled={savingReport}>
+                  {savingReport ? 'Saving…' : 'Save'}
                 </button>
               </div>
             </form>
@@ -712,22 +878,44 @@ export default function AdminVendorManagementView() {
         </div>
       )}
 
-      {/* ── Modal: View Bill Proof ───────────────────────────────── */}
+      {/* Modal: View Bill Proof */}
       {previewProof && (
         <div className="modal-backdrop" onClick={() => setPreviewProof(null)}>
           <div className="modal-dialog-card modal-proof-card" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h3>{previewProof.title}</h3>
-              <button
-                type="button"
-                className="btn-modal-close"
-                onClick={() => setPreviewProof(null)}
-              >
-                ✕
-              </button>
+              <button type="button" className="btn-modal-close" onClick={() => setPreviewProof(null)}>✕</button>
             </div>
             <div className="modal-proof-body">
               <img src={previewProof.img} alt="Bill Proof Preview" className="proof-img-full" />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Confirm Delete */}
+      {deleteTarget && (
+        <div className="modal-backdrop" onClick={() => setDeleteTarget(null)}>
+          <div className="modal-dialog-card" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>Confirm Delete</h3>
+              <button type="button" className="btn-modal-close" onClick={() => setDeleteTarget(null)}>✕</button>
+            </div>
+            <div style={{ padding: '18px 22px', fontSize: '0.9rem', color: '#334155' }}>
+              Remove <strong>{deleteTarget.label}</strong>? This action cannot be undone.
+            </div>
+            <div style={{ padding: '12px 22px', borderTop: '1px solid #e2e8f0', display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <button type="button" className="btn btn-secondary" disabled={deleting} onClick={() => setDeleteTarget(null)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={handleConfirmDelete}
+                style={{ padding: '8px 16px', borderRadius: 6, border: 'none', background: '#dc2626', color: '#ffffff', fontWeight: 600, cursor: 'pointer' }}
+              >
+                {deleting ? 'Deleting…' : 'Delete'}
+              </button>
             </div>
           </div>
         </div>

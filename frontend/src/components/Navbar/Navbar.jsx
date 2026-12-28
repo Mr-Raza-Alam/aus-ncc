@@ -5,7 +5,7 @@ import CadetIdCardModal from '../CadetIdCardModal/CadetIdCardModal';
 import './Navbar.css';
 
 export default function Navbar() {
-  const { user, logout, isAdmin, isLeadAdmin, isCTO, activeUnit, setActiveUnit } = useAuth();
+  const { user, logout, isAdmin, isLeadAdmin, isCTO, isSUOAdmin, hasServiceAccess, activeUnit, setActiveUnit } = useAuth();
   const [serviceDrawerOpen, setServiceDrawerOpen] = useState(false);
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
   const [showCdtCard, setShowCdtCard] = useState(false);
@@ -61,6 +61,7 @@ export default function Navbar() {
   const getRoleLabel = () => {
     if (user?.roles?.includes('lead_admin')) return 'Lead Administrator';
     if (user?.roles?.includes('cto')) return 'Care Taker Officer (CTO)';
+    if (user?.roles?.includes('suo')) return 'Senior Under Officer (SUO)';
     if (user?.roles?.includes('assistant')) return 'Assistant In-charge';
     if (user?.roles?.includes('ncc-cdt')) return user?.rank || 'Cadet';
     return 'Cadet';
@@ -166,8 +167,16 @@ export default function Navbar() {
                   aria-label="Officer Profile &amp; Account Settings"
                   aria-expanded={profileDropdownOpen}
                 >
-                  <div className="subbar-avatar-circle">
-                    {getInitials(user?.name)}
+                  <div className="subbar-avatar-circle" style={{ overflow: 'hidden' }}>
+                    {user?.photoUrl ? (
+                      <img
+                        src={user.photoUrl}
+                        alt={user?.name || 'Officer'}
+                        style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'center top', borderRadius: '50%' }}
+                      />
+                    ) : (
+                      getInitials(user?.name)
+                    )}
                   </div>
                   <div className="subbar-profile-meta">
                     <span className="subbar-profile-name">{user?.name || 'Officer'}</span>
@@ -182,8 +191,16 @@ export default function Navbar() {
                 {profileDropdownOpen && (
                   <div className="profile-dropdown-card">
                     <div className="dropdown-user-header">
-                      <div className="dropdown-avatar">
-                        {getInitials(user?.name)}
+                      <div className="dropdown-avatar" style={{ overflow: 'hidden' }}>
+                        {user?.photoUrl ? (
+                          <img
+                            src={user.photoUrl}
+                            alt={user?.name || 'Officer'}
+                            style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'center top', borderRadius: '50%' }}
+                          />
+                        ) : (
+                          getInitials(user?.name)
+                        )}
                       </div>
                       <div className="dropdown-user-details">
                         <div className="dropdown-name">{user?.name}</div>
@@ -191,7 +208,7 @@ export default function Navbar() {
                           {user?.designation || getRoleLabel()}
                         </div>
                         <div className="dropdown-submeta">
-                          {getConciseUnitName()}
+                          {isLeadAdmin ? '3AB & 62AB' : getConciseUnitName()}
                           {user?.regimentalNo && ` • ${user.regimentalNo.replace(/\//g, '')}`}
                         </div>
                       </div>
@@ -206,24 +223,36 @@ export default function Navbar() {
                         <span className="dropdown-item-icon">🧭</span>
                         <span>Dashboard Home</span>
                       </Link>
-                      <button
-                        type="button"
-                        className="dropdown-item"
-                        onClick={() => {
-                          setShowCdtCard(true);
-                          setProfileDropdownOpen(false);
-                        }}
-                      >
-                        <span className="dropdown-item-icon">🪪</span>
-                        <span>Cdt. ID-Card</span>
-                      </button>
+                      {!isAdmin && (
+                        <button
+                          type="button"
+                          className="dropdown-item"
+                          onClick={() => {
+                            setShowCdtCard(true);
+                            setProfileDropdownOpen(false);
+                          }}
+                        >
+                          <span className="dropdown-item-icon">🪪</span>
+                          <span>Cdt. ID-Card</span>
+                        </button>
+                      )}
+                      {isAdmin && (
+                        <Link
+                          to="/dashboard/account#services"
+                          className="dropdown-item"
+                          onClick={() => setProfileDropdownOpen(false)}
+                        >
+                          <span className="dropdown-item-icon">🛡️</span>
+                          <span>Allotted Services</span>
+                        </Link>
+                      )}
                       <Link
-                        to="/change-password"
+                        to={isAdmin ? '/dashboard/account' : '/change-password'}
                         className="dropdown-item"
                         onClick={() => setProfileDropdownOpen(false)}
                       >
                         <span className="dropdown-item-icon">⚙️</span>
-                        <span>Account &amp; Setting</span>
+                        <span>Account &amp; Settings</span>
                       </Link>
                       <button
                         type="button"
@@ -276,94 +305,106 @@ export default function Navbar() {
 
             <div className="drawer-content">
               {/* 01: Cadet Directory Hub */}
-              <NavLink
-                to="/dashboard/cadets"
-                className={({ isActive }) => `drawer-primary-item ${isActive ? 'active' : ''}`}
-                onClick={closeAllMenus}
-              >
-                <div className="drawer-item-icon">👥</div>
-                <div className="drawer-item-info">
-                  <span className="drawer-item-title">Cadet Directory Hub</span>
-                  <span className="drawer-item-sub">Central Master Records &amp; Intake</span>
-                </div>
-              </NavLink>
+              {hasServiceAccess('cadets') && (
+                <NavLink
+                  to="/dashboard/cadets"
+                  className={({ isActive }) => `drawer-primary-item ${isActive ? 'active' : ''}`}
+                  onClick={closeAllMenus}
+                >
+                  <div className="drawer-item-icon">👥</div>
+                  <div className="drawer-item-info">
+                    <span className="drawer-item-title">Cadet Directory Hub</span>
+                    <span className="drawer-item-sub">Central Master Records &amp; Intake</span>
+                  </div>
+                </NavLink>
+              )}
 
               {/* 02: Attendance-Board */}
-              <NavLink
-                to="/dashboard/attendance"
-                className={({ isActive }) => `drawer-primary-item ${isActive ? 'active' : ''}`}
-                onClick={closeAllMenus}
-              >
-                <div className="drawer-item-icon">📋</div>
-                <div className="drawer-item-info">
-                  <span className="drawer-item-title">Attendance-Board</span>
-                  <span className="drawer-item-sub">Live Parades, Muster &amp; Unit Policy</span>
-                </div>
-              </NavLink>
+              {hasServiceAccess('attendance') && (
+                <NavLink
+                  to="/dashboard/attendance"
+                  className={({ isActive }) => `drawer-primary-item ${isActive ? 'active' : ''}`}
+                  onClick={closeAllMenus}
+                >
+                  <div className="drawer-item-icon">📋</div>
+                  <div className="drawer-item-info">
+                    <span className="drawer-item-title">Attendance-Board</span>
+                    <span className="drawer-item-sub">Live Parades, Muster &amp; Unit Policy</span>
+                  </div>
+                </NavLink>
+              )}
 
               {/* 03: Cdt. Intake & Selection */}
-              <NavLink
-                to="/dashboard/selection"
-                className={({ isActive }) => `drawer-primary-item ${isActive ? 'active' : ''}`}
-                onClick={closeAllMenus}
-              >
-                <div className="drawer-item-icon">🎯</div>
-                <div className="drawer-item-info">
-                  <span className="drawer-item-title">Cdt. Intake &amp; Selection</span>
-                  <span className="drawer-item-sub">Annual Trials &amp; Rank Selection</span>
-                </div>
-              </NavLink>
+              {hasServiceAccess('selection') && (
+                <NavLink
+                  to="/dashboard/selection"
+                  className={({ isActive }) => `drawer-primary-item ${isActive ? 'active' : ''}`}
+                  onClick={closeAllMenus}
+                >
+                  <div className="drawer-item-icon">🎯</div>
+                  <div className="drawer-item-info">
+                    <span className="drawer-item-title">Cdt. Intake &amp; Selection</span>
+                    <span className="drawer-item-sub">Annual Trials &amp; Rank Selection</span>
+                  </div>
+                </NavLink>
+              )}
 
               {/* 04: Camp & Event */}
-              <NavLink
-                to="/dashboard/camps"
-                className={({ isActive }) => `drawer-primary-item ${isActive ? 'active' : ''}`}
-                onClick={closeAllMenus}
-              >
-                <div className="drawer-item-icon">🏕️</div>
-                <div className="drawer-item-info">
-                  <span className="drawer-item-title">Camp &amp; Event</span>
-                  <span className="drawer-item-sub">Camps, Sarthi AI &amp; Squads</span>
-                </div>
-              </NavLink>
+              {hasServiceAccess('camps_events') && (
+                <NavLink
+                  to="/dashboard/camps"
+                  className={({ isActive }) => `drawer-primary-item ${isActive ? 'active' : ''}`}
+                  onClick={closeAllMenus}
+                >
+                  <div className="drawer-item-icon">🏕️</div>
+                  <div className="drawer-item-info">
+                    <span className="drawer-item-title">Camp &amp; Event</span>
+                    <span className="drawer-item-sub">Camps, Sarthi AI &amp; Squads</span>
+                  </div>
+                </NavLink>
+              )}
 
               {/* 05: Learning & Training */}
-              <NavLink
-                to="/dashboard/learning"
-                className={({ isActive }) => `drawer-primary-item ${isActive ? 'active' : ''}`}
-                onClick={closeAllMenus}
-              >
-                <div className="drawer-item-icon">📚</div>
-                <div className="drawer-item-info">
-                  <span className="drawer-item-title">Learning &amp; Training</span>
-                  <span className="drawer-item-sub">Syllabus, Notes &amp; Exam Prep</span>
-                </div>
-              </NavLink>
+              {hasServiceAccess('learning') && (
+                <NavLink
+                  to="/dashboard/learning"
+                  className={({ isActive }) => `drawer-primary-item ${isActive ? 'active' : ''}`}
+                  onClick={closeAllMenus}
+                >
+                  <div className="drawer-item-icon">📚</div>
+                  <div className="drawer-item-info">
+                    <span className="drawer-item-title">Learning &amp; Training</span>
+                    <span className="drawer-item-sub">Syllabus, Notes &amp; Exam Prep</span>
+                  </div>
+                </NavLink>
+              )}
 
               {/* 06: Gallery & Public Showcase (Left Sidebar Only) */}
-              <NavLink
-                to="/admin/gallery"
-                className={({ isActive }) => `drawer-primary-item ${isActive ? 'active' : ''}`}
-                onClick={closeAllMenus}
-              >
-                <div className="drawer-item-icon">🖼️</div>
-                <div className="drawer-item-info">
-                  <span className="drawer-item-title">Gallery &amp; Reviews</span>
-                  <span className="drawer-item-sub">Glimpses, Camps &amp; Testimonials</span>
-                </div>
-              </NavLink>
-
-              {/* 06: System Administrative */}
-              {(isLeadAdmin || isCTO) && (
+              {hasServiceAccess('gallery') && (
                 <NavLink
-                  to="/dashboard/users"
+                  to="/admin/gallery"
+                  className={({ isActive }) => `drawer-primary-item ${isActive ? 'active' : ''}`}
+                  onClick={closeAllMenus}
+                >
+                  <div className="drawer-item-icon">🖼️</div>
+                  <div className="drawer-item-info">
+                    <span className="drawer-item-title">Gallery &amp; Reviews</span>
+                    <span className="drawer-item-sub">Glimpses, Camps &amp; Testimonials</span>
+                  </div>
+                </NavLink>
+              )}
+
+              {/* 07: System Administration */}
+              {(isLeadAdmin || isCTO || isSUOAdmin) && (
+                <NavLink
+                  to={isLeadAdmin || hasServiceAccess('vendors') ? '/dashboard/users' : '/dashboard/users?tab=officers'}
                   className={({ isActive }) => `drawer-primary-item ${isActive ? 'active' : ''}`}
                   onClick={closeAllMenus}
                 >
                   <div className="drawer-item-icon">⚙️</div>
                   <div className="drawer-item-info">
-                    <span className="drawer-item-title">System Administrative</span>
-                    <span className="drawer-item-sub">Officer Accounts &amp; RBAC Control</span>
+                    <span className="drawer-item-title">System Administration</span>
+                    <span className="drawer-item-sub">Vendors, Roles &amp; Handover</span>
                   </div>
                 </NavLink>
               )}

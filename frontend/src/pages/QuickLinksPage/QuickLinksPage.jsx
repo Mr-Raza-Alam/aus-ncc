@@ -163,7 +163,7 @@ export default function QuickLinksPage() {
                           <span className="link-name">{item.name}</span>
                           <p className="link-desc">{item.desc}</p>
                         </div>
-                        <span className="link-ext-icon" aria-hidden="true">↗</span>
+                        <span className="link-ext-icon" aria-hidden="true">→</span>
                       </a>
                     </li>
                   ))}

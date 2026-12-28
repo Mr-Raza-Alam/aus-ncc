@@ -1,7 +1,18 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import learningApi from '../services/learningApi';
 import Loader from '../../../components/Loader/Loader';
+import Pagination from '../../../components/Pagination/Pagination';
+import { formatDateTimeIST } from '../../../shared/utils/dateTime';
+import {
+  CANONICAL_SUBJECTS,
+  resolveTestScope,
+  buildMockSetMap,
+  getCadetTestDisplay,
+  cleanTestTitle,
+} from '../utils/testDisplay';
 import './CadetTestsView.css';
+
+const PAGE_SIZE = 10;
 
 function formatTimer(totalSec) {
   const s = Math.max(0, totalSec);
@@ -11,19 +22,11 @@ function formatTimer(totalSec) {
 }
 
 function formatDateTime(dt) {
-  if (!dt) return null;
-  const d = new Date(dt);
-  if (Number.isNaN(d.getTime())) return null;
-  return d.toLocaleString('en-IN', {
-    day: '2-digit',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  return formatDateTimeIST(dt, null);
 }
 
 function cleanTitle(str = '') {
-  return String(str).replace(/\s*[—–]\s*/g, ': ');
+  return cleanTestTitle(str);
 }
 
 function getScheduleState(schedule = {}) {
@@ -48,9 +51,19 @@ function shuffleArray(arr) {
   return copy;
 }
 
-export default function CadetTestsView() {
+export default function CadetTestsView({ onExamActiveChange = null } = {}) {
   const [subTab, setSubTab] = useState('assessment'); // 'assessment' | 'mock' | 'results'
   const [mockSubjectFilter, setMockSubjectFilter] = useState('ALL');
+  const [mockStatusFilter, setMockStatusFilter] = useState('ALL'); // 'ALL' | 'NOT_ATTEMPTED' | 'ATTEMPTED'
+  const [mockSearch, setMockSearch] = useState('');
+  const [mockPage, setMockPage] = useState(1);
+  const [assessmentPage, setAssessmentPage] = useState(1);
+  const [resultsTypeFilter, setResultsTypeFilter] = useState('ALL'); // 'ALL' | 'ASSESSMENT' | 'MOCK'
+  const [resultsPage, setResultsPage] = useState(1);
+  const [expandedRows, setExpandedRows] = useState(() => new Set());
+  const [showClearMockModal, setShowClearMockModal] = useState(false);
+  const [clearingMocks, setClearingMocks] = useState(false);
+  const [infoNotice, setInfoNotice] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -77,6 +90,7 @@ export default function CadetTestsView() {
 
   // Review state
   const [reviewSubmission, setReviewSubmission] = useState(null);
+  const [reviewFilter, setReviewFilter] = useState('all'); // 'all' | 'wrong' | 'skipped' | 'correct'
   const [explanations, setExplanations] = useState({});
 
   const loadData = useCallback(async () => {
@@ -105,19 +119,138 @@ export default function CadetTestsView() {
     loadData();
   }, [loadData]);
 
-  // Distinct subject options for Mock Test filter dropdown
-  const mockSubjectOptions = useMemo(() => {
-    const set = new Set();
-    mocks.forEach((m) => {
-      if (m.subjectName && m.subjectName.trim()) set.add(m.subjectName.trim());
+  useEffect(() => {
+    if (!onExamActiveChange) return undefined;
+    onExamActiveChange(Boolean(activeTest));
+    return () => onExamActiveChange(false);
+  }, [activeTest, onExamActiveChange]);
+
+  const mockSetMap = useMemo(() => buildMockSetMap(mocks), [mocks]);
+
+  const toggleExpandRow = (key) => {
+    setExpandedRows((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
     });
-    return [...set].sort((a, b) => a.localeCompare(b));
+  };
+
+  // Strict individual NCC subject options (never "Modular Cluster: ...")
+  const mockSubjectOptions = useMemo(() => {
+    const presentCodes = new Set();
+    mocks.forEach((m) => {
+      const scope = resolveTestScope(m);
+      scope.codes.forEach((c) => presentCodes.add(c));
+    });
+    return CANONICAL_SUBJECTS.filter((s) => presentCodes.has(s.code));
   }, [mocks]);
 
   const filteredMocks = useMemo(() => {
-    if (mockSubjectFilter === 'ALL') return mocks;
-    return mocks.filter((m) => (m.subjectName || '').trim() === mockSubjectFilter);
-  }, [mocks, mockSubjectFilter]);
+    const q = mockSearch.trim().toLowerCase();
+    return mocks.filter((m) => {
+      const scope = resolveTestScope(m);
+      if (mockSubjectFilter !== 'ALL' && !scope.codes.includes(mockSubjectFilter)) {
+        return false;
+      }
+      const attempts = m.attemptCount || 0;
+      if (mockStatusFilter === 'ATTEMPTED' && attempts === 0) return false;
+      if (mockStatusFilter === 'NOT_ATTEMPTED' && attempts > 0) return false;
+      if (q) {
+        const hay = `${m.title || ''} ${scope.names.join(' ')} ${scope.mode === 'full' ? 'full syllabus' : ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [mocks, mockSubjectFilter, mockStatusFilter, mockSearch]);
+
+  const renderTestCell = (item, keyPrefix) => {
+    const disp = getCadetTestDisplay(item, mockSetMap);
+    if (disp.mode === 'full') {
+      return <div className="ct-mock-title">Full Syllabus</div>;
+    }
+    if (disp.mode === 'cluster') {
+      const key = `${keyPrefix}-${item._id}`;
+      const isOpen = expandedRows.has(key);
+      return (
+        <div>
+          <button
+            type="button"
+            className="ct-cluster-toggle"
+            onClick={() => toggleExpandRow(key)}
+            aria-expanded={isOpen}
+          >
+            <span>{disp.label}</span>
+            <span className="ct-cluster-caret">{isOpen ? '▴' : '▾'}</span>
+          </button>
+          {isOpen && (
+            <div className="ct-cluster-list">
+              {disp.names.join(', ')}
+            </div>
+          )}
+        </div>
+      );
+    }
+    return (
+      <div className="ct-mock-title">
+        {disp.label}
+        {disp.setTag && <span className="ct-mock-set-tag"> · {disp.setTag}</span>}
+      </div>
+    );
+  };
+
+  const pagedAssessments = useMemo(() => {
+    const start = (assessmentPage - 1) * PAGE_SIZE;
+    return assessments.slice(start, start + PAGE_SIZE);
+  }, [assessments, assessmentPage]);
+
+  const pagedMocks = useMemo(() => {
+    const start = (mockPage - 1) * PAGE_SIZE;
+    return filteredMocks.slice(start, start + PAGE_SIZE);
+  }, [filteredMocks, mockPage]);
+
+  const filteredSubmissions = useMemo(() => {
+    if (resultsTypeFilter === 'ALL') return submissions;
+    return submissions.filter((s) => {
+      const isMock = isMockType(s.testType);
+      return resultsTypeFilter === 'MOCK' ? isMock : !isMock;
+    });
+  }, [submissions, resultsTypeFilter]);
+
+  const pagedSubmissions = useMemo(() => {
+    const start = (resultsPage - 1) * PAGE_SIZE;
+    return filteredSubmissions.slice(start, start + PAGE_SIZE);
+  }, [filteredSubmissions, resultsPage]);
+
+  useEffect(() => {
+    setMockPage(1);
+  }, [mockSubjectFilter, mockStatusFilter, mockSearch]);
+
+  const mockSubmissionCount = useMemo(
+    () => submissions.filter((s) => isMockType(s.testType)).length,
+    [submissions]
+  );
+
+  const handleClearMockHistory = async () => {
+    setClearingMocks(true);
+    setError('');
+    setInfoNotice('');
+    try {
+      const res = await learningApi.clearMyMockSubmissions();
+      setShowClearMockModal(false);
+      setResultsPage(1);
+      await loadData();
+      setInfoNotice(res?.message || 'Mock test history cleared.');
+    } catch (err) {
+      setError(err.message || 'Could not clear mock test history.');
+    } finally {
+      setClearingMocks(false);
+    }
+  };
+
+  useEffect(() => {
+    setResultsPage(1);
+  }, [resultsTypeFilter]);
 
   // Countdown timer when taking a test
   useEffect(() => {
@@ -622,16 +755,40 @@ export default function CadetTestsView() {
       (reviewSubmission.answers || []).map((a) => [String(a.questionId), a])
     );
 
+    const allQuestions = reviewSubmission.questions || [];
+    let correctCount = 0;
+    let wrongCount = 0;
+    let skippedCount = 0;
     const subjectStats = new Map();
-    (reviewSubmission.questions || []).forEach((q) => {
+
+    allQuestions.forEach((q) => {
       const k = String(q.questionId || q._id);
       const ans = answerMap.get(k);
+      const selected = ans?.selectedOption || null;
+      const isCorrect = Boolean(ans?.isCorrect);
+      if (isCorrect) correctCount += 1;
+      else if (selected) wrongCount += 1;
+      else skippedCount += 1;
+
       const subj = q.subjectName || 'General';
       if (!subjectStats.has(subj)) subjectStats.set(subj, { correct: 0, total: 0 });
       const entry = subjectStats.get(subj);
       entry.total += 1;
-      if (ans?.isCorrect) entry.correct += 1;
+      if (isCorrect) entry.correct += 1;
     });
+
+    const filteredQuestions = allQuestions
+      .map((q, idx) => ({ q, idx }))
+      .filter(({ q }) => {
+        const k = String(q.questionId || q._id);
+        const ans = answerMap.get(k);
+        const selected = ans?.selectedOption || null;
+        const isCorrect = Boolean(ans?.isCorrect);
+        if (reviewFilter === 'correct') return isCorrect;
+        if (reviewFilter === 'wrong') return !isCorrect && Boolean(selected);
+        if (reviewFilter === 'skipped') return !isCorrect && !selected;
+        return true;
+      });
 
     return (
       <div className="ct-container">
@@ -639,7 +796,10 @@ export default function CadetTestsView() {
           <button
             type="button"
             className="ct-btn ct-btn-outline"
-            onClick={() => setReviewSubmission(null)}
+            onClick={() => {
+              setReviewSubmission(null);
+              setReviewFilter('all');
+            }}
           >
             ← Back to Results
           </button>
@@ -648,90 +808,130 @@ export default function CadetTestsView() {
           </span>
         </div>
 
-        <div className="ct-score-card">
-          <div>
-            <h2 className="ct-score-title">{cleanTitle(reviewSubmission.testTitle)}</h2>
-            <p className="ct-score-sub">
-              {isMockType(reviewSubmission.testType) ? 'Mock Test' : 'Assessment Test'} •{' '}
-              {formatDateTime(reviewSubmission.submittedAt)}
-            </p>
-          </div>
-          <div className="ct-score-numbers">
-            <div className="ct-score-big">
-              {reviewSubmission.totalScore} / {reviewSubmission.maxScore}
+        {/* Clean flat summary header (no heavy dark box or nested cards) */}
+        <div className="ct-review-summary">
+          <div className="ct-review-summary-top">
+            <div>
+              <h2 className="ct-review-title">{cleanTitle(reviewSubmission.testTitle)}</h2>
+              <p className="ct-review-meta">
+                {isMockType(reviewSubmission.testType) ? 'Mock Test' : 'Assessment Test'} ·{' '}
+                {formatDateTime(reviewSubmission.submittedAt)}
+              </p>
             </div>
-            <div className="ct-score-pct">{reviewSubmission.percentage}%</div>
+            <div className="ct-review-score">
+              <span className="ct-review-score-num">
+                {reviewSubmission.totalScore}/{reviewSubmission.maxScore}
+              </span>
+              <span className="ct-review-score-pct">{reviewSubmission.percentage}%</span>
+            </div>
           </div>
+
+          <div className="ct-review-counts">
+            <span className="ok">Correct: <strong>{correctCount}</strong></span>
+            <span className="sep">·</span>
+            <span className="bad">Wrong: <strong>{wrongCount}</strong></span>
+            <span className="sep">·</span>
+            <span className="skip">Skipped: <strong>{skippedCount}</strong></span>
+          </div>
+
+          {subjectStats.size > 1 && (
+            <div className="ct-subject-inline">
+              {[...subjectStats.entries()].map(([subj, st]) => {
+                const pct = Math.round((st.correct / st.total) * 100);
+                return (
+                  <span key={subj} className="ct-subj-inline-item">
+                    <span className={`ct-subj-dot ${pct < 60 ? 'weak' : 'strong'}`} />
+                    {subj}: <strong>{st.correct}/{st.total}</strong>
+                  </span>
+                );
+              })}
+            </div>
+          )}
         </div>
 
-        {subjectStats.size > 0 && (
-          <div className="ct-subject-breakdown">
-            {[...subjectStats.entries()].map(([subj, st]) => {
-              const pct = Math.round((st.correct / st.total) * 100);
-              return (
-                <span key={subj} className={`ct-subj-pill ${pct < 60 ? 'weak' : 'strong'}`}>
-                  {subj}: {st.correct}/{st.total}
-                </span>
-              );
-            })}
-          </div>
-        )}
+        {/* Filter tabs: jump straight to Wrong / Skipped / Correct */}
+        <div className="ct-review-tabs">
+          {[
+            { id: 'all', label: `All (${allQuestions.length})` },
+            { id: 'wrong', label: `Wrong (${wrongCount})` },
+            { id: 'skipped', label: `Skipped (${skippedCount})` },
+            { id: 'correct', label: `Correct (${correctCount})` },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              className={`ct-review-tab${reviewFilter === tab.id ? ' active' : ''}`}
+              onClick={() => setReviewFilter(tab.id)}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
 
+        {/* Divider-only open review list (zero nested boxes) */}
         <div className="ct-review-list">
-          {(reviewSubmission.questions || []).map((q, idx) => {
-            const k = String(q.questionId || q._id);
-            const ans = answerMap.get(k);
-            const selected = ans?.selectedOption || null;
-            const isCorrect = Boolean(ans?.isCorrect);
-            const expState = explanations[k];
+          {filteredQuestions.length === 0 ? (
+            <div className="ct-review-empty">No questions in this filter.</div>
+          ) : (
+            filteredQuestions.map(({ q, idx }) => {
+              const k = String(q.questionId || q._id);
+              const ans = answerMap.get(k);
+              const selected = ans?.selectedOption || null;
+              const isCorrect = Boolean(ans?.isCorrect);
+              const expState = explanations[k];
 
-            return (
-              <div key={k} className={`ct-review-item ${isCorrect ? 'correct' : 'wrong'}`}>
-                <div className="ct-review-qhead">
-                  <strong>Q{idx + 1}. {q.questionText}</strong>
-                  <span className={`ct-mini-badge ${isCorrect ? 'ok' : 'bad'}`}>
-                    {isCorrect ? 'Correct' : selected ? 'Wrong' : 'Skipped'}
-                  </span>
-                </div>
-
-                <div className="ct-review-options">
-                  {(q.options || []).map((opt) => {
-                    const isRightOpt = opt.id === q.correctOption;
-                    const isChosenOpt = opt.id === selected;
-                    const cls = isRightOpt ? 'opt-correct' : isChosenOpt ? 'opt-wrong' : '';
-                    return (
-                      <div key={opt.id} className={`ct-review-opt ${cls}`}>
-                        <span className="ct-opt-badge">{opt.id}</span>
-                        <span>{opt.text}</span>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {!isCorrect && (
-                  <div className="ct-ai-box">
-                    {!expState ? (
-                      <button
-                        type="button"
-                        className="ct-btn-sarthi"
-                        onClick={() => handleAskSarthiAi(q, k, selected)}
-                      >
-                        Explain with Sarthi AI
-                      </button>
-                    ) : expState.loading ? (
-                      <span className="ct-ai-loading">Sarthi AI is preparing explanation…</span>
-                    ) : expState.error ? (
-                      <span className="ct-ai-error">{expState.error}</span>
-                    ) : (
-                      <div className="ct-ai-answer">
-                        <strong>Sarthi AI:</strong> {expState.text}
-                      </div>
-                    )}
+              return (
+                <div key={k} className="ct-review-row">
+                  <div className="ct-review-qhead">
+                    <div className="ct-review-qtext">
+                      <span className="ct-review-qnum">Q{idx + 1}.</span> {q.questionText}
+                    </div>
+                    <span className={`ct-review-state ${isCorrect ? 'ok' : selected ? 'bad' : 'skip'}`}>
+                      {isCorrect ? 'Correct' : selected ? 'Wrong' : 'Skipped'}
+                    </span>
                   </div>
-                )}
-              </div>
-            );
-          })}
+
+                  <div className="ct-review-options">
+                    {(q.options || []).map((opt) => {
+                      const isRightOpt = opt.id === q.correctOption;
+                      const isChosenOpt = opt.id === selected;
+                      const cls = isRightOpt ? 'opt-correct' : isChosenOpt ? 'opt-wrong' : '';
+                      return (
+                        <div key={opt.id} className={`ct-review-opt ${cls}`}>
+                          <span className="ct-opt-letter">{opt.id}.</span>
+                          <span className="ct-opt-text">{opt.text}</span>
+                          {isRightOpt && <span className="ct-opt-tag ok">Correct</span>}
+                          {!isRightOpt && isChosenOpt && <span className="ct-opt-tag bad">Your choice</span>}
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {!isCorrect && (
+                    <div className="ct-ai-inline">
+                      {!expState ? (
+                        <button
+                          type="button"
+                          className="ct-btn-sarthi"
+                          onClick={() => handleAskSarthiAi(q, k, selected)}
+                        >
+                          Explain with Sarthi AI
+                        </button>
+                      ) : expState.loading ? (
+                        <span className="ct-ai-loading">Explaining…</span>
+                      ) : expState.error ? (
+                        <span className="ct-ai-error">{expState.error}</span>
+                      ) : (
+                        <div className="ct-ai-answer">
+                          <strong>Sarthi AI:</strong> {expState.text}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          )}
         </div>
       </div>
     );
@@ -767,178 +967,327 @@ export default function CadetTestsView() {
       </div>
 
       {error && <div className="ct-alert ct-alert-error">{error}</div>}
-
-      {/* Assessment Test Cards (Own Unit, Scheduled, 1 Attempt) */}
-      {subTab === 'assessment' && (
-        <div className="ct-cards-grid">
-          {assessments.length === 0 ? (
-            <div className="ct-empty">No assessment tests are published for your unit and year yet.</div>
-          ) : (
-            assessments.map((t) => {
-              const sched = getScheduleState(t.schedule);
-              const attempted = t.attemptCount > 0;
-              const startStr = formatDateTime(t.schedule?.startDate);
-              return (
-                <div key={t._id} className={`ct-test-card ${!attempted && sched === 'live' ? 'is-live' : ''}`}>
-                  <div className="ct-card-top">
-                    <span className="ct-attempts-pill">1 Attempt</span>
-                    {attempted ? (
-                      <span className="ct-state-text done">Submitted</span>
-                    ) : sched === 'upcoming' ? (
-                      <span className="ct-state-text soon">Starts Soon</span>
-                    ) : sched === 'closed' ? (
-                      <span className="ct-state-text closed">Test Over</span>
-                    ) : (
-                      <span className="ct-state-text live">Live Now</span>
-                    )}
-                  </div>
-                  <h3 className="ct-card-title">{cleanTitle(t.title)}</h3>
-                  <p className="ct-card-meta">
-                    {t.questionCount} MCQs • {t.durationMinutes} mins • {t.totalMarks} Marks
-                  </p>
-                  {startStr && <p className="ct-card-sched">Opens: {startStr}</p>}
-                  <div className="ct-card-footer">
-                    {attempted ? (
-                      <button
-                        type="button"
-                        className="ct-btn ct-btn-outline ct-btn-full"
-                        onClick={() => handleOpenReviewByTest(t._id)}
-                      >
-                        View Result ({t.latestSubmission?.percentage ?? 0}%)
-                      </button>
-                    ) : sched === 'upcoming' ? (
-                      <button type="button" className="ct-btn ct-btn-ghost ct-btn-full" disabled>
-                        Starts Soon
-                      </button>
-                    ) : sched === 'closed' ? (
-                      <button type="button" className="ct-btn ct-btn-ghost ct-btn-full" disabled>
-                        Test Over
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        className="ct-btn ct-btn-primary ct-btn-full"
-                        onClick={() => handleOpenInstructions(t)}
-                      >
-                        Start Test →
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })
-          )}
+      {infoNotice && (
+        <div
+          className="ct-alert"
+          style={{ background: '#dcfce7', border: '1px solid #86efac', color: '#166534', fontWeight: 600 }}
+        >
+          {infoNotice}
         </div>
       )}
 
-      {/* Mock Test Cards (Subject Filter + Attempts Count, No Redundant Badges) */}
-      {subTab === 'mock' && (
-        <div className="ct-mock-section">
-          <div className="ct-mock-filter-bar">
-            <select
-              className="ct-subject-select"
-              value={mockSubjectFilter}
-              onChange={(e) => setMockSubjectFilter(e.target.value)}
-            >
-              <option value="ALL">All Subjects</option>
-              {mockSubjectOptions.map((subj) => (
-                <option key={subj} value={subj}>
-                  {subj}
-                </option>
-              ))}
-            </select>
-          </div>
-
+      {/* Assessment Test Cards (Own Unit, Scheduled, 1 Attempt) */}
+      {subTab === 'assessment' && (
+        <>
           <div className="ct-cards-grid">
-            {filteredMocks.length === 0 ? (
-              <div className="ct-empty">No mock practice tests available for the selected subject.</div>
+            {assessments.length === 0 ? (
+              <div className="ct-empty">No assessment tests are published for your unit and year yet.</div>
             ) : (
-              filteredMocks.map((t) => {
-                const attempts = t.attemptCount || 0;
+              pagedAssessments.map((t) => {
+                const sched = getScheduleState(t.schedule);
+                const attempted = t.attemptCount > 0;
+                const startStr = formatDateTime(t.schedule?.startDate);
                 return (
-                  <div key={t._id} className="ct-test-card">
+                  <div key={t._id} className={`ct-test-card ${!attempted && sched === 'live' ? 'is-live' : ''}`}>
                     <div className="ct-card-top">
-                      <span className="ct-attempts-pill">Attempts: {attempts}</span>
+                      <span className="ct-attempts-pill">1 Attempt</span>
+                      {attempted ? (
+                        <span className="ct-state-text done">Submitted</span>
+                      ) : sched === 'upcoming' ? (
+                        <span className="ct-state-text soon">Starts Soon</span>
+                      ) : sched === 'closed' ? (
+                        <span className="ct-state-text closed">Test Over</span>
+                      ) : (
+                        <span className="ct-state-text live">Live Now</span>
+                      )}
                     </div>
-                    <h3 className="ct-card-title">{cleanTitle(t.title)}</h3>
+                    <h3 className="ct-card-title">{getCadetTestDisplay(t).label}</h3>
                     <p className="ct-card-meta">
                       {t.questionCount} MCQs • {t.durationMinutes} mins • {t.totalMarks} Marks
                     </p>
-                    {attempts > 0 && (
-                      <p className="ct-card-sched">
-                        Last score: {t.latestSubmission?.totalScore}/{t.latestSubmission?.maxScore} ({t.latestSubmission?.percentage}%)
-                      </p>
-                    )}
+                    {startStr && <p className="ct-card-sched">Opens: {startStr}</p>}
                     <div className="ct-card-footer">
-                      <button
-                        type="button"
-                        className={`ct-btn ct-btn-full ${attempts > 0 ? 'ct-btn-outline' : 'ct-btn-primary'}`}
-                        onClick={() => handleOpenInstructions(t)}
-                      >
-                        {attempts > 0 ? 'Retake →' : 'Practice Now →'}
-                      </button>
+                      {attempted ? (
+                        <button
+                          type="button"
+                          className="ct-btn ct-btn-outline ct-btn-full"
+                          onClick={() => handleOpenReviewByTest(t._id)}
+                        >
+                          View Result ({t.latestSubmission?.percentage ?? 0}%)
+                        </button>
+                      ) : sched === 'upcoming' ? (
+                        <button type="button" className="ct-btn ct-btn-ghost ct-btn-full" disabled>
+                          Starts Soon
+                        </button>
+                      ) : sched === 'closed' ? (
+                        <button type="button" className="ct-btn ct-btn-ghost ct-btn-full" disabled>
+                          Test Over
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="ct-btn ct-btn-primary ct-btn-full"
+                          onClick={() => handleOpenInstructions(t)}
+                        >
+                          Start Test →
+                        </button>
+                      )}
                     </div>
                   </div>
                 );
               })
             )}
           </div>
+          {assessments.length > PAGE_SIZE && (
+            <Pagination
+              currentPage={assessmentPage}
+              totalItems={assessments.length}
+              pageSize={PAGE_SIZE}
+              onPageChange={setAssessmentPage}
+              itemLabel="assessments"
+            />
+          )}
+        </>
+      )}
+
+      {/* Mock Tests (Compact Paginated List Built for 30-40+ Tests) */}
+      {subTab === 'mock' && (
+        <div className="ct-mock-section">
+          <div className="ct-mock-filter-bar ct-mock-filter-bar-multi">
+            <input
+              type="search"
+              className="ct-mock-search"
+              placeholder="Search mock test or subject…"
+              value={mockSearch}
+              onChange={(e) => setMockSearch(e.target.value)}
+              aria-label="Search mock tests"
+            />
+            <div className="ct-mock-filter-selects">
+              <select
+                className="ct-subject-select"
+                value={mockSubjectFilter}
+                onChange={(e) => setMockSubjectFilter(e.target.value)}
+                aria-label="Filter by subject"
+              >
+                <option value="ALL">All Subjects</option>
+                {mockSubjectOptions.map((subj) => (
+                  <option key={subj.code} value={subj.code}>
+                    {subj.name}
+                  </option>
+                ))}
+              </select>
+              <select
+                className="ct-subject-select ct-status-select"
+                value={mockStatusFilter}
+                onChange={(e) => setMockStatusFilter(e.target.value)}
+                aria-label="Filter by status"
+              >
+                <option value="ALL">All Status</option>
+                <option value="NOT_ATTEMPTED">Not Attempted</option>
+                <option value="ATTEMPTED">Attempted</option>
+              </select>
+            </div>
+          </div>
+
+          {filteredMocks.length === 0 ? (
+            <div className="ct-empty">No mock practice tests match your filters.</div>
+          ) : (
+            <div className="ct-mock-table-wrap">
+              <table className="ct-mock-table">
+                <thead>
+                  <tr>
+                    <th style={{ width: '58px' }}>S No.</th>
+                    <th>Test</th>
+                    <th style={{ width: '140px' }}>Last Score</th>
+                    <th style={{ width: '90px' }}>Attempts</th>
+                    <th style={{ textAlign: 'right', width: '190px' }}>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pagedMocks.map((t, idx) => {
+                    const attempts = t.attemptCount || 0;
+                    const serial = (mockPage - 1) * PAGE_SIZE + idx + 1;
+                    const hasScore = attempts > 0 && t.latestSubmission;
+                    return (
+                      <tr key={t._id}>
+                        <td className="ct-mock-sno">{serial}</td>
+                        <td className="ct-mock-title-cell">
+                          {renderTestCell(t, 'mock')}
+                        </td>
+                        <td className="ct-mock-score-cell">
+                          {hasScore ? (
+                            <span>
+                              <strong>{t.latestSubmission.totalScore}/{t.latestSubmission.maxScore}</strong>{' '}
+                              <span className="ct-mock-pct">({t.latestSubmission.percentage}%)</span>
+                            </span>
+                          ) : (
+                            <span className="ct-mock-muted">—</span>
+                          )}
+                        </td>
+                        <td className="ct-mock-attempts-cell">{attempts}</td>
+                        <td className="ct-mock-action-cell">
+                          <div className="ct-mock-actions">
+                            {hasScore && (
+                              <button
+                                type="button"
+                                className="ct-btn ct-btn-ghost ct-btn-sm"
+                                onClick={() => handleOpenReviewByTest(t._id)}
+                              >
+                                Review
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className={`ct-btn ct-btn-sm ${attempts > 0 ? 'ct-btn-outline' : 'ct-btn-primary'}`}
+                              onClick={() => handleOpenInstructions(t)}
+                            >
+                              {attempts > 0 ? 'Retake' : 'Practice'}
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          <Pagination
+            currentPage={mockPage}
+            totalItems={filteredMocks.length}
+            pageSize={PAGE_SIZE}
+            onPageChange={setMockPage}
+            itemLabel="mock tests"
+          />
         </div>
       )}
 
       {/* My Results Table */}
       {subTab === 'results' && (
-        <div className="ct-results-wrap">
-          {submissions.length === 0 ? (
-            <div className="ct-empty">You have not submitted any tests yet.</div>
-          ) : (
-            <table className="ct-results-table">
-              <thead>
-                <tr>
-                  <th>Test Name</th>
-                  <th>Type</th>
-                  <th>Score</th>
-                  <th>Status</th>
-                  <th>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {submissions.map((s) => (
-                  <tr key={s._id}>
-                    <td>
-                      <div className="ct-res-title">{cleanTitle(s.testTitle)}</div>
-                      <div className="ct-res-date">{formatDateTime(s.submittedAt)}</div>
-                    </td>
-                    <td>
-                      <span className={`ct-type-badge ${isMockType(s.testType) ? 'mock' : 'unit'}`}>
-                        {isMockType(s.testType) ? 'Mock' : 'Assessment'}
-                      </span>
-                    </td>
-                    <td>
-                      <strong>{s.totalScore} / {s.maxScore}</strong> ({s.percentage}%)
-                    </td>
-                    <td>
-                      <span className={`ct-mini-badge ${s.isPassed ? 'ok' : 'bad'}`}>
-                        {s.isPassed ? 'Passed' : 'Completed'}
-                      </span>
-                    </td>
-                    <td>
-                      <button
-                        type="button"
-                        className="ct-btn ct-btn-outline ct-btn-sm"
-                        onClick={() => {
-                          setExplanations({});
-                          setReviewSubmission(s);
-                        }}
-                      >
-                        Review
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        <div className="ct-mock-section">
+          {submissions.length > 0 && (
+            <div className="ct-mock-filter-bar ct-mock-filter-bar-multi">
+              <select
+                className="ct-subject-select ct-status-select"
+                value={resultsTypeFilter}
+                onChange={(e) => setResultsTypeFilter(e.target.value)}
+                aria-label="Filter results by type"
+              >
+                <option value="ALL">All Types</option>
+                <option value="ASSESSMENT">Assessment</option>
+                <option value="MOCK">Mock</option>
+              </select>
+              {mockSubmissionCount > 0 && (
+                <button
+                  type="button"
+                  className="ct-btn ct-btn-ghost ct-btn-sm"
+                  onClick={() => setShowClearMockModal(true)}
+                >
+                  Clear Mock History
+                </button>
+              )}
+            </div>
           )}
+
+          <div className="ct-results-wrap">
+            {filteredSubmissions.length === 0 ? (
+              <div className="ct-empty">
+                {submissions.length === 0
+                  ? 'You have not submitted any tests yet.'
+                  : 'No results match the selected type.'}
+              </div>
+            ) : (
+              <div className="ct-table-scroll">
+                <table className="ct-results-table">
+                  <thead>
+                    <tr>
+                      <th>Test</th>
+                      <th>Type</th>
+                      <th>Score</th>
+                      <th>Status</th>
+                      <th style={{ textAlign: 'right' }}>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pagedSubmissions.map((s) => (
+                      <tr key={s._id}>
+                        <td>
+                          {renderTestCell(s, 'res')}
+                          <div className="ct-res-date">{formatDateTime(s.submittedAt)}</div>
+                        </td>
+                        <td>
+                          <span className={`ct-type-badge ${isMockType(s.testType) ? 'mock' : 'unit'}`}>
+                            {isMockType(s.testType) ? 'Mock' : 'Assessment'}
+                          </span>
+                        </td>
+                        <td>
+                          <strong>{s.totalScore} / {s.maxScore}</strong> ({s.percentage}%)
+                        </td>
+                        <td>
+                          <span className={`ct-mini-badge ${s.isPassed ? 'ok' : 'bad'}`}>
+                            {s.isPassed ? 'Passed' : 'Completed'}
+                          </span>
+                        </td>
+                        <td style={{ textAlign: 'right' }}>
+                          <button
+                            type="button"
+                            className="ct-btn ct-btn-outline ct-btn-sm"
+                            onClick={() => {
+                              setExplanations({});
+                              setReviewSubmission(s);
+                            }}
+                          >
+                            Review
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          <Pagination
+            currentPage={resultsPage}
+            totalItems={filteredSubmissions.length}
+            pageSize={PAGE_SIZE}
+            onPageChange={setResultsPage}
+            itemLabel="results"
+          />
+        </div>
+      )}
+
+      {showClearMockModal && (
+        <div className="ct-modal-backdrop" onClick={() => setShowClearMockModal(false)}>
+          <div className="ct-modal-card" onClick={(e) => e.stopPropagation()}>
+            <h3>Clear Mock Test History?</h3>
+            <p>
+              This permanently removes your <strong>{mockSubmissionCount}</strong> mock practice
+              attempt(s) and resets mock attempt counters to 0. Your official{' '}
+              <strong>Assessment Test</strong> results are never touched.
+            </p>
+            <div className="ct-modal-actions">
+              <button
+                type="button"
+                className="ct-btn ct-btn-ghost"
+                disabled={clearingMocks}
+                onClick={() => setShowClearMockModal(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="ct-btn ct-btn-primary"
+                style={{ background: '#dc2626' }}
+                disabled={clearingMocks}
+                onClick={handleClearMockHistory}
+              >
+                {clearingMocks ? 'Clearing…' : 'Clear Mock History'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

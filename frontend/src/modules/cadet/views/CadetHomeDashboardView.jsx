@@ -5,10 +5,11 @@ import { eventsApi } from '../../events/services/eventsApi';
 import learningApi from '../../learning/services/learningApi';
 import galleryApi from '../../gallery/services/galleryApi';
 import { compressImage, COMPRESSION_PROFILES } from '../../../shared/utils/mediaCompressor';
+import { formatDateIST, getTodayISTIso } from '../../../shared/utils/dateTime';
 import './CadetHomeDashboardView.css';
 
 const CADET_QUOTES = [
-  'Unity and Discipline begin with how you show up today.',
+  'Daily discipline shapes true character.',
   'Punctuality is the first lesson of leadership.',
   'Character, turnout, and teamwork define an NCC cadet.',
   'Be ready, be respectful, and give your best on every parade.',
@@ -68,15 +69,7 @@ function cleanTitle(str = '') {
 }
 
 function formatDate(d) {
-  if (!d) return '';
-  try {
-    return new Date(d).toLocaleDateString('en-IN', {
-      day: '2-digit',
-      month: 'short',
-    });
-  } catch {
-    return '';
-  }
+  return formatDateIST(d, '');
 }
 
 export default function CadetHomeDashboardView({ onTabChange = () => {} }) {
@@ -87,6 +80,17 @@ export default function CadetHomeDashboardView({ onTabChange = () => {} }) {
   const isFirstYear = String(user?.year) === '1' || user?.year === 1;
 
   const [songOpen, setSongOpen] = useState(false);
+  const [notebookOpen, setNotebookOpen] = useState(false);
+  const [notes, setNotes] = useState([]);
+  const [notesLoading, setNotesLoading] = useState(false);
+  const [noteForm, setNoteForm] = useState(() => ({
+    date: getTodayISTIso(),
+    learned: '',
+    reflection: '',
+  }));
+  const [noteSaving, setNoteSaving] = useState(false);
+  const [noteError, setNoteError] = useState('');
+  const [essentialsTab, setEssentialsTab] = useState('principles'); // 'principles' | 'rules'
   const [photoModalOpen, setPhotoModalOpen] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [photoError, setPhotoError] = useState('');
@@ -287,236 +291,525 @@ export default function CadetHomeDashboardView({ onTabChange = () => {} }) {
     }
   };
 
+  const loadMyNotes = useCallback(async () => {
+    setNotesLoading(true);
+    setNoteError('');
+    try {
+      const res = await api.get('/api/users/me/notes');
+      setNotes(Array.isArray(res.data?.data) ? res.data.data : []);
+    } catch (err) {
+      setNoteError(err.response?.data?.message || 'Failed to load notebook entries.');
+    } finally {
+      setNotesLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isAlumni) {
+      loadMyNotes();
+    }
+  }, [loadMyNotes, isAlumni]);
+
+  const openNotebook = () => {
+    setNotebookOpen(true);
+    loadMyNotes();
+  };
+
+  const handleSaveNote = async (e) => {
+    e.preventDefault();
+    if (!noteForm.learned.trim()) return;
+    setNoteSaving(true);
+    setNoteError('');
+    try {
+      const res = await api.post('/api/users/me/notes', {
+        date: noteForm.date,
+        learned: noteForm.learned.trim(),
+        reflection: noteForm.reflection.trim(),
+      });
+      if (res.data?.data) {
+        setNotes((prev) => [res.data.data, ...prev]);
+        setNoteForm((prev) => ({ ...prev, learned: '', reflection: '' }));
+      }
+    } catch (err) {
+      setNoteError(err.response?.data?.message || 'Failed to save note.');
+    } finally {
+      setNoteSaving(false);
+    }
+  };
+
+  const handleTogglePinNote = async (noteId) => {
+    setNoteError('');
+    try {
+      const res = await api.patch(`/api/users/me/notes/${noteId}/pin`);
+      if (Array.isArray(res.data?.data)) {
+        setNotes(res.data.data);
+      }
+    } catch (err) {
+      setNoteError(err.response?.data?.message || 'Failed to update pin.');
+    }
+  };
+
+  const handleDeleteNote = async (noteId) => {
+    setNoteError('');
+    try {
+      await api.delete(`/api/users/me/notes/${noteId}`);
+      setNotes((prev) => prev.filter((n) => n._id !== noteId));
+    } catch (err) {
+      setNoteError(err.response?.data?.message || 'Failed to delete note.');
+    }
+  };
+
+  const pinnedNotes = useMemo(
+    () => notes.filter((n) => Boolean(n.pinned)).slice(0, 2),
+    [notes]
+  );
+
   const attOk = liveStats.attendancePct === null || liveStats.attendancePct >= liveStats.minPct;
 
   return (
     <div className="ch-wrap">
-      {/* 1. Greeting + Cadet Motivation Line (no redundant unit/year/reg tag) */}
-      <div className="ch-greeting">
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              className="ch-passport-thumb"
-              onClick={() => {
-                setPhotoError('');
-                setPhotoModalOpen(true);
-              }}
-              title={user?.photoUrl ? 'Click to view or change passport photo' : 'Upload passport-size photo'}
-            >
-              {user?.photoUrl ? (
-                <img src={user.photoUrl} alt={`${cadetName} passport`} />
-              ) : (
-                <span className="ch-passport-placeholder">
-                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                    <circle cx="12" cy="7" r="4" />
-                  </svg>
-                  <span>Photo</span>
-                </span>
-              )}
-            </button>
-            <div>
-              <h1 className="ch-greeting-title">
-                <span style={{ color: 'var(--gold-dark, #b78103)', fontSize: '1.05rem', fontWeight: 700 }}>Jai Hind,</span>{' '}
-                <span>{rank}</span> {cadetName}
-              </h1>
-            </div>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            {isAlumni && (
-              <span
-                style={{
-                  background: '#eef2ff',
-                  color: '#1a237e',
-                  border: '1px solid #c7d2fe',
-                  borderRadius: '999px',
-                  padding: '4px 12px',
-                  fontSize: '0.78rem',
-                  fontWeight: 700,
-                }}
-              >
-                NCC Alumni{user?.tenureBatch ? ` • ${user.tenureBatch}` : ''}
+      <div className="ch-layout">
+        {/* LEFT (~30%) — Sticky Personal Welcome Card + Pinned Sticky Notes */}
+        <div className="ch-left-col">
+        <aside className="ch-profile-card">
+          <button
+            type="button"
+            className="ch-passport-thumb"
+            onClick={() => {
+              setPhotoError('');
+              setPhotoModalOpen(true);
+            }}
+            title={user?.photoUrl ? 'Click to view or change passport photo' : 'Upload passport-size photo'}
+          >
+            {user?.photoUrl ? (
+              <img src={user.photoUrl} alt={`${cadetName} passport`} />
+            ) : (
+              <span className="ch-passport-placeholder">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6">
+                  <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                  <circle cx="12" cy="7" r="4" />
+                </svg>
+                <span>Add Photo</span>
               </span>
             )}
+          </button>
+          <span className="ch-photo-hint">
+            {user?.photoUrl ? 'Tap photo to view' : 'Passport photo · Max 1 MB'}
+          </span>
+
+          {isAlumni && (
+            <span className="ch-alumni-badge">
+              NCC Alumni{user?.tenureBatch ? ` • ${user.tenureBatch}` : ''}
+            </span>
+          )}
+
+          <h1 className="ch-greeting-title">
+            <span className="ch-jai-hind">Jai Hind,</span>
+            <span className="ch-cadet-name">
+              <span className="ch-rank">{rank}</span> {cadetName}
+            </span>
+          </h1>
+          <div className="ch-title-accent" aria-hidden="true" />
+
+          <p className="ch-greeting-quote">&ldquo;{dailyQuote}&rdquo;</p>
+
+          <div className="ch-profile-divider" />
+
+          <div className="ch-profile-actions">
             <button
               type="button"
-              className="ch-toggle-btn"
+              className="ch-song-btn"
               onClick={() => setSongOpen(true)}
               title="Read Official NCC Song history and Hindi lyrics"
             >
-              🎵 NCC Song • About &amp; Lyrics
-            </button>
-          </div>
-        </div>
-        <p className="ch-greeting-quote">{dailyQuote}</p>
-      </div>
-
-      {/* 2. Action Needed Strip (renders only for active cadets when real action exists) */}
-      {!isAlumni && liveStats.liveParade && (
-        <div className="ch-action-banner live">
-          <span>A parade session is currently live. Mark your attendance now.</span>
-          <button type="button" onClick={() => onTabChange('classroom')}>
-            Mark Attendance →
-          </button>
-        </div>
-      )}
-
-      {liveStats.pendingCampForm && (
-        <div className="ch-action-banner camp">
-          <span>
-            Selected for <strong>{cleanTitle(liveStats.pendingCampForm.title)}</strong>. Confirm your signed offline camp form once submitted.
-          </span>
-          <button type="button" onClick={() => onTabChange('nominations')}>
-            Mark Camp Form →
-          </button>
-        </div>
-      )}
-
-      {liveStats.liveAssessment && (
-        <div className="ch-action-banner exam">
-          <span>
-            Assessment test live: <strong>{cleanTitle(liveStats.liveAssessment.title)}</strong>
-          </span>
-          <button type="button" onClick={() => onTabChange('tests')}>
-            Start Test →
-          </button>
-        </div>
-      )}
-
-      {/* 3. 4 Live Snapshot Tiles (all clickable) */}
-      <div className="ch-stats-grid">
-        {isAlumni ? (
-          <>
-            <div className="ch-stat-card" style={{ cursor: 'default' }}>
-              <span className="ch-stat-label">Final Rank</span>
-              <strong className="ch-stat-value">{rank}</strong>
-              <span className="ch-stat-sub">{user?.unit === '62AB' ? '62 Assam Girls Bn' : '3 Assam Bn'}</span>
-            </div>
-
-            <div className="ch-stat-card" style={{ cursor: 'default' }}>
-              <span className="ch-stat-label">3-Year NCC Journey</span>
-              <strong className={`ch-stat-value ${attOk ? 'ok' : 'low'}`}>
-                {liveStats.totalSessionsHeld > 0 && liveStats.attendancePct !== null
-                  ? `${liveStats.attendancePct}%`
-                  : '—'}
-              </strong>
-              <span className="ch-stat-sub">
-                {liveStats.totalSessionsHeld > 0
-                  ? `${liveStats.attendedCount} / ${liveStats.totalSessionsHeld} Classes Attended`
-                  : 'No Classes Yet'}
-              </span>
-            </div>
-
-            <button type="button" className="ch-stat-card" onClick={() => onTabChange('noticeboard')}>
-              <span className="ch-stat-label">Notices</span>
-              <strong className="ch-stat-value">{liveStats.latestNotices.length}</strong>
-              <span className="ch-stat-sub">View Notice Board</span>
+              <span>🎵 NCC Song</span>
+              <span className="ch-song-btn-sub">About &amp; Lyrics</span>
             </button>
 
-            <button type="button" className="ch-stat-card" onClick={() => onTabChange('events')}>
-              <span className="ch-stat-label">Upcoming Events</span>
-              <strong className="ch-stat-value">{liveStats.upcomingEvents}</strong>
-              <span className="ch-stat-sub">Open Calendar</span>
-            </button>
-          </>
-        ) : (
-          <>
-            <button type="button" className="ch-stat-card" onClick={() => onTabChange('classroom')}>
-              <span className="ch-stat-label">Attendance</span>
-              <strong className={`ch-stat-value ${attOk ? 'ok' : 'low'}`}>
-                {liveStats.totalSessionsHeld > 0 && liveStats.attendancePct !== null
-                  ? `${liveStats.attendancePct}%`
-                  : '—'}
-              </strong>
-              <span className="ch-stat-sub">
-                {liveStats.totalSessionsHeld === 0 || liveStats.attendancePct === null
-                  ? 'No Classes Yet'
-                  : attOk
-                  ? 'Eligible (≥75%)'
-                  : 'Below 75%'}
-              </span>
-            </button>
-
-            <button type="button" className="ch-stat-card" onClick={() => onTabChange('tests')}>
-              <span className="ch-stat-label">Pending Tests</span>
-              <strong className="ch-stat-value">{liveStats.pendingTests}</strong>
-              <span className="ch-stat-sub">Assessments &amp; Mocks</span>
-            </button>
-
-            <button type="button" className="ch-stat-card" onClick={() => onTabChange('nominations')}>
-              <span className="ch-stat-label">Open Camps</span>
-              <strong className="ch-stat-value">{isFirstYear ? '—' : liveStats.openCamps}</strong>
-              <span className="ch-stat-sub">{isFirstYear ? 'Opens 2nd Year' : 'View Nominations'}</span>
-            </button>
-
-            <button type="button" className="ch-stat-card" onClick={() => onTabChange('events')}>
-              <span className="ch-stat-label">Upcoming Events</span>
-              <strong className="ch-stat-value">{liveStats.upcomingEvents}</strong>
-              <span className="ch-stat-sub">Open Calendar</span>
-            </button>
-          </>
-        )}
-      </div>
-
-      {/* 4. Latest 3 Notices */}
-      <section className="ch-section-card">
-        <div className="ch-section-head">
-          <h2>Latest Notices</h2>
-          <button type="button" className="ch-link-btn" onClick={() => onTabChange('noticeboard')}>
-            View All →
-          </button>
-        </div>
-
-        {liveStats.latestNotices.length === 0 ? (
-          <p className="ch-empty-text">No recent notices posted yet.</p>
-        ) : (
-          <div className="ch-notice-list">
-            {liveStats.latestNotices.map((n) => (
+            {!isAlumni && (
               <button
-                key={n.id}
                 type="button"
-                className="ch-notice-row"
-                onClick={() => onTabChange(n.tab)}
+                className="ch-song-btn ch-notebook-btn"
+                onClick={openNotebook}
+                title="Write down what you learned in each NCC class"
               >
-                <span className={`ch-cat-pill cat-${n.category.toLowerCase()}`}>{n.category}</span>
-                <span className="ch-notice-title">{n.title}</span>
-                <span className="ch-notice-date">{formatDate(n.date)}</span>
+                <span>📓 My Notebook</span>
+                <span className="ch-song-btn-sub">Reflection Diary</span>
               </button>
+            )}
+
+            <button
+              type="button"
+              className={`ch-review-pill-btn ${myReview ? 'submitted' : ''}`}
+              onClick={() => setReviewModalOpen(true)}
+            >
+              {myReview ? 'Review Submitted ✓ (Edit)' : 'Share Your NCC Journey'}
+            </button>
+
+            {reviewMsg && <div className="ch-review-toast">{reviewMsg}</div>}
+          </div>
+        </aside>
+
+        {!isAlumni && pinnedNotes.length > 0 && (
+          <div className="ch-sticky-stack">
+            {pinnedNotes.map((pn) => (
+              <div
+                key={pn._id}
+                className="ch-sticky-note"
+                role="button"
+                tabIndex={0}
+                onClick={openNotebook}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') openNotebook();
+                }}
+              >
+                <div className="ch-sticky-head">
+                  <span className="ch-sticky-date">{formatDate(pn.date)}</span>
+                  <button
+                    type="button"
+                    className="ch-sticky-unpin"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleTogglePinNote(pn._id);
+                    }}
+                  >
+                    Unpin
+                  </button>
+                </div>
+                <p className="ch-sticky-text">{pn.learned}</p>
+                {pn.reflection && (
+                  <p className="ch-sticky-ref">{pn.reflection}</p>
+                )}
+              </div>
             ))}
           </div>
         )}
-      </section>
+        </div>
 
-      {/* 5. NCC Pride & Essentials */}
-      <div className="ch-essentials-grid">
-        <section className="ch-section-card">
-          <div className="ch-section-head">
-            <h2>Cardinal Principles &amp; Pledge</h2>
-          </div>
-          <ol className="ch-clean-list">
-            {CARDINAL_PRINCIPLES.map((rule) => (
-              <li key={rule}>{rule}</li>
-            ))}
-          </ol>
-          <div className="ch-pledge-box">
-            <strong>NCC Pledge:</strong> We the cadets of the National Cadet Corps, do solemnly pledge that we shall always uphold the unity of India. We resolve to be disciplined and responsible citizens of our nation. We shall undertake positive community service in the spirit of selflessness and concern for our fellow beings.
-          </div>
-        </section>
+        {/* RIGHT (~70%) — Open Summary & Feed */}
+        <div className="ch-main">
+          {/* Action Needed Banners (render only when real action exists) */}
+          {!isAlumni && liveStats.liveParade && (
+            <div className="ch-action-banner live">
+              <span>A parade session is currently live. Mark your attendance now.</span>
+              <button type="button" onClick={() => onTabChange('classroom')}>
+                Mark Attendance →
+              </button>
+            </div>
+          )}
 
-        <section className="ch-section-card">
-          <div className="ch-section-head">
-            <h2>Basic Rules &amp; Civic Sense</h2>
-          </div>
-          <ul className="ch-clean-list">
-            {CIVIC_RULES.map((item) => (
-              <li key={item.title}>
-                <strong>{item.title}:</strong> {item.text}
-              </li>
-            ))}
-          </ul>
-        </section>
+          {liveStats.pendingCampForm && (
+            <div className="ch-action-banner camp">
+              <span>
+                Selected for <strong>{cleanTitle(liveStats.pendingCampForm.title)}</strong>. Confirm your signed offline camp form once submitted.
+              </span>
+              <button type="button" onClick={() => onTabChange('nominations')}>
+                Mark Camp Form →
+              </button>
+            </div>
+          )}
+
+          {liveStats.liveAssessment && (
+            <div className="ch-action-banner exam">
+              <span>
+                Assessment test live: <strong>{cleanTitle(liveStats.liveAssessment.title)}</strong>
+              </span>
+              <button type="button" onClick={() => onTabChange('tests')}>
+                Start Test →
+              </button>
+            </div>
+          )}
+
+          {/* Single Unified Summary Strip (hairline dividers, no 4 separate boxes) */}
+          <section className="ch-kpi-strip" aria-label="Dashboard Summary">
+            {isAlumni ? (
+              <>
+                <div className="ch-kpi-item static">
+                  <span className="ch-kpi-label">Final Rank</span>
+                  <strong className="ch-kpi-value">{rank}</strong>
+                  <span className="ch-kpi-sub">{user?.unit === '62AB' ? '62 Assam Girls Bn' : '3 Assam Bn'}</span>
+                </div>
+
+                <div className="ch-kpi-item static">
+                  <span className="ch-kpi-label">3-Year NCC Journey</span>
+                  <strong className={`ch-kpi-value ${attOk ? 'ok' : 'low'}`}>
+                    {liveStats.totalSessionsHeld > 0 && liveStats.attendancePct !== null
+                      ? `${liveStats.attendancePct}%`
+                      : '—'}
+                  </strong>
+                  <span className="ch-kpi-sub">
+                    {liveStats.totalSessionsHeld > 0
+                      ? `${liveStats.attendedCount} / ${liveStats.totalSessionsHeld} Classes Attended`
+                      : 'No Classes Yet'}
+                  </span>
+                </div>
+
+                <button type="button" className="ch-kpi-item" onClick={() => onTabChange('noticeboard')}>
+                  <span className="ch-kpi-label">Notices</span>
+                  <strong className="ch-kpi-value">{liveStats.latestNotices.length}</strong>
+                  <span className="ch-kpi-sub">View Notice Board →</span>
+                </button>
+
+                <button type="button" className="ch-kpi-item" onClick={() => onTabChange('events')}>
+                  <span className="ch-kpi-label">Upcoming Events</span>
+                  <strong className="ch-kpi-value">{liveStats.upcomingEvents}</strong>
+                  <span className="ch-kpi-sub">Open Calendar →</span>
+                </button>
+              </>
+            ) : (
+              <>
+                <button type="button" className="ch-kpi-item" onClick={() => onTabChange('classroom')}>
+                  <span className="ch-kpi-label">Attendance</span>
+                  <strong className={`ch-kpi-value ${attOk ? 'ok' : 'low'}`}>
+                    {liveStats.totalSessionsHeld > 0 && liveStats.attendancePct !== null
+                      ? `${liveStats.attendancePct}%`
+                      : '—'}
+                  </strong>
+                  <span className="ch-kpi-sub">
+                    {liveStats.totalSessionsHeld === 0 || liveStats.attendancePct === null
+                      ? 'No Classes Yet'
+                      : attOk
+                      ? 'Eligible (≥75%)'
+                      : 'Below 75%'}
+                  </span>
+                </button>
+
+                <button type="button" className="ch-kpi-item" onClick={() => onTabChange('tests')}>
+                  <span className="ch-kpi-label">Pending Tests</span>
+                  <strong className="ch-kpi-value">{liveStats.pendingTests}</strong>
+                  <span className="ch-kpi-sub">Assessments &amp; Mocks</span>
+                </button>
+
+                <button type="button" className="ch-kpi-item" onClick={() => onTabChange('nominations')}>
+                  <span className="ch-kpi-label">Open Camps</span>
+                  <strong className="ch-kpi-value">{isFirstYear ? '—' : liveStats.openCamps}</strong>
+                  <span className="ch-kpi-sub">{isFirstYear ? 'Opens 2nd Year' : 'View Nominations'}</span>
+                </button>
+
+                <button type="button" className="ch-kpi-item" onClick={() => onTabChange('events')}>
+                  <span className="ch-kpi-label">Upcoming Events</span>
+                  <strong className="ch-kpi-value">{liveStats.upcomingEvents}</strong>
+                  <span className="ch-kpi-sub">Open Calendar</span>
+                </button>
+              </>
+            )}
+          </section>
+
+          {/* Latest Notices — Open List with Hairline Dividers */}
+          <section className="ch-open-section">
+            <div className="ch-open-head">
+              <h2>Latest Notices</h2>
+              <button type="button" className="ch-link-btn" onClick={() => onTabChange('noticeboard')}>
+                View All →
+              </button>
+            </div>
+
+            {liveStats.latestNotices.length === 0 ? (
+              <p className="ch-empty-text">No recent notices posted yet.</p>
+            ) : (
+              <div className="ch-notice-list">
+                {liveStats.latestNotices.map((n) => (
+                  <button
+                    key={n.id}
+                    type="button"
+                    className="ch-notice-row"
+                    onClick={() => onTabChange(n.tab)}
+                  >
+                    <span className={`ch-cat-pill cat-${n.category.toLowerCase()}`}>{n.category}</span>
+                    <span className="ch-notice-title">{n.title}</span>
+                    <span className="ch-notice-date">{formatDate(n.date)}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* NCC Essentials — Clean 2-Tab Switcher (No Stacked Boxes) */}
+          <section className="ch-open-section">
+            <div className="ch-essentials-tabs" role="tablist" aria-label="NCC Essentials">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={essentialsTab === 'principles'}
+                className={`ch-ess-tab ${essentialsTab === 'principles' ? 'active' : ''}`}
+                onClick={() => setEssentialsTab('principles')}
+              >
+                Core Values
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={essentialsTab === 'rules'}
+                className={`ch-ess-tab ${essentialsTab === 'rules' ? 'active' : ''}`}
+                onClick={() => setEssentialsTab('rules')}
+              >
+                Cadet Guidelines
+              </button>
+            </div>
+
+            {essentialsTab === 'principles' ? (
+              <div className="ch-ess-body">
+                <div>
+                  <h3 className="ch-ess-subhead ch-daily-habits-badge">Daily Habits</h3>
+                  <ol className="ch-clean-list ch-principles-cols">
+                    {CARDINAL_PRINCIPLES.map((rule) => (
+                      <li key={rule}>{rule}</li>
+                    ))}
+                  </ol>
+                </div>
+                <blockquote className="ch-pledge-quote">
+                  <strong className="ch-pledge-title">NCC Pledge</strong>
+                  <ul className="ch-pledge-list">
+                    <li>We the cadets of the National Cadet Corps, do solemnly pledge that we shall always uphold the unity of India.</li>
+                    <li>We resolve to be disciplined and responsible citizens of our nation.</li>
+                    <li>We shall undertake positive community service in the spirit of selflessness and concern for our fellow beings.</li>
+                  </ul>
+                </blockquote>
+              </div>
+            ) : (
+              <div className="ch-ess-body">
+                <ul className="ch-clean-list ch-rules-list">
+                  {CIVIC_RULES.map((item) => (
+                    <li key={item.title}>
+                      <strong>{item.title}:</strong> {item.text}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </section>
+
+          {/* Subtle Field Guide Launcher Row */}
+          <button
+            type="button"
+            className="ch-fieldguide-strip"
+            onClick={() => onTabChange('fieldguide')}
+          >
+            <div>
+              <strong>Field Guide</strong>
+              <span>Dress · PT · Drill · Sports · Weapons · Videos</span>
+            </div>
+            <span className="ch-fieldguide-arrow">Explore →</span>
+          </button>
+        </div>
       </div>
+
+      {notebookOpen && (
+        <div className="ch-song-drawer-backdrop" onClick={() => setNotebookOpen(false)}>
+          <aside className="ch-song-drawer" onClick={(e) => e.stopPropagation()}>
+            <div className="ch-song-drawer-head">
+              <div>
+                <h3>📓 My NCC Notebook</h3>
+                <p className="ch-song-sub">Sunday reflection diary · Notes auto-clear after 6 months</p>
+              </div>
+              <button
+                type="button"
+                className="ch-modal-close"
+                aria-label="Close"
+                onClick={() => setNotebookOpen(false)}
+              >
+                ✕
+              </button>
+            </div>
+            <div className="ch-song-drawer-body ch-nb-body">
+              <form className="ch-nb-form" onSubmit={handleSaveNote}>
+                <div className="ch-modal-field">
+                  <label>Class Date</label>
+                  <input
+                    type="date"
+                    value={noteForm.date}
+                    onChange={(e) => setNoteForm((prev) => ({ ...prev, date: e.target.value }))}
+                  />
+                </div>
+
+                <div className="ch-modal-field">
+                  <div className="ch-field-label-row">
+                    <label>What did I learn today? *</label>
+                    <span>{noteForm.learned.length} / 500</span>
+                  </div>
+                  <textarea
+                    rows={3}
+                    required
+                    maxLength={500}
+                    placeholder="e.g. Practiced Dahine Mud, learned beret setting, rifle parts..."
+                    value={noteForm.learned}
+                    onChange={(e) => setNoteForm((prev) => ({ ...prev, learned: e.target.value }))}
+                  />
+                </div>
+
+                <div className="ch-modal-field">
+                  <div className="ch-field-label-row">
+                    <label>How does it help me grow? (Optional)</label>
+                    <span>{noteForm.reflection.length} / 500</span>
+                  </div>
+                  <textarea
+                    rows={2}
+                    maxLength={500}
+                    placeholder="e.g. Built confidence, patience, teamwork, or leadership..."
+                    value={noteForm.reflection}
+                    onChange={(e) => setNoteForm((prev) => ({ ...prev, reflection: e.target.value }))}
+                  />
+                </div>
+
+                {noteError && <div className="ch-modal-error">{noteError}</div>}
+
+                <button
+                  type="submit"
+                  className="ch-modal-submit"
+                  disabled={noteSaving || !noteForm.learned.trim()}
+                >
+                  {noteSaving ? 'Saving…' : 'Save Note'}
+                </button>
+              </form>
+
+              <div className="ch-nb-list-wrap">
+                <h4 className="ch-nb-list-title">Saved Reflections ({notes.length})</h4>
+                {notesLoading ? (
+                  <p className="ch-empty-text">Loading notes…</p>
+                ) : notes.length === 0 ? (
+                  <p className="ch-empty-text">
+                    No reflections saved yet. Jot down what you learned after your next parade.
+                  </p>
+                ) : (
+                  <div className="ch-nb-list">
+                    {notes.map((n) => (
+                      <article key={n._id} className="ch-nb-item">
+                        <div className="ch-nb-item-head">
+                          <span className="ch-nb-date">{formatDate(n.date)}</span>
+                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '10px' }}>
+                            <button
+                              type="button"
+                              className={`ch-nb-pin ${n.pinned ? 'active' : ''}`}
+                              onClick={() => handleTogglePinNote(n._id)}
+                              title={n.pinned ? 'Unpin from Home' : 'Pin to Home (max 2)'}
+                            >
+                              {n.pinned ? 'Pinned' : 'Pin'}
+                            </button>
+                            <button
+                              type="button"
+                              className="ch-nb-del"
+                              onClick={() => handleDeleteNote(n._id)}
+                              title="Delete note"
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        </div>
+                        <p className="ch-nb-learned">{n.learned}</p>
+                        {n.reflection && (
+                          <p className="ch-nb-reflection">
+                            <strong>Growth:</strong> {n.reflection}
+                          </p>
+                        )}
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </aside>
+        </div>
+      )}
 
       {songOpen && (
         <div className="ch-song-drawer-backdrop" onClick={() => setSongOpen(false)}>
@@ -628,18 +921,6 @@ export default function CadetHomeDashboardView({ onTabChange = () => {} }) {
           </div>
         </div>
       )}
-
-      {/* 7. Bottom-Center Rounded Pill CTA: Share NCC Journey */}
-      <div className="ch-review-cta-wrap">
-        {reviewMsg && <div className="ch-review-toast">{reviewMsg}</div>}
-        <button
-          type="button"
-          className={`ch-review-pill-btn ${myReview ? 'submitted' : ''}`}
-          onClick={() => setReviewModalOpen(true)}
-        >
-          {myReview ? 'Review Submitted ✓ (Edit)' : 'Share Your NCC Journey'}
-        </button>
-      </div>
 
       {reviewModalOpen && (
         <div className="ch-modal-backdrop" onClick={() => setReviewModalOpen(false)}>

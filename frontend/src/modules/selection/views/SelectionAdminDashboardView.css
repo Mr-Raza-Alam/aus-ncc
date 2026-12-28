@@ -1226,6 +1226,131 @@
   margin-bottom: 16px;
 }
 
+/* Settings Renovation: 1A/1B Separation + Registration Pill + Rank Actions Menu */
+.settings-card-head {
+  padding-bottom: 10px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.settings-card-head h3 {
+  margin: 0;
+}
+
+.settings-card-head .sub-p {
+  margin: 3px 0 0;
+}
+
+.round-section-intro {
+  margin-bottom: 10px;
+}
+
+.r1-subsection-card {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+}
+
+.r1-subsection-title {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--navy, #1a237e);
+}
+
+.r1-fixed-pill {
+  display: inline-block;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #e2e8f0;
+  color: #334155;
+}
+
+.settings-submit-end {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.reg-status-toggle-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  cursor: pointer;
+}
+
+.reg-status-text {
+  flex: 1;
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: #1e293b;
+}
+
+.reg-status-pill {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 9px;
+  border-radius: 999px;
+}
+
+.reg-status-pill.open {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.reg-status-pill.closed {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.rank-actions-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 170px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  box-shadow: 0 12px 24px rgba(15, 23, 42, 0.14);
+  padding: 4px;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rank-actions-item {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  padding: 8px 12px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #1e293b;
+  cursor: pointer;
+}
+
+.rank-actions-item:hover:not(:disabled) {
+  background: #f1f5f9;
+}
+
+.rank-actions-item.primary {
+  color: var(--navy, #1a237e);
+}
+
+.rank-actions-item:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .pdf-label {
   display: block;
   font-size: 0.75rem;

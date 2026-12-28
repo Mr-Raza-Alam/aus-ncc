@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '../../shared/auth/AuthContext';
 import { goBackOrFallback } from '../../shared/utils/navigation';
 import FormInput from '../../components/FormInput/FormInput';
@@ -147,6 +147,15 @@ export default function LoginPage() {
             >
               {loading ? 'Unlocking Admin Door…' : 'Enter Admin Door'}
             </button>
+
+            <div style={{ textAlign: 'center', marginTop: '12px' }}>
+              <Link
+                to={`/forgot-password/admin?unit=${preferredUnit || '3AB'}`}
+                style={{ fontSize: '0.84rem', fontWeight: 600, color: '#1a237e', textDecoration: 'none' }}
+              >
+                Forgot Password?
+              </Link>
+            </div>
           </form>
         </div>
       </div>

@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { applyAuthHeaders, clearStoredAuth, isPublicAuthUrl } from '../auth/sessionSync';
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || '/api',
@@ -16,17 +17,7 @@ api.interceptors.request.use(
       config.url = config.url.replace(/^\/api/, '');
     }
 
-    const token = localStorage.getItem('aus_ncc_token');
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-
-    const activeUnit = localStorage.getItem('aus_ncc_active_unit');
-    if (activeUnit) {
-      config.headers['x-active-unit'] = activeUnit;
-    }
-
-    return config;
+    return applyAuthHeaders(config, { includeActiveUnit: true });
   },
   (error) => Promise.reject(error)
 );
@@ -35,14 +26,16 @@ api.interceptors.request.use(
 api.interceptors.response.use(
   (response) => response,
   (error) => {
+    if (error?.isSessionMismatch) {
+      return Promise.reject(error);
+    }
+
     // Only redirect if a protected request fails (NOT on auth endpoints like login/register)
     const requestUrl = error.config?.url || '';
-    const isAuthEndpoint = requestUrl.includes('/auth/login') || requestUrl.includes('/auth/cadet-register');
+    const isAuthEndpoint = isPublicAuthUrl(requestUrl);
 
     if (error.response && error.response.status === 401 && !isAuthEndpoint) {
-      localStorage.removeItem('aus_ncc_token');
-      localStorage.removeItem('aus_ncc_user');
-      localStorage.removeItem('aus_ncc_active_unit');
+      clearStoredAuth();
 
       const currentPath = window.location.pathname;
       const isAuthPage = currentPath.includes('/login') || currentPath.includes('/register') || currentPath.includes('/vendor');

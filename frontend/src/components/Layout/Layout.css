@@ -56,3 +56,35 @@
   font-weight: 700;
   color: #334155;
 }
+
+.layout-mobile-admin-hint {
+  display: none;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  border-radius: 8px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1e3a8a;
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+.layout-mobile-hint-close {
+  background: none;
+  border: none;
+  color: #1e3a8a;
+  font-size: 1.15rem;
+  line-height: 1;
+  padding: 0 2px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+@media (max-width: 767px) {
+  .layout-mobile-admin-hint {
+    display: flex;
+  }
+}

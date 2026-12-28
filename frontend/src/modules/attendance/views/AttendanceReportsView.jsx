@@ -1,13 +1,17 @@
 import { useState, useEffect, useCallback } from 'react';
 import api from '../../../shared/api/axios';
 import Loader from '../../../components/Loader/Loader';
+import Pagination from '../../../components/Pagination/Pagination';
 import './AttendanceReportsView.css';
+
+const REPORTS_PAGE_SIZE = 10;
 
 export default function AttendanceReportsView() {
   const [loading, setLoading] = useState(true);
   const [reportData, setReportData] = useState(null);
   const [yearFilter, setYearFilter] = useState('all');
   const [search, setSearch] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
   const [exporting, setExporting] = useState(false);
 
   // Bulk 1-click Parades edit mode state
@@ -31,6 +35,10 @@ export default function AttendanceReportsView() {
   useEffect(() => {
     fetchReports();
   }, [fetchReports]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [yearFilter, search]);
 
   const handleExportCSV = async () => {
     setExporting(true);
@@ -291,7 +299,14 @@ export default function AttendanceReportsView() {
               </tr>
             </thead>
             <tbody>
-              {cadets.map((c) => {
+              {(() => {
+                const totalPages = Math.max(1, Math.ceil(cadets.length / REPORTS_PAGE_SIZE));
+                const safePage = Math.min(currentPage, totalPages);
+                const pageCadets = cadets.slice(
+                  (safePage - 1) * REPORTS_PAGE_SIZE,
+                  safePage * REPORTS_PAGE_SIZE
+                );
+                return pageCadets.map((c) => {
                 const key = String(c.userId);
                 const rawDraft = draftCounts[key];
                 const draftNum =
@@ -380,7 +395,8 @@ export default function AttendanceReportsView() {
                     </td>
                   </tr>
                 );
-              })}
+                });
+              })()}
               {cadets.length === 0 && (
                 <tr>
                   <td colSpan="7" style={{ textAlign: 'center', padding: '32px' }}>
@@ -391,6 +407,13 @@ export default function AttendanceReportsView() {
             </tbody>
           </table>
         </div>
+        <Pagination
+          currentPage={currentPage}
+          totalItems={cadets.length}
+          pageSize={REPORTS_PAGE_SIZE}
+          onPageChange={setCurrentPage}
+          itemLabel="cadets"
+        />
       </div>
     </div>
   );

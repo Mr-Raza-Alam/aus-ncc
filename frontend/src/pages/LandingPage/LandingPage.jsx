@@ -275,6 +275,7 @@ export default function LandingPage() {
   const [isRegistrationOpen, setIsRegistrationOpen] = useState(true);
   const [activeCampIndex, setActiveCampIndex] = useState(null);
   const [portalMenuOpen, setPortalMenuOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // Live Gallery & Showcase data (falls back seamlessly to local arrays)
   const [liveGlimpses, setLiveGlimpses] = useState(GLIMPSE_ITEMS);
@@ -302,6 +303,7 @@ export default function LandingPage() {
   const activeCampModal = activeCampIndex !== null ? liveCamps[activeCampIndex] : null;
 
   const portalMenuRef = useRef(null);
+  const mobileMenuRef = useRef(null);
   const campsTrackRef = useRef(null);
   const reviewsTrackRef = useRef(null);
 
@@ -312,10 +314,14 @@ export default function LandingPage() {
       if (portalMenuRef.current && !portalMenuRef.current.contains(e.target)) {
         setPortalMenuOpen(false);
       }
+      if (mobileMenuRef.current && !mobileMenuRef.current.contains(e.target)) {
+        setMobileMenuOpen(false);
+      }
     };
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') {
         setPortalMenuOpen(false);
+        setMobileMenuOpen(false);
         setActiveCampIndex(null);
       } else if (e.key === 'ArrowLeft') {
         setActiveCampIndex((prev) =>
@@ -368,8 +374,35 @@ export default function LandingPage() {
       <InstitutionalTopbar isLanding={true} />
 
       {/* ── Institutional Horizontal Sub-Nav Bar ──────────── */}
-      <nav className="landing-subnav" aria-label="Portal Navigation Bar">
+      <nav className="landing-subnav" aria-label="Portal Navigation Bar" ref={mobileMenuRef}>
         <div className="container landing-subnav-inner">
+          <button
+            type="button"
+            className="subnav-mobile-toggle"
+            onClick={() => {
+              setMobileMenuOpen((prev) => !prev);
+              setPortalMenuOpen(false);
+            }}
+            aria-expanded={mobileMenuOpen}
+            aria-label="Toggle section menu"
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+              {mobileMenuOpen ? (
+                <>
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                  <line x1="6" y1="18" x2="18" y2="6" />
+                </>
+              ) : (
+                <>
+                  <line x1="3" y1="6" x2="21" y2="6" />
+                  <line x1="3" y1="12" x2="21" y2="12" />
+                  <line x1="3" y1="18" x2="21" y2="18" />
+                </>
+              )}
+            </svg>
+            <span>Menu</span>
+          </button>
+
           <div className="subnav-links-left">
             <a href="#about" className="subnav-link">About AUS-NCC</a>
             <a href="#glimpses" className="subnav-link">Photo Glimpses</a>
@@ -430,7 +463,7 @@ export default function LandingPage() {
                     role="menuitem"
                     onClick={() => setPortalMenuOpen(false)}
                   >
-                    <span className="portal-menu-title">NCC-VAC ↗</span>
+                    <span className="portal-menu-title">NCC-VAC →</span>
                     <span className="portal-menu-sub">6-Month Value Added Course</span>
                   </a>
                 </div>
@@ -438,6 +471,18 @@ export default function LandingPage() {
             </div>
           </div>
         </div>
+
+        {mobileMenuOpen && (
+          <div className="subnav-mobile-drawer">
+            <a href="#about" onClick={() => setMobileMenuOpen(false)}>About AUS-NCC</a>
+            <a href="#glimpses" onClick={() => setMobileMenuOpen(false)}>Photo Glimpses</a>
+            <a href="#why-portal" onClick={() => setMobileMenuOpen(false)}>Cadet Benefits</a>
+            <a href="#timetable" onClick={() => setMobileMenuOpen(false)}>Timetable</a>
+            <a href="#refreshment" onClick={() => setMobileMenuOpen(false)}>Refreshment</a>
+            <a href="#camps" onClick={() => setMobileMenuOpen(false)}>Camps &amp; Adventures</a>
+            <a href="#cadet-voices" onClick={() => setMobileMenuOpen(false)}>Cadet Reviews</a>
+          </div>
+        )}
       </nav>
 
       {/* ── Elevated Hero Card Container ──────────────────── */}
@@ -456,7 +501,7 @@ export default function LandingPage() {
               </div>
               <p className="hero-description">
                 Official digital training and operational management platform for the National Cadet Corps 
-                at Assam University Silchar. Streamlining verified parade muster, camp nomination rosters, 
+                at Assam University Silchar. Streamlining verified parade muster, camp nominations, 
                 and cadet service excellence under <strong>3 Assam Bn NCC</strong> and <strong>62 Assam Bn NCC</strong>.
               </p>
 
@@ -616,7 +661,7 @@ export default function LandingPage() {
               <h3>Transparent Camp Nominations</h3>
               <p>
                 Receive verified notification for upcoming camps (CATC, ATC, RDC, Army Attachment). 
-                Track vacancy circulars and nomination rosters with total merit transparency.
+                Track vacancy circulars and camp nominations with total merit transparency.
               </p>
             </div>
 
@@ -830,7 +875,7 @@ export default function LandingPage() {
                       rel="noopener noreferrer"
                       className="camp-social-view-more-btn"
                     >
-                      View More ↗
+                      View More →
                     </a>
                   ) : (
                     <span className="camp-social-coming-soon">

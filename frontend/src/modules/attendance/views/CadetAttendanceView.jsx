@@ -1,7 +1,11 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import api from '../../../shared/api/axios';
 import Loader from '../../../components/Loader/Loader';
+import Pagination from '../../../components/Pagination/Pagination';
+import { formatDateIST, formatTimeIST } from '../../../shared/utils/dateTime';
 import './CadetAttendanceView.css';
+
+const HISTORY_PAGE_SIZE = 10;
 
 export default function CadetAttendanceView() {
   const [loading, setLoading] = useState(true);
@@ -10,8 +14,12 @@ export default function CadetAttendanceView() {
   const [marking, setMarking] = useState(false);
   const [markResult, setMarkResult] = useState(null);
   const [markError, setMarkError] = useState(null);
+  const [historyPage, setHistoryPage] = useState(1);
+  const [showAllHistory, setShowAllHistory] = useState(false);
+  const [showClearConfirm, setShowClearConfirm] = useState(false);
+  const [clearingHistory, setClearingHistory] = useState(false);
 
-  const fetchAttendanceData = useCallback(async () => {
+  const fetchAttendanceData = useCallback(async (includeAll = showAllHistory) => {
     try {
       try {
         const resActive = await api.get('/api/attendance/session/active');
@@ -21,7 +29,9 @@ export default function CadetAttendanceView() {
       }
 
       try {
-        const resMe = await api.get('/api/attendance/me');
+        const resMe = await api.get('/api/attendance/me', {
+          params: includeAll ? { showAll: 'true' } : undefined,
+        });
         setData(resMe.data.data);
       } catch (errMe) {
         console.error('Failed to load personal attendance record:', errMe);
@@ -29,13 +39,46 @@ export default function CadetAttendanceView() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [showAllHistory]);
 
   useEffect(() => {
-    fetchAttendanceData();
-    const interval = setInterval(fetchAttendanceData, 30000);
+    fetchAttendanceData(showAllHistory);
+    const interval = setInterval(() => fetchAttendanceData(showAllHistory), 30000);
     return () => clearInterval(interval);
-  }, [fetchAttendanceData]);
+  }, [fetchAttendanceData, showAllHistory]);
+
+  const handleClearHistoryView = async () => {
+    setClearingHistory(true);
+    try {
+      await api.post('/api/attendance/me/clear-history');
+      setShowClearConfirm(false);
+      setShowAllHistory(false);
+      setHistoryPage(1);
+      await fetchAttendanceData(false);
+    } catch (err) {
+      setMarkError(err.response?.data?.message || 'Could not clear history view.');
+    } finally {
+      setClearingHistory(false);
+    }
+  };
+
+  const handleShowAllHistory = async () => {
+    try {
+      await api.post('/api/attendance/me/restore-history');
+    } catch {
+      // still display locally if endpoint call fails
+    }
+    setShowAllHistory(true);
+    setHistoryPage(1);
+    await fetchAttendanceData(true);
+  };
+
+  const historyList = useMemo(() => data?.history || [], [data?.history]);
+  const pagedHistory = useMemo(() => {
+    const start = (historyPage - 1) * HISTORY_PAGE_SIZE;
+    return historyList.slice(start, start + HISTORY_PAGE_SIZE);
+  }, [historyList, historyPage]);
+  const hiddenCount = data?.hiddenHistoryCount || 0;
 
   const handleMarkAttendance = () => {
     setMarking(true);
@@ -104,11 +147,7 @@ export default function CadetAttendanceView() {
               <strong>Live Parade:</strong> {activeSession.venue?.name || 'NCC Ground'}
               <span className="ca-live-sub">
                 {' '}
-                • Closes{' '}
-                {new Date(activeSession.endTime).toLocaleTimeString('en-IN', {
-                  hour: '2-digit',
-                  minute: '2-digit',
-                })}
+                • Closes {formatTimeIST(activeSession.endTime)}
               </span>
             </div>
           ) : (
@@ -118,14 +157,34 @@ export default function CadetAttendanceView() {
 
         <div className="ca-live-right">
           {activeSession ? (
-            <button
-              type="button"
-              className="ca-btn-mark"
-              onClick={handleMarkAttendance}
-              disabled={marking}
-            >
-              {marking ? 'Verifying GPS…' : 'Mark Attendance'}
-            </button>
+            activeSession.alreadyMarked ? (
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  background: '#dcfce7',
+                  color: '#166534',
+                  border: '1px solid #86efac',
+                  borderRadius: '8px',
+                  padding: '8px 14px',
+                  fontSize: '0.84rem',
+                  fontWeight: 700,
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                Marked Present ✓
+              </span>
+            ) : (
+              <button
+                type="button"
+                className="ca-btn-mark"
+                onClick={handleMarkAttendance}
+                disabled={marking}
+              >
+                {marking ? 'Verifying GPS…' : 'Mark Attendance'}
+              </button>
+            )
           ) : (
             <button type="button" className="ca-btn-refresh" onClick={fetchAttendanceData}>
               Refresh
@@ -170,50 +229,116 @@ export default function CadetAttendanceView() {
         </div>
       </div>
 
-      {/* 3. Clean 3-Column Attendance History Table */}
+      {/* 3. Clean 3-Column Attendance History Table (Display-only Clear + Pagination) */}
       <div className="ca-table-wrap">
         <div className="ca-table-head">
           <h3>Parade History</h3>
-          <span>{data?.history?.length || 0} sessions</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            <span>{historyList.length} sessions</span>
+            {hiddenCount > 0 && !showAllHistory && (
+              <button
+                type="button"
+                className="ca-btn-link"
+                onClick={handleShowAllHistory}
+              >
+                Show All ({hiddenCount} hidden)
+              </button>
+            )}
+            {historyList.length > 0 && (
+              <button
+                type="button"
+                className="ca-btn-clear"
+                onClick={() => setShowClearConfirm(true)}
+              >
+                Clear
+              </button>
+            )}
+          </div>
         </div>
 
-        {data?.history && data.history.length > 0 ? (
-          <table className="ca-table">
-            <thead>
-              <tr>
-                <th>Date</th>
-                <th>Venue</th>
-                <th style={{ textAlign: 'right' }}>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.history.map((s, idx) => (
-                <tr key={idx}>
-                  <td>
-                    <div className="ca-date-cell">{s.date}</div>
-                    {s.markedAt && (
-                      <div className="ca-time-cell">
-                        {new Date(s.markedAt).toLocaleTimeString('en-IN', {
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}
-                      </div>
-                    )}
-                  </td>
-                  <td>{s.venueName || 'Main Parade Ground'}</td>
-                  <td style={{ textAlign: 'right' }}>
-                    <span className={`ca-status-pill ${s.status === 'P' ? 'present' : 'absent'}`}>
-                      {s.status === 'P' ? 'Present' : 'Absent'}
-                    </span>
-                  </td>
+        {historyList.length > 0 ? (
+          <>
+            <table className="ca-table">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Venue</th>
+                  <th style={{ textAlign: 'right' }}>Status</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {pagedHistory.map((s, idx) => (
+                  <tr key={s.sessionId || idx}>
+                    <td>
+                      <div className="ca-date-cell">{formatDateIST(s.date, s.date)}</div>
+                      {s.markedAt && (
+                        <div className="ca-time-cell">{formatTimeIST(s.markedAt)}</div>
+                      )}
+                    </td>
+                    <td>{s.venueName || 'Main Parade Ground'}</td>
+                    <td style={{ textAlign: 'right' }}>
+                      <span className={`ca-status-pill ${s.status === 'P' ? 'present' : 'absent'}`}>
+                        {s.status === 'P' ? 'Present' : 'Absent'}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <Pagination
+              currentPage={historyPage}
+              totalItems={historyList.length}
+              pageSize={HISTORY_PAGE_SIZE}
+              onPageChange={setHistoryPage}
+              itemLabel="sessions"
+            />
+          </>
         ) : (
-          <div className="ca-empty">No parade attendance records yet.</div>
+          <div className="ca-empty">
+            {hiddenCount > 0 ? (
+              <>
+                Older parade records are hidden from your view.{' '}
+                <button type="button" className="ca-btn-link" onClick={handleShowAllHistory}>
+                  Show All ({hiddenCount})
+                </button>
+              </>
+            ) : (
+              'No parade attendance records yet.'
+            )}
+          </div>
         )}
       </div>
+
+      {showClearConfirm && (
+        <div className="ca-modal-backdrop" onClick={() => setShowClearConfirm(false)}>
+          <div className="ca-modal-card" onClick={(e) => e.stopPropagation()}>
+            <h3>Clear Parade History View?</h3>
+            <p>
+              This hides older sessions from your screen only. Your official attendance percentage,
+              Admin records, and reports remain completely safe — you can click{' '}
+              <strong>Show All</strong> anytime.
+            </p>
+            <div className="ca-modal-actions">
+              <button
+                type="button"
+                className="ca-btn-refresh"
+                disabled={clearingHistory}
+                onClick={() => setShowClearConfirm(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="ca-btn-mark"
+                disabled={clearingHistory}
+                onClick={handleClearHistoryView}
+              >
+                {clearingHistory ? 'Clearing…' : 'Clear View'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

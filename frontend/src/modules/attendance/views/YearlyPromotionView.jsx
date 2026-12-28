@@ -3,13 +3,18 @@ import api from '../../../shared/api/axios';
 import { useAuth } from '../../../shared/auth/AuthContext';
 import Loader from '../../../components/Loader/Loader';
 import Modal from '../../../components/Modal/Modal';
+import Pagination from '../../../components/Pagination/Pagination';
 import './YearlyPromotionView.css';
+
+const PROMO_PAGE_SIZE = 10;
 
 export default function YearlyPromotionView({ onPromotionComplete }) {
   const { activeUnit } = useAuth();
   const [loading, setLoading] = useState(true);
   const [previewData, setPreviewData] = useState(null);
   const [excludedIds, setExcludedIds] = useState(() => new Set());
+  const [searchQuery, setSearchQuery] = useState('');
+  const [cohortPages, setCohortPages] = useState({ first: 1, second: 1, third: 1 });
   const [confirmModalOpen, setConfirmModalOpen] = useState(false);
   const [notifyByEmail, setNotifyByEmail] = useState(false);
   const [executing, setExecuting] = useState(false);
@@ -31,6 +36,10 @@ export default function YearlyPromotionView({ onPromotionComplete }) {
   useEffect(() => {
     fetchPreview();
   }, [fetchPreview]);
+
+  useEffect(() => {
+    setCohortPages({ first: 1, second: 1, third: 1 });
+  }, [searchQuery, activeUnit]);
 
   const cohorts = useMemo(
     () => ({
@@ -119,11 +128,28 @@ export default function YearlyPromotionView({ onPromotionComplete }) {
     }
   };
 
-  if (loading) return <Loader text="Generating 1 April Promotion Preview…" />;
+  if (loading) return <Loader text="Generating 1st April Promotion Preview…" />;
 
-  const renderCohortColumn = (title, list, targetLabel) => {
-    const selectedInCol = list.filter((c) => !excludedIds.has(String(c.id))).length;
-    const allChecked = list.length > 0 && selectedInCol === list.length;
+  const q = searchQuery.trim().toLowerCase();
+  const filterBySearch = (list) =>
+    !q
+      ? list
+      : list.filter(
+          (c) =>
+            c.name?.toLowerCase().includes(q) ||
+            c.regimentalNo?.toLowerCase().includes(q)
+        );
+
+  const renderCohortColumn = (pageKey, title, fullList, targetLabel) => {
+    const filteredList = filterBySearch(fullList);
+    const totalPages = Math.max(1, Math.ceil(filteredList.length / PROMO_PAGE_SIZE));
+    const safePage = Math.min(cohortPages[pageKey] || 1, totalPages);
+    const pageItems = filteredList.slice(
+      (safePage - 1) * PROMO_PAGE_SIZE,
+      safePage * PROMO_PAGE_SIZE
+    );
+    const selectedInCol = fullList.filter((c) => !excludedIds.has(String(c.id))).length;
+    const allChecked = fullList.length > 0 && selectedInCol === fullList.length;
 
     return (
       <div className="cohort-col">
@@ -131,14 +157,14 @@ export default function YearlyPromotionView({ onPromotionComplete }) {
           <div>
             <h3>{title}</h3>
             <span className="cohort-col-count">
-              {selectedInCol} of {list.length} selected ({targetLabel})
+              {selectedInCol} of {fullList.length} selected ({targetLabel})
             </span>
           </div>
-          {list.length > 0 && (
+          {fullList.length > 0 && (
             <button
               type="button"
               className="cohort-toggle-all-btn"
-              onClick={() => toggleCohortAll(list)}
+              onClick={() => toggleCohortAll(fullList)}
             >
               {allChecked ? 'Uncheck All' : 'Select All'}
             </button>
@@ -146,7 +172,7 @@ export default function YearlyPromotionView({ onPromotionComplete }) {
         </div>
 
         <div className="cohort-list">
-          {list.map((c) => {
+          {pageItems.map((c) => {
             const isSelected = !excludedIds.has(String(c.id));
             return (
               <label
@@ -170,10 +196,22 @@ export default function YearlyPromotionView({ onPromotionComplete }) {
               </label>
             );
           })}
-          {list.length === 0 && (
-            <div className="cohort-empty">No eligible cadets found in this cohort.</div>
+          {filteredList.length === 0 && (
+            <div className="cohort-empty">
+              {q ? 'No matching cadet found.' : 'No eligible cadets found in this cohort.'}
+            </div>
           )}
         </div>
+
+        <Pagination
+          currentPage={safePage}
+          totalItems={filteredList.length}
+          pageSize={PROMO_PAGE_SIZE}
+          onPageChange={(nextPage) =>
+            setCohortPages((prev) => ({ ...prev, [pageKey]: nextPage }))
+          }
+          itemLabel="cadets"
+        />
       </div>
     );
   };
@@ -187,7 +225,7 @@ export default function YearlyPromotionView({ onPromotionComplete }) {
         {/* Left Card: Compact Cohort Summary + Bottom Promote Button */}
         <aside className="card promo-summary-panel">
           <div className="promo-summary-top">
-            <span className="promo-panel-tag">1 April Milestone</span>
+            <span className="promo-panel-tag">1st April Milestone</span>
             <h2>Summary</h2>
           </div>
 
@@ -246,17 +284,36 @@ export default function YearlyPromotionView({ onPromotionComplete }) {
 
         {/* Right Card: Dry-Run Transition Preview with Checkboxes */}
         <div className="card promo-preview-card">
-          <div className="card-header">
-            <h2>Dry-Run Transition Preview</h2>
-            <p className="text-secondary" style={{ fontSize: '0.85rem' }}>
-              Checked cadets will be promoted. Uncheck any cadet to retain them in their current year.
-            </p>
+          <div
+            className="card-header"
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: '12px',
+            }}
+          >
+            <div>
+              <h2>Dry-Run Transition Preview</h2>
+              <p className="text-secondary" style={{ fontSize: '0.85rem' }}>
+                Checked cadets will be promoted. Uncheck any cadet to retain them in their current year.
+              </p>
+            </div>
+            <input
+              type="text"
+              className="form-input"
+              placeholder="Search by Name or Reg. No…"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              style={{ maxWidth: '260px', width: '100%' }}
+            />
           </div>
 
           <div className="cohort-columns-grid">
-            {renderCohortColumn('1st → 2nd Year', cohorts.firstToSecond, 'Year 2')}
-            {renderCohortColumn('2nd → 3rd Year', cohorts.secondToThird, 'Year 3')}
-            {renderCohortColumn('3rd → Alumni', cohorts.thirdToAlumni, 'Alumni')}
+            {renderCohortColumn('first', '1st → 2nd Year', cohorts.firstToSecond, 'Year 2')}
+            {renderCohortColumn('second', '2nd → 3rd Year', cohorts.secondToThird, 'Year 3')}
+            {renderCohortColumn('third', '3rd → Alumni', cohorts.thirdToAlumni, 'Alumni')}
           </div>
         </div>
       </div>
@@ -265,7 +322,7 @@ export default function YearlyPromotionView({ onPromotionComplete }) {
       <Modal
         isOpen={confirmModalOpen}
         onClose={() => setConfirmModalOpen(false)}
-        title="Confirm 1 April Annual Cadet Promotion"
+        title="Confirm 1st April Annual Cadet Promotion"
       >
         <p style={{ lineHeight: '1.5', color: '#334155' }}>
           You are about to promote <strong>{selectedCounts.totalSelected}</strong> selected cadet(s):
@@ -281,7 +338,7 @@ export default function YearlyPromotionView({ onPromotionComplete }) {
           )}
         </ul>
         <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
-          This action writes a permanent entry to the audit log. Do you wish to proceed?
+          This action promotes selected cadets and starts a fresh training year on the Attendance Board. Do you wish to proceed?
         </p>
 
         <label

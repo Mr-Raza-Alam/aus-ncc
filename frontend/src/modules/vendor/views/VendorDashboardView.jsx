@@ -3,56 +3,8 @@ import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import vendorApi from '../services/vendorApi';
 import InstitutionalTopbar from '../../../components/Navbar/InstitutionalTopbar';
 import Footer from '../../../components/Footer/Footer';
+import { formatDateIST } from '../../../shared/utils/dateTime';
 import './VendorDashboardView.css';
-
-// Master Refreshment Records sourced directly from System Administration -> Vendor Management (Admin)
-const ADMIN_REFRESHMENT_RECORDS = [
-  {
-    id: 'REF-101',
-    unit: '3AB',
-    date: '21 Nov 2026',
-    time: '09:15 AM',
-    billAmount: 1332,
-    billProof: '/glimpses/ncc_pic12.jpeg',
-    status: 'Pending',
-  },
-  {
-    id: 'REF-102',
-    unit: '3AB',
-    date: '14 Nov 2026',
-    time: '09:10 AM',
-    billAmount: 1368,
-    billProof: '/glimpses/ncc_pic11.jpeg',
-    status: 'Pending',
-  },
-  {
-    id: 'REF-103',
-    unit: '3AB',
-    date: '07 Nov 2026',
-    time: '09:20 AM',
-    billAmount: 1296,
-    billProof: '/glimpses/ncc_pic1.jpeg',
-    status: 'Paid',
-  },
-  {
-    id: 'REF-201',
-    unit: '62AB',
-    date: '21 Nov 2026',
-    time: '09:25 AM',
-    billAmount: 936,
-    billProof: '/glimpses/ncc_pic7.jpeg',
-    status: 'Pending',
-  },
-  {
-    id: 'REF-202',
-    unit: '62AB',
-    date: '14 Nov 2026',
-    time: '09:15 AM',
-    billAmount: 900,
-    billProof: '/glimpses/ncc_pic9.jpeg',
-    status: 'Paid',
-  },
-];
 
 export default function VendorDashboardView() {
   const navigate = useNavigate();
@@ -91,18 +43,9 @@ export default function VendorDashboardView() {
   // Modal: View Proof
   const [proofPreview, setProofPreview] = useState(null);
 
-  // Sourced from Admin Vendor Management scoped to current battalion
-  const scopedAdminRecords = ADMIN_REFRESHMENT_RECORDS.filter((r) => r.unit === selectedUnit);
-
-  // Payments / Billing Ledger records (sourced from vendor recorded payments)
-  const [paymentsList, setPaymentsList] = useState(vendor.payments || [
-    {
-      date: '08 Nov 2026',
-      time: '11:30 AM',
-      amount: selectedUnit === '3AB' ? 1296 : 900,
-      reference: selectedUnit === '3AB' ? 'SBI92837410294' : 'PNB81726354192',
-    },
-  ]);
+  // Live refreshment reports & payments from backend
+  const [refreshmentReports, setRefreshmentReports] = useState([]);
+  const [paymentsList, setPaymentsList] = useState(vendor.payments || []);
 
   // Handle outside clicks to close profile menu
   useEffect(() => {
@@ -117,25 +60,22 @@ export default function VendorDashboardView() {
 
   useEffect(() => {
     const token = localStorage.getItem('aus_ncc_vendor_token');
-    if (!token && !vendor.id) {
+    if (!token) {
       navigate(`/vendor/login?unit=${selectedUnit}`);
       return;
     }
 
-    if (vendor.id) {
-      vendorApi
-        .getDashboard(vendor.id)
-        .then((res) => {
-          if (res.success && res.vendor) {
-            setVendor(res.vendor);
-            if (res.vendor.payments && res.vendor.payments.length > 0) {
-              setPaymentsList(res.vendor.payments);
-            }
-          }
-        })
-        .catch(() => {});
-    }
-  }, [selectedUnit, navigate, vendor.id]);
+    vendorApi
+      .getDashboard()
+      .then((res) => {
+        if (res.success && res.vendor) {
+          setVendor(res.vendor);
+          setPaymentsList(Array.isArray(res.vendor.payments) ? res.vendor.payments : []);
+          setRefreshmentReports(Array.isArray(res.refreshmentReports) ? res.refreshmentReports : []);
+        }
+      })
+      .catch(() => {});
+  }, [selectedUnit, navigate]);
 
   const handleLogout = () => {
     setProfileOpen(false);
@@ -175,8 +115,8 @@ export default function VendorDashboardView() {
     }
   };
 
-  const totalBilled = scopedAdminRecords.reduce((acc, curr) => acc + curr.billAmount, 0);
-  const totalReceived = paymentsList.reduce((acc, curr) => acc + curr.amount, 0);
+  const totalBilled = refreshmentReports.reduce((acc, curr) => acc + (Number(curr.billAmount) || 0), 0);
+  const totalReceived = paymentsList.filter((p) => p.verified).reduce((acc, curr) => acc + (Number(curr.amount) || 0), 0);
   const pendingDue = Math.max(0, totalBilled - totalReceived);
 
   const getInitials = (name) => {
@@ -345,7 +285,7 @@ export default function VendorDashboardView() {
               <div className="recent-payments-strip">
                 <span className="strip-title">Recent Credit:</span>
                 <span className="strip-details">
-                  ₹{paymentsList[0].amount} on {paymentsList[0].date} at {paymentsList[0].time || '10:00 AM'} (Ref: {paymentsList[0].reference})
+                  ₹{paymentsList[0].amount} on {formatDateIST(paymentsList[0].date, paymentsList[0].date)} at {paymentsList[0].time || '10:00 AM'} (Ref: {paymentsList[0].reference})
                 </span>
               </div>
             )}
@@ -381,43 +321,43 @@ export default function VendorDashboardView() {
                     <th>S No.</th>
                     <th>Date</th>
                     <th>Time</th>
+                    <th>Supplied Items</th>
                     <th>Bill Amount</th>
-                    <th style={{ textAlign: 'center' }}>Bill-Proof</th>
-                    <th style={{ textAlign: 'center' }}>Status</th>
+                    <th style={{ textAlign: 'center' }}>Bill Proof</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {scopedAdminRecords.length === 0 ? (
+                  {refreshmentReports.length === 0 ? (
                     <tr>
                       <td colSpan="6" style={{ textAlign: 'center', padding: '24px', color: '#64748b' }}>
                         No refreshment records posted by unit yet.
                       </td>
                     </tr>
                   ) : (
-                    scopedAdminRecords.map((item, idx) => (
-                      <tr key={item.id}>
+                    refreshmentReports.map((item, idx) => (
+                      <tr key={item._id}>
                         <td>{idx + 1}</td>
                         <td>
-                          <strong>{item.date}</strong>
+                          <strong>{formatDateIST(item.date)}</strong>
                         </td>
-                        <td>{item.time}</td>
+                        <td>{item.time || '—'}</td>
+                        <td>{item.suppliedItems || '—'}</td>
                         <td>
-                          <strong>₹{item.billAmount.toLocaleString('en-IN')}</strong>
+                          <strong>₹{Number(item.billAmount || 0).toLocaleString('en-IN')}</strong>
                         </td>
                         <td style={{ textAlign: 'center' }}>
-                          <button
-                            type="button"
-                            className="btn-view-proof"
-                            onClick={() => setProofPreview(item.billProof)}
-                            title="View Cash Memo Proof"
-                          >
-                            👁 View
-                          </button>
-                        </td>
-                        <td style={{ textAlign: 'center' }}>
-                          <span className={`status-pill ${item.status === 'Paid' ? 'paid' : 'pending'}`}>
-                            {item.status}
-                          </span>
+                          {item.billProofUrl ? (
+                            <button
+                              type="button"
+                              className="btn-view-proof"
+                              onClick={() => setProofPreview(item.billProofUrl)}
+                              title="View Cash Memo Proof"
+                            >
+                              View
+                            </button>
+                          ) : (
+                            <span style={{ color: '#94a3b8', fontSize: '0.82rem' }}>—</span>
+                          )}
                         </td>
                       </tr>
                     ))
@@ -438,21 +378,22 @@ export default function VendorDashboardView() {
                     <th>Time</th>
                     <th>Credit Amount</th>
                     <th>Reference / UTR</th>
+                    <th style={{ textAlign: 'center' }}>Status</th>
                   </tr>
                 </thead>
                 <tbody>
                   {paymentsList.length === 0 ? (
                     <tr>
-                      <td colSpan="5" style={{ textAlign: 'center', padding: '24px', color: '#64748b' }}>
+                      <td colSpan="6" style={{ textAlign: 'center', padding: '24px', color: '#64748b' }}>
                         No payment receipts recorded yet. Click <strong>+ Record Payment</strong> above to add one.
                       </td>
                     </tr>
                   ) : (
                     paymentsList.map((p, idx) => (
-                      <tr key={idx}>
+                      <tr key={p._id || idx}>
                         <td>{idx + 1}</td>
                         <td>
-                          <strong>{p.date}</strong>
+                          <strong>{formatDateIST(p.date, p.date)}</strong>
                         </td>
                         <td>{p.time || '10:00 AM'}</td>
                         <td>
@@ -460,6 +401,11 @@ export default function VendorDashboardView() {
                         </td>
                         <td>
                           <span className="reference-code">{p.reference}</span>
+                        </td>
+                        <td style={{ textAlign: 'center' }}>
+                          <span className={`status-pill ${p.verified ? 'paid' : 'pending'}`}>
+                            {p.verified ? 'Verified' : 'Pending'}
+                          </span>
                         </td>
                       </tr>
                     ))

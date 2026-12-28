@@ -1,5 +1,7 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import selectionApi from '../services/selectionApi';
+import WingFilter from '../../../components/WingFilter/WingFilter';
+import { formatDateIST } from '../../../shared/utils/dateTime';
 
 export default function RankSelectionTab({ unit = '3AB', cycleYear = '2026-2027', refreshTrigger = 0 }) {
   const [activeTab, setActiveTab] = useState('master'); // 'master' | 'r1' | 'r2' | 'settings'
@@ -36,11 +38,28 @@ export default function RankSelectionTab({ unit = '3AB', cycleYear = '2026-2027'
   const [savingBatch, setSavingBatch] = useState(false);
   const [promulgating, setPromulgating] = useState(false);
   const [notifyPromotedByEmail, setNotifyPromotedByEmail] = useState(false);
+  const [actionsMenuOpen, setActionsMenuOpen] = useState(false);
+  const [rankConfirmModal, setRankConfirmModal] = useState(null); // null | '2nd' | '3rd'
+  const [confirmPreviewRows, setConfirmPreviewRows] = useState([]);
+  const [confirmPreviewLoading, setConfirmPreviewLoading] = useState(false);
+  const actionsMenuRef = useRef(null);
   const [rankYear, setRankYear] = useState('2nd'); // '2nd' | '3rd'
+
+  useEffect(() => {
+    if (!actionsMenuOpen) return undefined;
+    const handleOutsideClick = (e) => {
+      if (actionsMenuRef.current && !actionsMenuRef.current.contains(e.target)) {
+        setActionsMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, [actionsMenuOpen]);
   const [thirdYearCadets, setThirdYearCadets] = useState([]);
   const [thirdYearDrafts, setThirdYearDrafts] = useState({});
   const [thirdYearLoading, setThirdYearLoading] = useState(false);
   const [thirdYearSearch, setThirdYearSearch] = useState('');
+  const [thirdYearWingFilter, setThirdYearWingFilter] = useState('ALL');
   const [syncing, setSyncing] = useState(false);
   const [showPrintModal, setShowPrintModal] = useState(false);
   const [isEditingRecords, setIsEditingRecords] = useState(false);
@@ -280,18 +299,8 @@ export default function RankSelectionTab({ unit = '3AB', cycleYear = '2026-2027'
     }
   };
 
-  // Promulgate Ranks
-  const handlePromulgate = async () => {
-    const confirmPromulgate = window.confirm(
-      'Are you sure you want to PROMULGATE these rank appointments to the Central Cadet Directory?\n\n' +
-        'Authorized Quota (3 Assam Bn NCC):\n' +
-        '• Senior Division (SD): 1 Corporal (CPL) + 2 Lance Corporals (LCPL)\n' +
-        '• Senior Wing (SW): 1 Corporal (CPL) + 2 Lance Corporals (LCPL)\n\n' +
-        'This will officially update each promoted cadet’s rank in the database.'
-    );
-
-    if (!confirmPromulgate) return;
-
+  // Save 2nd-Year Ranks to Central Directory (confirmed via modal)
+  const executeSaveSecondYearRanks = async () => {
     try {
       setPromulgating(true);
       setError('');
@@ -312,13 +321,14 @@ export default function RankSelectionTab({ unit = '3AB', cycleYear = '2026-2027'
             : ` • Email sent to ${mailInfo.sent} promoted cadet(s)${mailInfo.skipped ? ` (${mailInfo.skipped} skipped)` : ''}.`
           : '';
         setActionMessage(
-          `Official Promulgation Complete! ${res.data.promulgatedCount} cadet rank records updated in Central Directory.${mailSuffix}`
+          `Ranks saved! ${res.data.promulgatedCount} cadet rank record(s) updated in Central Directory.${mailSuffix}`
         );
         setNotifyPromotedByEmail(false);
+        setRankConfirmModal(null);
         await loadData();
       }
     } catch (err) {
-      setError(err.response?.data?.message || 'Rank Promulgation failed. Please verify quota rules.');
+      setError(err.response?.data?.message || 'Failed to save ranks. Please verify quota rules.');
     } finally {
       setPromulgating(false);
     }
@@ -355,13 +365,66 @@ export default function RankSelectionTab({ unit = '3AB', cycleYear = '2026-2027'
     .filter((c) => thirdYearDrafts[c._id] && thirdYearDrafts[c._id] !== (c.rank || 'Cadet'))
     .map((c) => ({ cadetId: c._id, rank: thirdYearDrafts[c._id] }));
 
-  const handlePromulgateThirdYear = async () => {
+  const visibleThirdYearCadets =
+    thirdYearWingFilter === 'ALL'
+      ? thirdYearCadets
+      : thirdYearCadets.filter((c) => String(c.gender || '').toUpperCase() === thirdYearWingFilter);
+
+  const openSaveRanksModal = async (year) => {
+    setNotifyPromotedByEmail(false);
+    setRankConfirmModal(year);
+
+    if (year === '3rd') {
+      const changeMap = new Map(thirdYearChanges.map((u) => [u.cadetId, u.rank]));
+      const rows = thirdYearCadets
+        .filter((c) => changeMap.has(c._id))
+        .map((c) => ({
+          id: c._id,
+          name: c.name,
+          gender: String(c.gender || 'SD').toUpperCase(),
+          rank: changeMap.get(c._id),
+        }));
+      setConfirmPreviewRows(rows);
+      setConfirmPreviewLoading(false);
+      return;
+    }
+
+    // 2nd Year: always show BOTH SD and SW even if the table filter behind the modal is narrow
+    let sourceCandidates = candidates;
+    if (genderFilter !== 'ALL' || searchTerm.trim()) {
+      setConfirmPreviewLoading(true);
+      try {
+        const res = await selectionApi.getRankCandidates({
+          unit,
+          cycleYear,
+          gender: 'ALL',
+          search: '',
+        });
+        if (res.success && Array.isArray(res.data?.candidates)) {
+          sourceCandidates = res.data.candidates;
+        }
+      } catch {
+        // Fallback to currently loaded candidates if preview refresh fails
+      } finally {
+        setConfirmPreviewLoading(false);
+      }
+    } else {
+      setConfirmPreviewLoading(false);
+    }
+
+    const rows = sourceCandidates
+      .map((c) => ({
+        id: c._id,
+        name: c.name,
+        gender: String(c.gender || 'SD').toUpperCase(),
+        rank: allocationDrafts[c._id]?.allocatedRank || c.allocatedRank || 'Cadet',
+      }))
+      .filter((r) => r.rank && r.rank !== 'Cadet');
+    setConfirmPreviewRows(rows);
+  };
+
+  const executeSaveThirdYearRanks = async () => {
     if (thirdYearChanges.length === 0) return;
-    const confirmed = window.confirm(
-      `Update ${thirdYearChanges.length} 3rd-year cadet rank(s) in the Central Cadet Directory?` +
-        (notifyPromotedByEmail ? '\n\nSelected cadets will also receive an email notification.' : '')
-    );
-    if (!confirmed) return;
 
     try {
       setPromulgating(true);
@@ -377,8 +440,9 @@ export default function RankSelectionTab({ unit = '3AB', cycleYear = '2026-2027'
         const mailSuffix = mailInfo
           ? ` • Email sent to ${mailInfo.sent} cadet(s)${mailInfo.skipped ? ` (${mailInfo.skipped} skipped)` : ''}.`
           : '';
-        setActionMessage(`${res.data.updatedCount} 3rd-year rank(s) updated successfully.${mailSuffix}`);
+        setActionMessage(`${res.data.updatedCount} 3rd-year rank(s) saved successfully.${mailSuffix}`);
         setNotifyPromotedByEmail(false);
+        setRankConfirmModal(null);
         await loadThirdYearCadets();
       }
     } catch (err) {
@@ -528,71 +592,68 @@ export default function RankSelectionTab({ unit = '3AB', cycleYear = '2026-2027'
 
             {/* Official Action Toolbar */}
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-              {rankYear === '2nd' && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => setShowPrintModal(true)}
-                    className="btn-quick-export btn-pdf"
-                    title="Print Promotion Order Sheet (PDF)"
-                  >
-                    PDF
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={handleSaveAllocations}
-                    disabled={savingBatch}
-                    className="btn-quick-export btn-draft"
-                    title="Save current rank allocations without publishing"
-                  >
-                    {savingBatch ? 'Saving...' : 'Save as Draft'}
-                  </button>
-                </>
-              )}
-
-              <label
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  fontSize: '0.82rem',
-                  color: '#1e293b',
-                  background: '#f8fafc',
-                  border: '1px solid #cbd5e1',
-                  borderRadius: '6px',
-                  padding: '5px 10px',
-                  cursor: 'pointer',
-                }}
-                title="When checked, only promoted cadets receive an email"
-              >
-                <input
-                  type="checkbox"
-                  checked={notifyPromotedByEmail}
-                  onChange={(e) => setNotifyPromotedByEmail(e.target.checked)}
-                />
-                <span>Notify promoted cadets by email</span>
-              </label>
-
               {rankYear === '2nd' ? (
-                <button
-                  type="button"
-                  onClick={handlePromulgate}
-                  disabled={promulgating}
-                  className="btn-promulgate-gazette"
-                  title="Promulgate approved appointments to Central Directory"
-                >
-                  {promulgating ? 'Promulgating...' : 'Promulgate Rank to Directory'}
-                </button>
+                <div ref={actionsMenuRef} style={{ position: 'relative' }}>
+                  <button
+                    type="button"
+                    className="btn-promulgate-gazette"
+                    disabled={savingBatch || promulgating}
+                    onClick={() => setActionsMenuOpen((prev) => !prev)}
+                    aria-haspopup="menu"
+                    aria-expanded={actionsMenuOpen}
+                  >
+                    Actions ▾
+                  </button>
+
+                  {actionsMenuOpen && (
+                    <div className="rank-actions-menu" role="menu">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="rank-actions-item"
+                        disabled={savingBatch}
+                        onClick={() => {
+                          setActionsMenuOpen(false);
+                          handleSaveAllocations();
+                        }}
+                      >
+                        {savingBatch ? 'Saving Draft…' : 'Save Draft'}
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="rank-actions-item primary"
+                        disabled={promulgating}
+                        onClick={() => {
+                          setActionsMenuOpen(false);
+                          openSaveRanksModal('2nd');
+                        }}
+                      >
+                        Save Ranks
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="rank-actions-item"
+                        onClick={() => {
+                          setActionsMenuOpen(false);
+                          setShowPrintModal(true);
+                        }}
+                      >
+                        Export PDF
+                      </button>
+                    </div>
+                  )}
+                </div>
               ) : (
                 <button
                   type="button"
-                  onClick={handlePromulgateThirdYear}
+                  onClick={() => openSaveRanksModal('3rd')}
                   disabled={promulgating || thirdYearChanges.length === 0}
                   className="btn-promulgate-gazette"
-                  title="Update changed 3rd-year ranks in Central Directory"
+                  title="Save changed 3rd-year ranks to Central Cadet Directory"
                 >
-                  {promulgating ? 'Saving...' : `Save & Promulgate (${thirdYearChanges.length})`}
+                  {promulgating ? 'Saving…' : `Save Ranks (${thirdYearChanges.length})`}
                 </button>
               )}
             </div>
@@ -600,7 +661,12 @@ export default function RankSelectionTab({ unit = '3AB', cycleYear = '2026-2027'
 
           {rankYear === '3rd' ? (
             <div style={{ marginTop: '12px' }}>
-              <div className="table-controls-bar" style={{ marginBottom: '12px', justifyContent: 'flex-end' }}>
+              <div className="table-controls-bar" style={{ marginBottom: '12px', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
+                <WingFilter
+                  id="rank-3rd-wing-filter"
+                  value={thirdYearWingFilter}
+                  onChange={setThirdYearWingFilter}
+                />
                 <div className="search-group">
                   <input
                     type="text"
@@ -627,14 +693,14 @@ export default function RankSelectionTab({ unit = '3AB', cycleYear = '2026-2027'
                           Loading 3rd-year cadets...
                         </td>
                       </tr>
-                    ) : thirdYearCadets.length === 0 ? (
+                    ) : visibleThirdYearCadets.length === 0 ? (
                       <tr>
                         <td colSpan={3} style={{ textAlign: 'center', padding: '24px', color: '#64748b' }}>
-                          No active 3rd-year cadets found in Cadet Directory Hub for this unit.
+                          No active 3rd-year cadets found for this filter.
                         </td>
                       </tr>
                     ) : (
-                      thirdYearCadets.map((c) => {
+                      visibleThirdYearCadets.map((c) => {
                         const currentRank = c.rank || 'Cadet';
                         const selectedRank = thirdYearDrafts[c._id] ?? currentRank;
                         const isChanged = selectedRank !== currentRank;
@@ -683,22 +749,11 @@ export default function RankSelectionTab({ unit = '3AB', cycleYear = '2026-2027'
           {/* Unified Controls & Filter Bar: Filters (Left) + View Mode Toggle (Right) */}
           <div className="table-controls-bar">
             <div className="filters-group">
-              <label>Wing:</label>
-              <select
+              <WingFilter
+                id="rank-2nd-wing-filter"
                 value={genderFilter}
-                onChange={(e) => setGenderFilter(e.target.value)}
-                style={{
-                  padding: '6px 12px',
-                  fontSize: '0.85rem',
-                  border: '1px solid #cbd5e1',
-                  borderRadius: '6px',
-                  background: '#ffffff',
-                }}
-              >
-                <option value="ALL">All Wings (SD &amp; SW)</option>
-                <option value="SD">Senior Division (SD - Male)</option>
-                <option value="SW">Senior Wing (SW - Female)</option>
-              </select>
+                onChange={setGenderFilter}
+              />
 
               <div className="search-group">
                 <input
@@ -1330,10 +1385,10 @@ export default function RankSelectionTab({ unit = '3AB', cycleYear = '2026-2027'
                   Assam University Silchar — NCC Caretaker Unit
                 </h3>
                 <h4 style={{ margin: '6px 0 0', textDecoration: 'underline', fontSize: '1.05rem' }}>
-                  BATTALION ORDER: PROMULGATION OF CADET APPOINTMENTS &amp; RANKS (2ND-YEAR)
+                  BATTALION ORDER: CADET APPOINTMENTS &amp; RANKS (2ND-YEAR)
                 </h4>
                 <p style={{ margin: '4px 0 0', fontSize: '0.9rem' }}>
-                  Training Cycle: {cycleYear} • Promulgation Date: {new Date().toLocaleDateString('en-GB')}
+                  Training Cycle: {cycleYear} • Order Date: {formatDateIST(new Date())}
                 </p>
               </div>
 
@@ -1421,6 +1476,170 @@ export default function RankSelectionTab({ unit = '3AB', cycleYear = '2026-2027'
           </div>
         </div>
       )}
+
+      {/* Reusable Confirm Save Ranks Modal (SD | SW Summary + Email Option) */}
+      {rankConfirmModal && (() => {
+        const sdRows = confirmPreviewRows.filter((r) => r.gender === 'SD');
+        const swRows = confirmPreviewRows.filter((r) => r.gender === 'SW');
+        const renderWingList = (wingLabel, rows) => (
+          <div
+            style={{
+              border: '1px solid #e2e8f0',
+              borderRadius: '8px',
+              overflow: 'hidden',
+              background: '#ffffff',
+            }}
+          >
+            <div
+              style={{
+                background: '#f1f5f9',
+                padding: '7px 12px',
+                fontSize: '0.82rem',
+                fontWeight: 700,
+                color: 'var(--navy, #1a237e)',
+                borderBottom: '1px solid #e2e8f0',
+              }}
+            >
+              {wingLabel}
+            </div>
+            {rows.length === 0 ? (
+              <div style={{ padding: '12px', fontSize: '0.82rem', color: '#94a3b8', textAlign: 'center' }}>
+                None allotted
+              </div>
+            ) : (
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.82rem' }}>
+                <thead>
+                  <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
+                    <th style={{ textAlign: 'left', padding: '6px 10px', color: '#475569', fontWeight: 600 }}>Name</th>
+                    <th style={{ textAlign: 'right', padding: '6px 10px', color: '#475569', fontWeight: 600 }}>Rank</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r) => (
+                    <tr key={r.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                      <td style={{ padding: '6px 10px', color: '#0f172a', fontWeight: 500 }}>{r.name}</td>
+                      <td style={{ padding: '6px 10px', textAlign: 'right', fontWeight: 700, color: 'var(--navy, #1a237e)' }}>{r.rank}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        );
+
+        return (
+          <div
+            className="modal-overlay"
+            style={{
+              position: 'fixed',
+              inset: 0,
+              background: 'rgba(15, 23, 42, 0.5)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              zIndex: 1000,
+              padding: '16px',
+            }}
+            onClick={() => !promulgating && setRankConfirmModal(null)}
+          >
+            <div
+              style={{
+                background: '#ffffff',
+                borderRadius: '10px',
+                maxWidth: '580px',
+                width: '100%',
+                boxShadow: '0 20px 35px rgba(15, 23, 42, 0.2)',
+                overflow: 'hidden',
+              }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div style={{ padding: '16px 20px', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <h3 style={{ margin: 0, fontSize: '1.05rem', color: 'var(--navy, #1a237e)' }}>
+                  Save Ranks ({rankConfirmModal === '2nd' ? '2nd Year' : '3rd Year'})
+                </h3>
+                <button
+                  type="button"
+                  disabled={promulgating}
+                  onClick={() => setRankConfirmModal(null)}
+                  style={{ background: 'none', border: 'none', fontSize: '1.1rem', cursor: 'pointer', color: '#64748b' }}
+                  aria-label="Close"
+                >
+                  ✕
+                </button>
+              </div>
+              <div style={{ padding: '18px 20px', fontSize: '0.9rem', color: '#334155', lineHeight: 1.5 }}>
+                {confirmPreviewLoading ? (
+                  <p style={{ margin: '0 0 14px', textAlign: 'center', color: '#64748b', fontSize: '0.85rem' }}>
+                    Loading rank summary…
+                  </p>
+                ) : (
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+                      gap: '12px',
+                      marginBottom: '16px',
+                    }}
+                  >
+                    {renderWingList('SD', sdRows)}
+                    {renderWingList('SW', swRows)}
+                  </div>
+                )}
+
+                <label
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    fontSize: '0.85rem',
+                    color: '#1e293b',
+                    background: '#f8fafc',
+                    border: '1px solid #cbd5e1',
+                    borderRadius: '6px',
+                    padding: '9px 12px',
+                    cursor: 'pointer',
+                    marginBottom: '18px',
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={notifyPromotedByEmail}
+                    onChange={(e) => setNotifyPromotedByEmail(e.target.checked)}
+                  />
+                  <span>Also notify promoted cadets by email</span>
+                </label>
+
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+                  <button
+                    type="button"
+                    disabled={promulgating}
+                    onClick={() => setRankConfirmModal(null)}
+                    style={{
+                      padding: '8px 14px',
+                      borderRadius: '6px',
+                      border: '1px solid #cbd5e1',
+                      background: '#ffffff',
+                      color: '#334155',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={promulgating || confirmPreviewLoading}
+                    onClick={rankConfirmModal === '2nd' ? executeSaveSecondYearRanks : executeSaveThirdYearRanks}
+                    className="btn-promulgate-gazette"
+                  >
+                    {promulgating ? 'Saving…' : 'Save Ranks'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

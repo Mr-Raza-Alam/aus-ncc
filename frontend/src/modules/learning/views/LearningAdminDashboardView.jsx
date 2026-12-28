@@ -1,7 +1,59 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { learningApi } from '../services/learningApi';
+import Pagination from '../../../components/Pagination/Pagination';
 import { useUrlTab } from '../../../shared/utils/navigation';
+import { formatDateIST, formatTimeIST, getTodayISTIso } from '../../../shared/utils/dateTime';
 import './LearningAdminDashboardView.css';
+
+const PAGE_SIZE = 10;
+
+function EditIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 20h9" />
+      <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z" />
+    </svg>
+  );
+}
+
+function TrashIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3 6h18" />
+      <path d="M8 6V4h8v2" />
+      <path d="M19 6l-1 14H6L5 6" />
+    </svg>
+  );
+}
+
+const iconBtnStyle = {
+  background: 'transparent',
+  border: 'none',
+  padding: '6px',
+  borderRadius: '6px',
+  cursor: 'pointer',
+  color: '#64748b',
+  display: 'inline-flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+};
+
+const flatTableWrapStyle = {
+  background: '#ffffff',
+  border: '1px solid #e2e8f0',
+  borderRadius: '10px',
+  overflow: 'hidden',
+};
+
+const flatToolbarStyle = {
+  padding: '14px 16px',
+  borderBottom: '1px solid #e2e8f0',
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  gap: '10px',
+};
 
 // ─── Constants & Official NCC Taxonomy (19 Subjects: 13 Common + 6 Specialised) ─
 const NCC_COMMON_SUBJECTS = [
@@ -121,7 +173,7 @@ function Toggle({ checked, onChange }) {
 // ═══════════════════════════════════════════════════════════════════════════════
 //  TAB 1 — Syllabus & Study Resources
 // ═══════════════════════════════════════════════════════════════════════════════
-function ResourcesTab({ onBanner }) {
+function ResourcesTab({ onBanner, onChanged = () => {} }) {
   const [resources, setResources] = useState([]);
   const [syllabusSubjects, setSyllabusSubjects] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -164,9 +216,11 @@ function ResourcesTab({ onBanner }) {
   const [customTopicForm, setCustomTopicForm] = useState({ title: '', targetYear: 'All Years', file: null });
   const [savingCustom, setSavingCustom] = useState(false);
 
-  // Clear Subject Confirmation Modal
+  // Clear Subject / Delete Confirm Modal state
   const [clearTargetSubj, setClearTargetSubj] = useState(null);
   const [clearingSubj, setClearingSubj] = useState(false);
+  const [confirmAction, setConfirmAction] = useState(null); // { title, message, label, onConfirm }
+  const [confirmBusy, setConfirmBusy] = useState(false);
 
   useEffect(() => {
     if (!filterOpen) return undefined;
@@ -210,13 +264,18 @@ function ResourcesTab({ onBanner }) {
 
   const activeSubject = syllabusSubjects.find((s) => s.subjectCode === activeSubjectCode) || null;
 
-  const handleDelete = async (id, title) => {
-    if (!window.confirm(`Delete "${title || 'this resource'}"?`)) return;
-    try {
-      await learningApi.deleteResource(id);
-      onBanner('success', 'Resource deleted successfully.');
-      load();
-    } catch (err) { onBanner('error', err.message); }
+  const handleDelete = (id, title) => {
+    setConfirmAction({
+      title: 'Delete Syllabus PDF',
+      message: `Remove "${title || 'this resource'}"?`,
+      label: 'Delete',
+      onConfirm: async () => {
+        await learningApi.deleteResource(id);
+        onBanner('success', 'Resource deleted.');
+        load();
+        onChanged();
+      },
+    });
   };
 
   const openSyllabusModal = (cert = 'B', year = '2', label = 'B-Certificate (2nd Year)') => {
@@ -303,6 +362,7 @@ function ResourcesTab({ onBanner }) {
       setSelectedFile(null);
       setForm(EMPTY_FORM);
       load();
+      onChanged();
     } catch (err) {
       onBanner('error', err.message);
     } finally {
@@ -370,18 +430,23 @@ function ResourcesTab({ onBanner }) {
     }
   };
 
-  const handleRemoveTopicFile = async (subj, topic) => {
-    if (!window.confirm(`Remove "${topic.fileName || topic.title}" from Cloudflare R2 and this slot?`)) return;
-    setUploadingSlotCode(topic.topicCode);
-    try {
-      await learningApi.removeTopicFile(subj.subjectCode, topic.topicCode);
-      onBanner('success', 'PDF removed from Cloudflare R2 and slot cleared.');
-      load();
-    } catch (err) {
-      onBanner('error', err.message);
-    } finally {
-      setUploadingSlotCode(null);
-    }
+  const handleRemoveTopicFile = (subj, topic) => {
+    setConfirmAction({
+      title: 'Remove Topic PDF',
+      message: `Remove "${topic.fileName || topic.title}" from storage and clear this slot?`,
+      label: 'Remove',
+      onConfirm: async () => {
+        setUploadingSlotCode(topic.topicCode);
+        try {
+          await learningApi.removeTopicFile(subj.subjectCode, topic.topicCode);
+          onBanner('success', 'PDF removed and slot cleared.');
+          load();
+          onChanged();
+        } finally {
+          setUploadingSlotCode(null);
+        }
+      },
+    });
   };
 
   const handleCustomTopicSubmit = async (e) => {
@@ -455,7 +520,7 @@ function ResourcesTab({ onBanner }) {
           <div className="master-syllabus-title-wrap">
             <span className="master-syllabus-badge">Army Wing Curriculum</span>
             <div>
-              <h3 className="master-syllabus-heading">📜 Official DG NCC Revised Syllabus</h3>
+              <h3 className="master-syllabus-heading">Official DG NCC Syllabus</h3>
               <p className="master-syllabus-subtitle">
                 Official syllabus breakdown for 3 Assam Bn NCC (SD) & 62 Assam Girls Bn NCC (SW).
               </p>
@@ -592,7 +657,7 @@ function ResourcesTab({ onBanner }) {
       {/* ── 2. 19-Subject Curriculum Repository Table + Filter Popover ───── */}
       <div className="tab-section-header" style={{ marginTop: 10 }}>
         <div>
-          <h3 className="tab-section-title">📚 Subject Study Materials (19 DG NCC Subjects)</h3>
+          <h3 className="tab-section-title">Subject Study Materials (19 DG NCC Subjects)</h3>
           <p style={{ margin: '2px 0 0', fontSize: '0.82rem', color: '#64748b' }}>
             Shared across 3 Assam Bn &amp; 62 Assam Bn. Manage topic-wise PDFs or generate Sarthi AI MCQs directly from uploaded notes.
           </p>
@@ -931,6 +996,37 @@ function ResourcesTab({ onBanner }) {
         </Modal>
       )}
 
+      {confirmAction && (
+        <Modal title={confirmAction.title} onClose={() => setConfirmAction(null)}>
+          <p style={{ fontSize: '0.9rem', color: '#334155', lineHeight: 1.5 }}>
+            {confirmAction.message}
+          </p>
+          <div className="modal-footer">
+            <button type="button" className="btn-secondary" disabled={confirmBusy} onClick={() => setConfirmAction(null)}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="btn-danger"
+              disabled={confirmBusy}
+              onClick={async () => {
+                setConfirmBusy(true);
+                try {
+                  await confirmAction.onConfirm();
+                  setConfirmAction(null);
+                } catch (err) {
+                  onBanner('error', err.message);
+                } finally {
+                  setConfirmBusy(false);
+                }
+              }}
+            >
+              {confirmBusy ? 'Removing…' : confirmAction.label}
+            </button>
+          </div>
+        </Modal>
+      )}
+
       {/* ── 5. Master Syllabus Upload Modal ──────────────────────────────── */}
       {showUploadModal && (
         <Modal
@@ -1051,7 +1147,7 @@ function ResourcesTab({ onBanner }) {
                 ) : saving ? (
                   <><Spinner sm /> Saving…</>
                 ) : (
-                  '📜 Publish Official Syllabus'
+                  'Publish Official Syllabus'
                 )}
               </button>
             </div>
@@ -1092,12 +1188,15 @@ function parseQuestionsCSV(text) {
   return questions;
 }
 
-function QuestionBankTab({ onBanner }) {
+function QuestionBankTab({ onBanner, onChanged = () => {} }) {
   const [questions, setQuestions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [filterSubject, setFilterSubject] = useState('All');
   const [filterDiff, setFilterDiff] = useState('All');
+  const [qPage, setQPage] = useState(1);
+  const [deleteTargetQ, setDeleteTargetQ] = useState(null);
+  const [deletingQ, setDeletingQ] = useState(false);
   const [showManual, setShowManual] = useState(false);
   const [showBulk, setShowBulk] = useState(false);
   const [showAI, setShowAI] = useState(false);
@@ -1199,7 +1298,7 @@ function QuestionBankTab({ onBanner }) {
         subjectCode: filterSubject !== 'All' ? filterSubject : undefined,
         difficulty: filterDiff !== 'All' ? filterDiff.toLowerCase() : undefined,
         search: search.trim() || undefined,
-        limit: 100,
+        limit: 500,
       });
       setQuestions(safeArray(data, 'questions'));
     } catch (err) { onBanner('error', err.message); }
@@ -1207,6 +1306,12 @@ function QuestionBankTab({ onBanner }) {
   }, [filterSubject, filterDiff, search, onBanner]);
 
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { setQPage(1); }, [filterSubject, filterDiff, search]);
+
+  const pagedQuestions = useMemo(() => {
+    const start = (qPage - 1) * PAGE_SIZE;
+    return questions.slice(start, start + PAGE_SIZE);
+  }, [questions, qPage]);
 
   const openEdit = (q) => {
     setEditQ(q);
@@ -1237,13 +1342,30 @@ function QuestionBankTab({ onBanner }) {
     setShowManual(true);
   };
 
-  const handleDelete = async (id) => {
-    if (!window.confirm('Delete this question?')) return;
+  const handleDelete = (q) => {
+    setDeleteTargetQ({
+      _id: q._id,
+      label: q.questionText || 'this question',
+      fromRedundancy: false,
+    });
+  };
+
+  const handleConfirmDeleteQ = async () => {
+    if (!deleteTargetQ) return;
+    setDeletingQ(true);
     try {
-      await learningApi.deleteQuestion(id);
+      await learningApi.deleteQuestion(deleteTargetQ._id);
       onBanner('success', 'Question deleted.');
+      const refreshRedundancy = deleteTargetQ.fromRedundancy;
+      setDeleteTargetQ(null);
       load();
-    } catch (err) { onBanner('error', err.message); }
+      onChanged();
+      if (refreshRedundancy) openRedundancyModal();
+    } catch (err) {
+      onBanner('error', err.message);
+    } finally {
+      setDeletingQ(false);
+    }
   };
 
   const handleSaveQuestion = async (e) => {
@@ -1260,7 +1382,7 @@ function QuestionBankTab({ onBanner }) {
       correctOption: form.correctAnswer,
       explanation: form.explanation,
       subjectName: form.subject,
-      subjectCode: ALL_NCC_SUBJECTS.find(s => s.name === form.subject)?.code || 'NCC_GEN',
+      subjectCode: ALL_NCC_SUBJECTS.find(s => s.name === form.subject)?.code || 'N',
       difficulty: form.difficulty.toLowerCase(),
       marks: Number(form.marks),
       targetCert: form.targetCert,
@@ -1277,6 +1399,7 @@ function QuestionBankTab({ onBanner }) {
       setEditQ(null);
       setForm(EMPTY_Q_FORM);
       load();
+      onChanged();
     } catch (err) { onBanner('error', err.message); }
     finally { setSaving(false); }
   };
@@ -1324,6 +1447,7 @@ function QuestionBankTab({ onBanner }) {
       setAiResults([]);
       setAiSelectedIdx([]);
       load();
+      onChanged();
     } catch (err) {
       onBanner('error', err.message);
     } finally {
@@ -1341,7 +1465,7 @@ function QuestionBankTab({ onBanner }) {
         optionC: '30 rounds/min',
         optionD: '60 rounds/min',
         correctAnswer: 'B',
-        subject: 'Weapon Training (WT)',
+        subject: 'Weapon Training',
         difficulty: 'Medium',
         marks: 1,
         explanation: 'Normal rate of fire is 20 rounds per minute, rapid rate is 60 rounds per minute.',
@@ -1353,7 +1477,7 @@ function QuestionBankTab({ onBanner }) {
         optionC: '6 inches × 2 inches',
         optionD: '8 inches × 3 inches',
         correctAnswer: 'C',
-        subject: 'Map Reading (MR)',
+        subject: 'Map Reading',
         difficulty: 'Medium',
         marks: 1,
         explanation: "Standard military Service Protractor Mark IV 'A' measures 6 inches by 2 inches.",
@@ -1369,8 +1493,8 @@ function QuestionBankTab({ onBanner }) {
 
   const downloadSampleCSV = () => {
     const csvContent = 'questionText,optionA,optionB,optionC,optionD,correctAnswer,subject,difficulty,marks,explanation\n' +
-      '"What is the normal rate of fire of 7.62mm SLR?","10 rounds/min","20 rounds/min","30 rounds/min","60 rounds/min","B","Weapon Training (WT)","Medium",1,"Normal rate is 20 rds/min."\n' +
-      '"What are the dimensions of Service Protractor Mark IV \'A\'?","4x1 in","5x1.5 in","6x2 in","8x3 in","C","Map Reading (MR)","Medium",1,"Measures 6 inches by 2 inches."';
+      '"What is the normal rate of fire of 7.62mm SLR?","10 rounds/min","20 rounds/min","30 rounds/min","60 rounds/min","B","Weapon Training","Medium",1,"Normal rate is 20 rds/min."\n' +
+      '"What are the dimensions of Service Protractor Mark IV \'A\'?","4x1 in","5x1.5 in","6x2 in","8x3 in","C","Map Reading","Medium",1,"Measures 6 inches by 2 inches."';
     const blob = new Blob([csvContent], { type: 'text/csv' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -1418,6 +1542,7 @@ function QuestionBankTab({ onBanner }) {
       setBulkInput('');
       setBulkFile(null);
       load();
+      onChanged();
     } catch (err) {
       onBanner('error', err.message || 'Bulk import failed. Please verify syntax.');
     } finally {
@@ -1504,7 +1629,6 @@ function QuestionBankTab({ onBanner }) {
                   setShowManual(true);
                 }}
               >
-                <span>➕</span>
                 <span>Add Single MCQ</span>
               </button>
               <button
@@ -1516,7 +1640,6 @@ function QuestionBankTab({ onBanner }) {
                   setShowBulk(true);
                 }}
               >
-                <span>📁</span>
                 <span>Bulk Import (CSV / JSON)</span>
               </button>
               <button
@@ -1528,7 +1651,6 @@ function QuestionBankTab({ onBanner }) {
                   openAIModal();
                 }}
               >
-                <span>⚡</span>
                 <span>Draft via Sarthi AI</span>
               </button>
               <button
@@ -1540,7 +1662,6 @@ function QuestionBankTab({ onBanner }) {
                   openRedundancyModal();
                 }}
               >
-                <span>🔍</span>
                 <span>Check Redundancy</span>
               </button>
             </div>
@@ -1561,59 +1682,68 @@ function QuestionBankTab({ onBanner }) {
           </div>
         </div>
       ) : (
-        <div className="qbank-table-wrap">
-          <table className="qbank-table">
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>Question</th>
-                <th>Ans</th>
-                <th>Marks</th>
-                <th>Cert</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {questions.map((q, i) => (
-                <tr key={q._id}>
-                  <td style={{ color: '#94a3b8', fontSize: '0.78rem' }}>{i + 1}</td>
-                  <td>
-                    <div className="q-preview">{q.questionText}</div>
-                    {q.resourceTitle && (
-                      <div style={{ fontSize: '0.72rem', color: 'var(--navy, #1a237e)', marginTop: '2px', fontWeight: 600 }}>
-                        📖 From: {q.resourceTitle}
-                      </div>
-                    )}
-                  </td>
-                  <td><span className="badge badge-green">{q.correctOption || q.correctAnswer}</span></td>
-                  <td style={{ fontWeight: 700 }}>{q.marks || 1}</td>
-                  <td>{certBadge(q.targetCert || 'All')}</td>
-                  <td>
-                    <div className="action-cell">
-                      <button
-                        type="button"
-                        className="btn-icon-plain"
-                        onClick={() => openEdit(q)}
-                        title="Edit Question"
-                        aria-label="Edit Question"
-                      >
-                        ✏️
-                      </button>
-                      <button
-                        type="button"
-                        className="btn-icon-plain"
-                        onClick={() => handleDelete(q._id)}
-                        title="Delete Question"
-                        aria-label="Delete Question"
-                      >
-                        🗑️
-                      </button>
-                    </div>
-                  </td>
+        <div style={flatTableWrapStyle}>
+          <div style={{ overflowX: 'auto' }}>
+            <table className="qbank-table" style={{ margin: 0 }}>
+              <thead>
+                <tr>
+                  <th style={{ width: 52 }}>#</th>
+                  <th>Question</th>
+                  <th style={{ width: 72 }}>Ans</th>
+                  <th style={{ width: 110 }}>Difficulty</th>
+                  <th style={{ width: 72 }}>Marks</th>
+                  <th style={{ width: 96, textAlign: 'right' }}>Action</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {pagedQuestions.map((q, i) => {
+                  const diffLabel = q.difficulty
+                    ? q.difficulty.charAt(0).toUpperCase() + q.difficulty.slice(1).toLowerCase()
+                    : 'Medium';
+                  return (
+                    <tr key={q._id}>
+                      <td style={{ color: '#94a3b8', fontSize: '0.8rem' }}>{(qPage - 1) * PAGE_SIZE + i + 1}</td>
+                      <td>
+                        <div className="q-preview">{q.questionText}</div>
+                        <div style={{ fontSize: '0.74rem', color: '#64748b', marginTop: 2 }}>
+                          {q.subjectName || q.subjectCode || 'NCC'}
+                        </div>
+                      </td>
+                      <td><span className="badge badge-green">{q.correctOption || q.correctAnswer}</span></td>
+                      <td>{difficultyBadge(diffLabel)}</td>
+                      <td style={{ fontWeight: 700 }}>{q.marks || 1}</td>
+                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                        <button
+                          type="button"
+                          style={iconBtnStyle}
+                          onClick={() => openEdit(q)}
+                          title="Edit Question"
+                          aria-label="Edit Question"
+                        >
+                          <EditIcon />
+                        </button>
+                        <button
+                          type="button"
+                          style={{ ...iconBtnStyle, color: '#dc2626' }}
+                          onClick={() => handleDelete(q)}
+                          title="Delete Question"
+                          aria-label="Delete Question"
+                        >
+                          <TrashIcon />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <Pagination
+            currentPage={qPage}
+            totalItems={questions.length}
+            pageSize={PAGE_SIZE}
+            onPageChange={setQPage}
+          />
         </div>
       )}
 
@@ -1978,11 +2108,13 @@ function QuestionBankTab({ onBanner }) {
                           type="button"
                           className="btn-danger"
                           style={{ padding: '3px 8px', fontSize: '0.74rem', flexShrink: 0 }}
-                          onClick={async () => {
-                            await learningApi.deleteQuestion(p.questionB._id);
-                            openRedundancyModal();
-                            load();
-                          }}>
+                          onClick={() =>
+                            setDeleteTargetQ({
+                              _id: p.questionB._id,
+                              label: p.questionB.questionText,
+                              fromRedundancy: true,
+                            })
+                          }>
                           Delete B
                         </button>
                       </div>
@@ -2001,6 +2133,25 @@ function QuestionBankTab({ onBanner }) {
           </div>
         </Modal>
       )}
+      {/* ── 5. Delete Question Confirmation Modal ── */}
+      {deleteTargetQ && (
+        <Modal title="Delete Question" onClose={() => setDeleteTargetQ(null)}>
+          <p style={{ fontSize: '0.88rem', color: '#334155', lineHeight: 1.5, marginTop: 0 }}>
+            Remove this question from the Question Bank?
+          </p>
+          <div style={{ fontSize: '0.84rem', color: '#0f172a', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 6, padding: '10px 12px', marginBottom: 14 }}>
+            {deleteTargetQ.label}
+          </div>
+          <div className="modal-footer">
+            <button type="button" className="btn-secondary" disabled={deletingQ} onClick={() => setDeleteTargetQ(null)}>
+              Cancel
+            </button>
+            <button type="button" className="btn-danger" disabled={deletingQ} onClick={handleConfirmDeleteQ}>
+              {deletingQ ? 'Deleting…' : 'Delete Question'}
+            </button>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }
@@ -2010,39 +2161,39 @@ function QuestionBankTab({ onBanner }) {
 // ═══════════════════════════════════════════════════════════════════════════════
 const CLUSTER_PRESETS = [
   {
-    label: '⚡ Drill & Weaponry',
-    codes: ['DRILL', 'WEAPON', 'FC_BC'],
+    label: 'Drill & Weaponry',
+    codes: ['D', 'WT', 'FCBC'],
     desc: 'Foot Drill, WT & Field Craft',
   },
   {
-    label: '🧭 Tactical & Field Ops',
-    codes: ['MAP_READING', 'INF_WEAPONS', 'MIL_HISTORY'],
+    label: 'Tactical & Field Ops',
+    codes: ['MR', 'INF', 'MH'],
     desc: 'Map Reading, Weapons & Military History',
   },
   {
-    label: '🎖️ Leadership & General',
-    codes: ['NCC_GEN', 'NAT_INT', 'LEAD', 'DISASTER'],
+    label: 'Leadership & General',
+    codes: ['N', 'NI', 'LD', 'DM'],
     desc: 'NCC General, Leadership, Integration & Disaster',
   },
   {
-    label: '🏥 Social & Health',
-    codes: ['HEALTH', 'SOCIAL', 'ADVENTURE', 'ENVIR'],
+    label: 'Social & Health',
+    codes: ['HH', 'SS', 'ADV', 'E'],
     desc: 'Health, Community, Adventure & Environment',
   },
 ];
 
 const EMPTY_TEST_FORM = {
-  title: 'B-Certificate Assessment Test: Weapon Training (WT)',
+  title: 'Weapon Training',
   type: 'unit_test', // 'mock' (self-paced) | 'unit_test' (scheduled official)
   targetBatch: '2', // 'all' | '1' | '2' | '3'
   targetYear: '2',
   targetCert: 'B',
   scopeMode: 'single', // 'single' | 'cluster' | 'full'
-  selectedSubjects: ['WEAPON'], // selected subjects
-  subjectScope: 'WEAPON', // 'all' | 'cluster' | single subjectCode
+  selectedSubjects: ['WT'], // selected subjects
+  subjectScope: 'WT', // 'all' | 'cluster' | single subjectCode
   duration: 45,
   passPercent: 50,
-  examDate: new Date().toISOString().slice(0, 10),
+  examDate: getTodayISTIso(),
   startTime: '10:00',
   endTime: '11:00',
   startDate: '',
@@ -2058,16 +2209,13 @@ const EMPTY_TEST_FORM = {
 };
 
 function generateTestSuggestedTitle(type, targetBatch, scopeMode = 'cluster', selectedSubjects = [], singleSubjectCode = 'all') {
-  const batchLabel = targetBatch === '3' ? 'C-Certificate' : targetBatch === '2' ? 'B-Certificate' : targetBatch === '1' ? '1st Year' : 'General NCC';
-  const typeLabel = type === 'mock' ? 'Mock Test' : 'Assessment Test';
-
   if (scopeMode === 'full') {
-    return `${batchLabel} Full Syllabus ${typeLabel}`;
+    return 'Full Syllabus';
   }
 
   if (scopeMode === 'cluster') {
     if (!selectedSubjects || selectedSubjects.length === 0) {
-      return `${batchLabel} Modular Cluster ${typeLabel}`;
+      return 'Subject Cluster';
     }
     const names = selectedSubjects
       .map(code => {
@@ -2077,20 +2225,62 @@ function generateTestSuggestedTitle(type, targetBatch, scopeMode = 'cluster', se
       .filter(Boolean);
 
     if (names.length <= 3) {
-      return `${batchLabel} ${typeLabel}: ${names.join(' & ')}`;
+      return names.join(' & ');
     }
-    return `${batchLabel} Modular Cluster (${names.length} Subjects) ${typeLabel}`;
+    return `${names.length}-Subject Cluster`;
   }
 
-  // Single subject
   const subjObj = ALL_NCC_SUBJECTS.find(s => s.code === singleSubjectCode);
-  const subjName = subjObj ? subjObj.name.split(' (')[0] : (singleSubjectCode || 'Subject');
-  return `${batchLabel} ${subjName} ${typeLabel}`;
+  return subjObj ? subjObj.name.split(' (')[0] : (singleSubjectCode || 'Subject');
 }
 
-function TestsTab({ onBanner }) {
+function getTestDisplay(t) {
+  const isCluster = Array.isArray(t.subjectCodes) && t.subjectCodes.length > 1;
+  const isSingle = Boolean(t.subjectCode && t.subjectCode !== 'all' && !isCluster);
+
+  let title = String(t.title || '').trim();
+  // Clean legacy auto-generated titles that repeat Batch/Type columns
+  const cleaned = title
+    .replace(/^(?:B-Certificate|C-Certificate|1st Year|General NCC)\s+/i, '')
+    .replace(/\s+(?:Mock Test|Assessment Test)$/i, '')
+    .replace(/^Modular\s+Cluster\s*\((\d+)\s*Subjects?\)$/i, '$1-Subject Cluster')
+    .replace(/^(?:Mock Test|Assessment Test):\s*/i, '')
+    .trim();
+  if (cleaned) title = cleaned;
+
+  let subline = '';
+  if (isCluster) {
+    subline = t.subjectCodes.join(', ');
+  } else if (isSingle) {
+    const sName = t.subjectName || t.subjectCode || '';
+    if (sName && sName.toLowerCase() !== title.toLowerCase()) {
+      subline = sName;
+    }
+  } else {
+    subline = '19 Subjects';
+  }
+  return { title: title || 'NCC Test', subline };
+}
+
+function getTestBatchLabel(targetYear) {
+  if (targetYear === '1') return '1st Year';
+  if (targetYear === '2') return '2nd Year';
+  if (targetYear === '3') return '3rd Year';
+  return 'All';
+}
+
+function TestsTab({ onBanner, onChanged = () => {} }) {
   const [tests, setTests] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [testSearch, setTestSearch] = useState('');
+  const [testTypeFilter, setTestTypeFilter] = useState('all');
+  const [testStatusFilter, setTestStatusFilter] = useState('all');
+  const [testPage, setTestPage] = useState(1);
+  const [deleteTargetTest, setDeleteTargetTest] = useState(null);
+  const [deletingTest, setDeletingTest] = useState(false);
+  const [publishingTestId, setPublishingTestId] = useState(null);
+  const [publishConfirm, setPublishConfirm] = useState(null); // { mode: 'quick' | 'form', summary, test? }
+  const [questionsDirty, setQuestionsDirty] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
   const [editTest, setEditTest] = useState(null);
   const [form, setForm] = useState(EMPTY_TEST_FORM);
@@ -2120,9 +2310,31 @@ function TestsTab({ onBanner }) {
   }, [onBanner]);
 
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { setTestPage(1); }, [testSearch, testTypeFilter, testStatusFilter]);
+
+  const filteredTests = useMemo(() => {
+    const q = testSearch.trim().toLowerCase();
+    return tests.filter((t) => {
+      const isMock = t.type === 'mock' || t.type === 'mock_test';
+      if (testTypeFilter === 'mock' && !isMock) return false;
+      if (testTypeFilter === 'unit_test' && isMock) return false;
+      if (testStatusFilter !== 'all' && t.status !== testStatusFilter) return false;
+      if (q) {
+        const hay = `${t.title || ''} ${t.subjectName || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [tests, testSearch, testTypeFilter, testStatusFilter]);
+
+  const pagedTests = useMemo(() => {
+    const start = (testPage - 1) * PAGE_SIZE;
+    return filteredTests.slice(start, start + PAGE_SIZE);
+  }, [filteredTests, testPage]);
 
   const openCreate = () => {
     setEditTest(null);
+    setQuestionsDirty(true);
     setForm(EMPTY_TEST_FORM);
     setSelectedQIds([]);
     setDifficultyMix({ easy: 40, medium: 40, hard: 20 });
@@ -2137,6 +2349,7 @@ function TestsTab({ onBanner }) {
 
   const openEdit = (t) => {
     setEditTest(t);
+    setQuestionsDirty(false);
     setShowClusterPicker(false);
     const yr = t.targetYear || '2';
     const isCluster = (t.subjectCodes && t.subjectCodes.length > 1) || t.scopeMode === 'cluster';
@@ -2144,7 +2357,7 @@ function TestsTab({ onBanner }) {
     const scopeMode = isSingle ? 'single' : (isCluster ? 'cluster' : 'full');
     const selectedSubjects = t.subjectCodes && t.subjectCodes.length > 0
       ? t.subjectCodes
-      : (isSingle ? [t.subjectCode || 'WEAPON'] : ['DRILL', 'WEAPON', 'FC_BC']);
+      : (isSingle ? [t.subjectCode || 'WT'] : ['D', 'WT', 'FCBC']);
 
     const startISO = t.schedule?.startDate ? new Date(t.schedule.startDate).toISOString() : (t.startDate || '');
     const endISO = t.schedule?.endDate ? new Date(t.schedule.endDate).toISOString() : (t.endDate || '');
@@ -2189,27 +2402,107 @@ function TestsTab({ onBanner }) {
     } catch (err) { onBanner('error', err.message); }
   };
 
-  const handleDelete = async (id, title) => {
-    if (!window.confirm(`Delete "${title || 'this test'}" and its submissions?`)) return;
+  const handleConfirmDeleteTest = async () => {
+    if (!deleteTargetTest) return;
+    setDeletingTest(true);
     try {
-      await learningApi.deleteTest(id);
+      await learningApi.deleteTest(deleteTargetTest._id);
       onBanner('success', 'Test deleted.');
+      setDeleteTargetTest(null);
       load();
-    } catch (err) { onBanner('error', err.message); }
+      onChanged();
+    } catch (err) {
+      onBanner('error', err.message);
+    } finally {
+      setDeletingTest(false);
+    }
+  };
+
+  const openPublishConfirmForDraft = (t) => {
+    const isMock = t.type === 'mock' || t.type === 'mock_test';
+    const qCount = t.questions?.length || t.totalMarks || 0;
+    const durMins = t.durationMinutes || t.duration || 45;
+    const { title, subline } = getTestDisplay(t);
+    const scheduleText = !isMock && t.schedule?.startDate
+      ? `${formatDateIST(t.schedule.startDate)}, ${formatTimeIST(t.schedule.startDate)}${t.schedule.endDate ? ` – ${formatTimeIST(t.schedule.endDate)}` : ''}`
+      : isMock
+      ? '24×7 Open'
+      : 'Not scheduled';
+    setPublishConfirm({
+      mode: 'quick',
+      test: t,
+      summary: {
+        title: subline ? `${title} (${subline})` : title,
+        typeBatch: `${isMock ? 'Mock' : 'Assessment'} · ${getTestBatchLabel(t.targetYear)}`,
+        paper: `${qCount} Qs · ${durMins} min`,
+        schedule: scheduleText,
+      },
+    });
+  };
+
+  const handleConfirmPublish = async () => {
+    if (!publishConfirm) return;
+    if (publishConfirm.mode === 'quick' && publishConfirm.test) {
+      const t = publishConfirm.test;
+      setPublishingTestId(t._id);
+      try {
+        await learningApi.updateTest(t._id, { status: 'published' });
+        onBanner('success', `"${t.title}" published.`);
+        setPublishConfirm(null);
+        load();
+        onChanged();
+      } catch (err) {
+        onBanner('error', err.message);
+      } finally {
+        setPublishingTestId(null);
+      }
+      return;
+    }
+    setPublishConfirm(null);
+    await executeSaveTest();
   };
 
   const openGradebook = async (t) => {
     setGradebookTest(t);
     setSubLoading(true);
     try {
-      const data = await learningApi.getTestSubmissions(t._id);
-      setSubmissions(Array.isArray(data) ? data : data.submissions || data.data || []);
+      const res = await learningApi.getTestSubmissions(t._id);
+      const list = res?.data?.submissions || res?.submissions || (Array.isArray(res?.data) ? res.data : []);
+      setSubmissions(list);
     } catch (err) { onBanner('error', err.message); }
     finally { setSubLoading(false); }
   };
 
   const handleSaveTest = async (e) => {
     e.preventDefault();
+    const isPublishingNow = form.status === 'published' && (!editTest || editTest.status !== 'published');
+    if (isPublishingNow) {
+      const isMock = form.type === 'mock';
+      const qCount = form.questionSource === 'ai_generate'
+        ? (aiPreviewSelected.length || Number(form.aiCount) || 15)
+        : form.questionSource === 'csv_import'
+        ? csvQuestions.length
+        : (Number(form.autoCount) || 20);
+      const scheduleText = isMock
+        ? '24×7 Open'
+        : form.examDate
+        ? `${formatDateIST(form.examDate)}, ${formatTimeIST(`${form.examDate}T${form.startTime || '10:00'}:00`)} – ${formatTimeIST(`${form.examDate}T${form.endTime || '11:00'}:00`)}`
+        : 'Not scheduled';
+      setPublishConfirm({
+        mode: 'form',
+        summary: {
+          title: form.title.trim(),
+          typeBatch: `${isMock ? 'Mock' : 'Assessment'} · ${getTestBatchLabel(form.targetYear)}`,
+          paper: `${qCount} Qs · ${Number(form.duration) || 45} min`,
+          schedule: scheduleText,
+        },
+      });
+      return;
+    }
+    await executeSaveTest();
+  };
+
+  const executeSaveTest = async () => {
     setSaving(true);
 
     try {
@@ -2315,6 +2608,7 @@ function TestsTab({ onBanner }) {
         passPercentage: Number(form.passPercent),
         startDate: calculatedStartDate,
         endDate: calculatedEndDate,
+        schedule: calculatedStartDate && calculatedEndDate ? { startDate: calculatedStartDate, endDate: calculatedEndDate } : undefined,
         status: form.status,
         antiCheat: {
           shuffleQuestions: form.shuffleQuestions,
@@ -2322,10 +2616,14 @@ function TestsTab({ onBanner }) {
           maxTabSwitches: Number(form.maxTabSwitches),
           autoSubmitOnExpiry: form.autoSubmitOnExpiry,
         },
-        autoPopulateCount,
-        difficultyMix: form.questionSource === 'bank_auto' ? difficultyMix : undefined,
-        questionIds: finalQuestionIds,
-        questions: finalQuestions,
+        ...(editTest && (editTest.status !== 'draft' || !questionsDirty)
+          ? {}
+          : {
+              autoPopulateCount,
+              difficultyMix: form.questionSource === 'bank_auto' ? difficultyMix : undefined,
+              questionIds: finalQuestionIds,
+              questions: finalQuestions,
+            }),
       };
 
       if (editTest) {
@@ -2333,12 +2631,13 @@ function TestsTab({ onBanner }) {
         onBanner('success', 'Test updated successfully!');
       } else {
         await learningApi.createTest(payload);
-        onBanner('success', form.type === 'mock' ? 'Self-Paced Mock Test published for cadets!' : 'Official Unit Test scheduled under surveillance!');
+        onBanner('success', form.type === 'mock' ? 'Mock test saved.' : 'Assessment test saved.');
       }
 
       setShowCreate(false);
       setEditTest(null);
       load();
+      onChanged();
     } catch (err) {
       onBanner('error', err.message);
     } finally {
@@ -2352,72 +2651,155 @@ function TestsTab({ onBanner }) {
   );
 
   return (
-    <div>
-      <div className="tab-section-header">
-        <div>
-          <h3 className="tab-section-title">⏱️ Mock & Scheduled Tests Manager</h3>
-          <p style={{ margin: '2px 0 0', fontSize: '0.82rem', color: '#64748b' }}>
-            Schedule internal assessments, setup anti-cheat surveillance, and manage cadet gradebooks.
-          </p>
+    <div style={flatTableWrapStyle}>
+      <div style={flatToolbarStyle}>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', flex: 1 }}>
+          <input
+            type="text"
+            className="search-input"
+            style={{ minWidth: 220 }}
+            placeholder="Search test title…"
+            value={testSearch}
+            onChange={(e) => setTestSearch(e.target.value)}
+          />
+          <select
+            className="filter-select"
+            value={testTypeFilter}
+            onChange={(e) => setTestTypeFilter(e.target.value)}
+          >
+            <option value="all">All Types</option>
+            <option value="mock">Mock</option>
+            <option value="unit_test">Assessment</option>
+          </select>
+          <select
+            className="filter-select"
+            value={testStatusFilter}
+            onChange={(e) => setTestStatusFilter(e.target.value)}
+          >
+            <option value="all">All Status</option>
+            <option value="published">Published</option>
+            <option value="draft">Draft</option>
+          </select>
         </div>
-        <button className="btn-primary" onClick={openCreate}>➕ Create Test</button>
+        <button type="button" className="btn-primary" onClick={openCreate}>+ Create Test</button>
       </div>
 
       {loading ? (
         <div className="loading-row"><Spinner /> Loading tests…</div>
-      ) : tests.length === 0 ? (
-        <div className="empty-state">
-          <div className="empty-state-icon">⏱</div>
-          <div className="empty-state-text">No tests created yet under this registry.</div>
+      ) : filteredTests.length === 0 ? (
+        <div style={{ padding: '44px 20px', textAlign: 'center', color: '#64748b' }}>
+          <div style={{ fontWeight: 600, color: '#334155', marginBottom: 4 }}>No tests found</div>
+          <div style={{ fontSize: '0.84rem' }}>Create a mock or assessment test to get started.</div>
         </div>
       ) : (
-        <div className="tests-list">
-          {tests.map(t => (
-            <div key={t._id} className="test-row-card">
-              <div className="test-row-info">
-                <div className="test-row-title">{t.title}</div>
-                <div className="test-row-meta">
-                  <span className={`badge ${t.type === 'mock' || t.type === 'mock_test' ? 'badge-purple' : 'badge-blue'}`}>
-                    {t.type === 'mock' || t.type === 'mock_test' ? '🎯 Mock Test' : '⏱️ Assessment Test'}
-                  </span>
-                  {t.subjectCodes && t.subjectCodes.length > 1 ? (
-                    <span className="badge badge-purple" title={t.subjectName} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                      🎯 Cluster ({t.subjectCodes.length} Subjects)
-                    </span>
-                  ) : t.subjectCode && t.subjectCode !== 'all' ? (
-                    <span className="badge badge-navy">
-                      {t.subjectName || t.subjectCode}
-                    </span>
-                  ) : (
-                    <span className="badge badge-navy">🌐 Full Syllabus</span>
-                  )}
-                  {certBadge(t.targetCert || 'both')}
-                  {t.targetYear && t.targetYear !== 'all' && (
-                    <span className="badge badge-navy">Year {t.targetYear}</span>
-                  )}
-                  <span>📋 {t.questions?.length || t.totalMarks ? `${t.questions?.length || t.totalMarks} Marks` : '50 Marks'}</span>
-                  <span>⏱ {t.durationMinutes || t.duration || 60} mins</span>
-                  {t.type === 'unit_test' && t.schedule?.startDate ? (
-                    <span>📅 {new Date(t.schedule.startDate).toLocaleDateString()}</span>
-                  ) : (
-                    <span style={{ color: '#16a34a', fontWeight: 600 }}>🟢 24x7 Open</span>
-                  )}
-                  {statusBadge(t.status)}
-                </div>
-              </div>
-              <div className="test-row-actions">
-                <button
-                  className="btn-secondary"
-                  style={{ fontSize: '0.78rem', padding: '6px 12px' }}
-                  onClick={() => openGradebook(t)}>
-                  📊 Gradebook
-                </button>
-                <button className="btn-icon" onClick={() => openEdit(t)}>✏ Edit</button>
-                <button className="btn-danger" onClick={() => handleDelete(t._id, t.title)}>🗑</button>
-              </div>
-            </div>
-          ))}
-        </div>
+        <>
+          <div style={{ overflowX: 'auto' }}>
+            <table className="qbank-table" style={{ margin: 0, minWidth: 820 }}>
+              <thead>
+                <tr>
+                  <th style={{ width: 64 }}>S No.</th>
+                  <th>Test</th>
+                  <th style={{ width: 112 }}>Type</th>
+                  <th style={{ width: 96 }}>Batch</th>
+                  <th style={{ width: 132 }}>Paper</th>
+                  <th style={{ width: 165 }}>Schedule</th>
+                  <th style={{ width: 100 }}>Status</th>
+                  <th style={{ width: 170, textAlign: 'right' }}>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pagedTests.map((t, idx) => {
+                  const isMock = t.type === 'mock' || t.type === 'mock_test';
+                  const qCount = t.questions?.length || t.totalMarks || 0;
+                  const durMins = t.durationMinutes || t.duration || 45;
+                  const batchLabel = getTestBatchLabel(t.targetYear);
+                  const { title: displayTitle, subline } = getTestDisplay(t);
+                  const hasSchedule = !isMock && t.schedule?.startDate;
+                  return (
+                    <tr key={t._id}>
+                      <td style={{ color: '#64748b', fontWeight: 600 }}>{(testPage - 1) * PAGE_SIZE + idx + 1}</td>
+                      <td>
+                        <div style={{ fontWeight: 600, color: '#0f172a' }}>{displayTitle}</div>
+                        {subline && (
+                          <div style={{ fontSize: '0.74rem', color: '#64748b', marginTop: 2 }}>{subline}</div>
+                        )}
+                      </td>
+                      <td style={{ whiteSpace: 'nowrap' }}>
+                        <span className={`badge ${isMock ? 'badge-gray' : 'badge-blue'}`}>
+                          {isMock ? 'Mock' : 'Assessment'}
+                        </span>
+                      </td>
+                      <td style={{ whiteSpace: 'nowrap' }}>{batchLabel}</td>
+                      <td style={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+                        {qCount} Qs · {durMins} min
+                      </td>
+                      <td style={{ whiteSpace: 'nowrap', fontSize: '0.8rem' }}>
+                        {hasSchedule ? (
+                          <div>
+                            <div style={{ fontWeight: 500, color: '#0f172a' }}>{formatDateIST(t.schedule.startDate)}</div>
+                            <div style={{ fontSize: '0.72rem', color: '#64748b' }}>
+                              {formatTimeIST(t.schedule.startDate)}
+                              {t.schedule.endDate ? ` – ${formatTimeIST(t.schedule.endDate)}` : ''}
+                            </div>
+                          </div>
+                        ) : isMock && t.status === 'published' ? (
+                          <span style={{ color: '#15803d', fontWeight: 600 }}>24×7 Open</span>
+                        ) : (
+                          <span style={{ color: '#94a3b8' }}>Not published</span>
+                        )}
+                      </td>
+                      <td style={{ whiteSpace: 'nowrap' }}>{statusBadge(t.status)}</td>
+                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                        {t.status !== 'published' ? (
+                          <button
+                            type="button"
+                            className="btn-primary"
+                            style={{ padding: '4px 10px', fontSize: '0.75rem', marginRight: 6 }}
+                            disabled={publishingTestId === t._id}
+                            onClick={() => openPublishConfirmForDraft(t)}
+                          >
+                            {publishingTestId === t._id ? '…' : 'Publish'}
+                          </button>
+                        ) : !isMock ? (
+                          <button
+                            type="button"
+                            className="btn-secondary"
+                            style={{ padding: '4px 10px', fontSize: '0.75rem', marginRight: 6 }}
+                            onClick={() => openGradebook(t)}
+                          >
+                            Results
+                          </button>
+                        ) : null}
+                        <button
+                          type="button"
+                          style={iconBtnStyle}
+                          title="Edit Test"
+                          onClick={() => openEdit(t)}
+                        >
+                          <EditIcon />
+                        </button>
+                        <button
+                          type="button"
+                          style={{ ...iconBtnStyle, color: '#dc2626' }}
+                          title="Delete Test"
+                          onClick={() => setDeleteTargetTest(t)}
+                        >
+                          <TrashIcon />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <Pagination
+            currentPage={testPage}
+            totalItems={filteredTests.length}
+            pageSize={PAGE_SIZE}
+            onPageChange={setTestPage}
+          />
+        </>
       )}
 
       {/* ── Create / Edit Test Modal ─────────────────────────────────────── */}
@@ -2439,10 +2821,10 @@ function TestsTab({ onBanner }) {
                     setForm(prev => ({
                       ...prev,
                       type: 'mock',
-                      title: generateTestSuggestedTitle('mock', prev.targetBatch, prev.subjectScope),
+                      title: generateTestSuggestedTitle('mock', prev.targetBatch, prev.scopeMode, prev.selectedSubjects, prev.subjectScope),
                     }));
                   }}>
-                  🎯 Mock Test
+                  Mock Test
                 </button>
                 <button
                   type="button"
@@ -2451,10 +2833,10 @@ function TestsTab({ onBanner }) {
                     setForm(prev => ({
                       ...prev,
                       type: 'unit_test',
-                      title: generateTestSuggestedTitle('unit_test', prev.targetBatch, prev.subjectScope),
+                      title: generateTestSuggestedTitle('unit_test', prev.targetBatch, prev.scopeMode, prev.selectedSubjects, prev.subjectScope),
                     }));
                   }}>
-                  ⏱️ Assessment Test
+                  Assessment Test
                 </button>
               </div>
             </div>
@@ -2507,7 +2889,7 @@ function TestsTab({ onBanner }) {
                     className={`category-pill${form.scopeMode === 'single' ? ' active' : ''}`}
                     style={{ textAlign: 'center', padding: '9px 12px', fontSize: '0.82rem', borderRadius: 8, border: '1.5px solid', fontWeight: 600 }}
                     onClick={() => {
-                      const singleCode = form.selectedSubjects?.[0] || 'WEAPON';
+                      const singleCode = form.selectedSubjects?.[0] || 'WT';
                       setForm(prev => ({
                         ...prev,
                         scopeMode: 'single',
@@ -2523,7 +2905,7 @@ function TestsTab({ onBanner }) {
                     className={`category-pill${form.scopeMode === 'cluster' ? ' active' : ''}`}
                     style={{ textAlign: 'center', padding: '9px 12px', fontSize: '0.82rem', borderRadius: 8, border: '1.5px solid', fontWeight: 600 }}
                     onClick={() => {
-                      const curSelected = form.selectedSubjects?.length ? form.selectedSubjects : ['WEAPON', 'DRILL'];
+                      const curSelected = form.selectedSubjects?.length ? form.selectedSubjects : ['WT', 'D'];
                       setForm(prev => ({
                         ...prev,
                         scopeMode: 'cluster',
@@ -2725,7 +3107,7 @@ function TestsTab({ onBanner }) {
                 {form.scopeMode === 'full' && (
                   <div style={{ background: '#f0fdf4', border: '1.5px solid #bbf7d0', borderRadius: 8, padding: '12px 16px', fontSize: '0.82rem', color: '#166534', display: 'flex', alignItems: 'center', gap: 10 }}>
                     <span>
-                      <strong>Full Syllabus Board Examination:</strong> Questions will be selected evenly across all 15 Common &amp; Specialised subjects, replicating the official B/C Certificate Directorate Board Examination paper.
+                      <strong>Full Syllabus Board Examination:</strong> Questions will be selected evenly across all 19 Common &amp; Specialised subjects, replicating the official B/C Certificate Directorate Board Examination paper.
                     </span>
                   </div>
                 )}
@@ -2843,72 +3225,78 @@ function TestsTab({ onBanner }) {
             {/* 2. Questions Source Selector */}
             <div style={{ marginTop: 22, borderTop: '1px solid #e2e8f0', paddingTop: 18 }}>
               <div className="form-label" style={{ marginBottom: 10, display: 'block', fontSize: '0.92rem' }}>
-                📋 Questions Source
+                Questions Source
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '10px', marginBottom: 14 }}>
-                <div
-                  className={`category-pill${form.questionSource === 'bank_auto' ? ' active' : ''}`}
-                  style={{ textAlign: 'center', padding: '10px 14px', borderRadius: '8px', cursor: 'pointer' }}
-                  onClick={() => setF('questionSource', 'bank_auto')}>
-                  🎲 Auto-Pick (Bank)
+              {editTest && editTest.status === 'published' ? (
+                <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: '12px 14px', fontSize: '0.84rem', color: '#475569' }}>
+                  Questions are locked after publishing ({editTest.questions?.length || editTest.totalMarks || 0} Qs) so submitted scores stay accurate.
                 </div>
-                <div
-                  className={`category-pill${form.questionSource === 'ai_generate' ? ' active' : ''}`}
-                  style={{ textAlign: 'center', padding: '10px 14px', borderRadius: '8px', cursor: 'pointer' }}
-                  onClick={() => setF('questionSource', 'ai_generate')}>
-                  ⚡ Draft via Sarthi AI
-                </div>
-                <div
-                  className={`category-pill${form.questionSource === 'csv_import' ? ' active' : ''}`}
-                  style={{ textAlign: 'center', padding: '10px 14px', borderRadius: '8px', cursor: 'pointer' }}
-                  onClick={() => setF('questionSource', 'csv_import')}>
-                  📁 Import CSV
-                </div>
-              </div>
+              ) : (
+                <>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '10px', marginBottom: 14 }}>
+                    <div
+                      className={`category-pill${form.questionSource === 'bank_auto' ? ' active' : ''}`}
+                      style={{ textAlign: 'center', padding: '10px 14px', borderRadius: '8px', cursor: 'pointer' }}
+                      onClick={() => { setQuestionsDirty(true); setF('questionSource', 'bank_auto'); }}>
+                      Auto-Pick (Bank)
+                    </div>
+                    <div
+                      className={`category-pill${form.questionSource === 'ai_generate' ? ' active' : ''}`}
+                      style={{ textAlign: 'center', padding: '10px 14px', borderRadius: '8px', cursor: 'pointer' }}
+                      onClick={() => { setQuestionsDirty(true); setF('questionSource', 'ai_generate'); }}>
+                      Draft via Sarthi AI
+                    </div>
+                    <div
+                      className={`category-pill${form.questionSource === 'csv_import' ? ' active' : ''}`}
+                      style={{ textAlign: 'center', padding: '10px 14px', borderRadius: '8px', cursor: 'pointer' }}
+                      onClick={() => { setQuestionsDirty(true); setF('questionSource', 'csv_import'); }}>
+                      Import CSV
+                    </div>
+                  </div>
 
-              {/* Mode A: Auto-Pick (Bank) with 40/40/20 Difficulty Mix */}
-              {form.questionSource === 'bank_auto' && (
-                <div style={{ background: '#f8fafc', padding: '14px 16px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, alignItems: 'flex-end' }}>
-                    <div>
-                      <label className="form-label">Total Questions</label>
-                      <input
-                        className="form-input"
-                        type="number"
-                        min="5"
-                        max="100"
-                        value={form.autoCount}
-                        style={{ maxWidth: 120 }}
-                        onChange={e => setF('autoCount', e.target.value)}
-                      />
-                    </div>
-                    <div>
-                      <label className="form-label">Easy (%)</label>
-                      <input
-                        className="form-input"
-                        type="number"
-                        min="0"
-                        max="100"
-                        style={{ maxWidth: 85 }}
-                        value={difficultyMix.easy}
-                        onChange={e => setDifficultyMix(m => ({ ...m, easy: Number(e.target.value) }))}
-                      />
-                    </div>
-                    <div>
-                      <label className="form-label">Medium (%)</label>
-                      <input
-                        className="form-input"
-                        type="number"
-                        min="0"
-                        max="100"
-                        style={{ maxWidth: 85 }}
-                        value={difficultyMix.medium}
-                        onChange={e => setDifficultyMix(m => ({ ...m, medium: Number(e.target.value) }))}
-                      />
-                    </div>
-                    <div>
-                      <label className="form-label">Hard (%)</label>
+                  {/* Mode A: Auto-Pick (Bank) with 40/40/20 Difficulty Mix */}
+                  {form.questionSource === 'bank_auto' && (
+                    <div style={{ background: '#f8fafc', padding: '14px 16px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, alignItems: 'flex-end' }}>
+                        <div>
+                          <label className="form-label">Total Questions</label>
+                          <input
+                            className="form-input"
+                            type="number"
+                            min="5"
+                            max="100"
+                            value={form.autoCount}
+                            style={{ maxWidth: 120 }}
+                            onChange={e => { setQuestionsDirty(true); setF('autoCount', e.target.value); }}
+                          />
+                        </div>
+                        <div>
+                          <label className="form-label">Easy (%)</label>
+                          <input
+                            className="form-input"
+                            type="number"
+                            min="0"
+                            max="100"
+                            style={{ maxWidth: 85 }}
+                            value={difficultyMix.easy}
+                            onChange={e => { setQuestionsDirty(true); setDifficultyMix(m => ({ ...m, easy: Number(e.target.value) })); }}
+                          />
+                        </div>
+                        <div>
+                          <label className="form-label">Medium (%)</label>
+                          <input
+                            className="form-input"
+                            type="number"
+                            min="0"
+                            max="100"
+                            style={{ maxWidth: 85 }}
+                            value={difficultyMix.medium}
+                            onChange={e => { setQuestionsDirty(true); setDifficultyMix(m => ({ ...m, medium: Number(e.target.value) })); }}
+                          />
+                        </div>
+                        <div>
+                          <label className="form-label">Hard (%)</label>
                       <input
                         className="form-input"
                         type="number"
@@ -2916,7 +3304,7 @@ function TestsTab({ onBanner }) {
                         max="100"
                         style={{ maxWidth: 85 }}
                         value={difficultyMix.hard}
-                        onChange={e => setDifficultyMix(m => ({ ...m, hard: Number(e.target.value) }))}
+                        onChange={e => { setQuestionsDirty(true); setDifficultyMix(m => ({ ...m, hard: Number(e.target.value) })); }}
                       />
                     </div>
                   </div>
@@ -2979,6 +3367,7 @@ function TestsTab({ onBanner }) {
                           }
                           setAiPreviewList(drafted);
                           setAiPreviewSelected(drafted.map((_, idx) => idx));
+                          setQuestionsDirty(true);
                           onBanner('success', `Drafted ${drafted.length} preview MCQs! Review and submit test to save.`);
                         } catch (err) {
                           onBanner('error', err.message);
@@ -3073,6 +3462,7 @@ function TestsTab({ onBanner }) {
                           source: 'csv_test_import',
                         }));
                         setCsvQuestions(parsed);
+                        if (parsed.length > 0) setQuestionsDirty(true);
                         if (parsed.length === 0) {
                           onBanner('error', 'No valid questions parsed from CSV. Check header format.');
                         } else {
@@ -3089,6 +3479,8 @@ function TestsTab({ onBanner }) {
                     </div>
                   )}
                 </div>
+              )}
+                </>
               )}
             </div>
 
@@ -3125,7 +3517,7 @@ function TestsTab({ onBanner }) {
               <div className="form-toggle-row">
                 <div>
                   <div className="form-toggle-label">Max Allowed Tab Switches / Minimizations</div>
-                  <div className="form-toggle-desc">Records violation flags in gradebook; auto-submits on limit breach</div>
+                  <div className="form-toggle-desc">Auto-submits the test when the limit is reached</div>
                 </div>
                 <input
                   className="form-input"
@@ -3192,15 +3584,14 @@ function TestsTab({ onBanner }) {
         </Modal>
       )}
 
-      {/* Gradebook Modal */}
+      {/* Results Modal (Assessment Tests only — exact columns: Reg. No. | Name | Score | % | Status) */}
       {gradebookTest && (
-        <Modal title={`📊 Official Gradebook — ${gradebookTest.title}`} large
+        <Modal title={`Results — ${gradebookTest.title}`} large
           onClose={() => { setGradebookTest(null); setSubmissions([]); }}>
           {subLoading ? (
-            <div className="loading-row"><Spinner /> Loading submissions…</div>
+            <div className="loading-row"><Spinner /> Loading results…</div>
           ) : submissions.length === 0 ? (
             <div className="empty-state">
-              <div className="empty-state-icon">📋</div>
               <div className="empty-state-text">No submissions yet.</div>
             </div>
           ) : (
@@ -3208,35 +3599,31 @@ function TestsTab({ onBanner }) {
               <table className="submissions-table">
                 <thead>
                   <tr>
-                    <th>#</th>
-                    <th>Cadet Name</th>
-                    <th>Reg No</th>
+                    <th>Reg. No.</th>
+                    <th>Name</th>
                     <th>Score</th>
                     <th>%</th>
-                    <th>Result</th>
-                    <th>Tab Switches</th>
-                    <th>Submitted At</th>
+                    <th>Status</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {submissions.map((s, i) => {
-                    const pct = s.total ? Math.round((s.score / s.total) * 100) : 0;
-                    const passed = pct >= (gradebookTest.passPercent || 50);
+                  {submissions.map((s) => {
+                    const score = s.totalScore ?? s.score ?? 0;
+                    const max = s.maxScore ?? s.total ?? 0;
+                    const pct = s.percentage ?? (max ? Math.round((score / max) * 100) : 0);
+                    const passed = typeof s.isPassed === 'boolean'
+                      ? s.isPassed
+                      : pct >= (gradebookTest.passPercentage ?? 50);
                     return (
                       <tr key={s._id}>
-                        <td style={{ color: '#94a3b8' }}>{i + 1}</td>
-                        <td style={{ fontWeight: 600 }}>{s.cadetName || s.cadet?.name || '—'}</td>
-                        <td style={{ fontFamily: 'monospace' }}>{s.regNo || s.cadet?.regNo || '—'}</td>
-                        <td><strong>{s.score}</strong>/{s.total}</td>
+                        <td style={{ fontFamily: 'monospace', fontWeight: 600 }}>{s.regimentalNo || s.regNo || '—'}</td>
+                        <td style={{ fontWeight: 500 }}>{s.cadetName || s.cadet?.name || '—'}</td>
+                        <td><strong>{score}</strong>/{max}</td>
                         <td>{pct}%</td>
                         <td>
                           <span className={`badge ${passed ? 'badge-green' : 'badge-red'}`}>
-                            {passed ? 'PASS' : 'FAIL'}
+                            {passed ? 'Pass' : 'Fail'}
                           </span>
-                        </td>
-                        <td>{s.tabSwitches ?? '—'}</td>
-                        <td style={{ fontSize: '0.78rem', color: '#64748b' }}>
-                          {s.submittedAt ? new Date(s.submittedAt).toLocaleString() : '—'}
                         </td>
                       </tr>
                     );
@@ -3246,7 +3633,55 @@ function TestsTab({ onBanner }) {
             </div>
           )}
           <div className="modal-footer">
-            <button className="btn-secondary" onClick={() => { setGradebookTest(null); setSubmissions([]); }}>Close</button>
+            <button type="button" className="btn-secondary" onClick={() => { setGradebookTest(null); setSubmissions([]); }}>Close</button>
+          </div>
+        </Modal>
+      )}
+
+      {publishConfirm && (
+        <Modal title="Publish Test?" onClose={() => setPublishConfirm(null)}>
+          <p style={{ fontSize: '0.86rem', color: '#475569', marginTop: 0, marginBottom: 12 }}>
+            This test will become visible to cadets immediately. Confirm details:
+          </p>
+          <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: '12px 14px', fontSize: '0.84rem', display: 'grid', gap: 6, marginBottom: 14 }}>
+            <div><strong style={{ color: '#334155' }}>Test:</strong> {publishConfirm.summary.title}</div>
+            <div><strong style={{ color: '#334155' }}>Type &amp; Batch:</strong> {publishConfirm.summary.typeBatch}</div>
+            <div><strong style={{ color: '#334155' }}>Paper:</strong> {publishConfirm.summary.paper}</div>
+            <div><strong style={{ color: '#334155' }}>Schedule:</strong> {publishConfirm.summary.schedule}</div>
+          </div>
+          <div className="modal-footer">
+            <button
+              type="button"
+              className="btn-secondary"
+              disabled={Boolean(publishingTestId) || saving}
+              onClick={() => setPublishConfirm(null)}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="btn-primary"
+              disabled={Boolean(publishingTestId) || saving}
+              onClick={handleConfirmPublish}
+            >
+              {publishingTestId || saving ? 'Publishing…' : 'Confirm Publish'}
+            </button>
+          </div>
+        </Modal>
+      )}
+
+      {deleteTargetTest && (
+        <Modal title="Delete Test" onClose={() => setDeleteTargetTest(null)}>
+          <p style={{ fontSize: '0.88rem', color: '#334155', lineHeight: 1.5, marginTop: 0 }}>
+            Delete <strong>{deleteTargetTest.title}</strong> and its submissions?
+          </p>
+          <div className="modal-footer">
+            <button type="button" className="btn-secondary" disabled={deletingTest} onClick={() => setDeleteTargetTest(null)}>
+              Cancel
+            </button>
+            <button type="button" className="btn-danger" disabled={deletingTest} onClick={handleConfirmDeleteTest}>
+              {deletingTest ? 'Deleting…' : 'Delete Test'}
+            </button>
           </div>
         </Modal>
       )}
@@ -3271,12 +3706,16 @@ const EMPTY_PYQ_FORM = {
   answerKeyUrl: '',
 };
 
-function PYQHubTab({ onBanner }) {
+function PYQHubTab({ onBanner, onChanged = () => {} }) {
   const [pyqs, setPyqs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [filterCert, setFilterCert] = useState('All');
   const [filterYear, setFilterYear] = useState('All');
+  const [pyqPage, setPyqPage] = useState(1);
   const [showUpload, setShowUpload] = useState(false);
+  const [editingPYQ, setEditingPYQ] = useState(null);
+  const [deleteTargetPYQ, setDeleteTargetPYQ] = useState(null);
+  const [deletingPYQ, setDeletingPYQ] = useState(false);
   const [form, setForm] = useState(EMPTY_PYQ_FORM);
   const [saving, setSaving] = useState(false);
   const [uploadMode, setUploadMode] = useState('file'); // 'file' | 'url'
@@ -3298,8 +3737,15 @@ function PYQHubTab({ onBanner }) {
   }, [filterCert, filterYear, onBanner]);
 
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { setPyqPage(1); }, [filterCert, filterYear]);
+
+  const pagedPYQs = useMemo(() => {
+    const start = (pyqPage - 1) * PAGE_SIZE;
+    return pyqs.slice(start, start + PAGE_SIZE);
+  }, [pyqs, pyqPage]);
 
   const openUploadModal = () => {
+    setEditingPYQ(null);
     setSelectedPaperFile(null);
     setSelectedKeyFile(null);
     setUploadMode('file');
@@ -3307,6 +3753,23 @@ function PYQHubTab({ onBanner }) {
       ...EMPTY_PYQ_FORM,
       year: CURRENT_PYQ_YEAR,
       title: generatePYQTitle('B', CURRENT_PYQ_YEAR),
+    });
+    setShowUpload(true);
+  };
+
+  const openEditPYQModal = (p) => {
+    setEditingPYQ(p);
+    setSelectedPaperFile(null);
+    setSelectedKeyFile(null);
+    setUploadMode('file');
+    setForm({
+      title: p.title || '',
+      examType: p.examType || 'B',
+      year: p.year || CURRENT_PYQ_YEAR,
+      totalMarks: p.totalMarks || 350,
+      timeAllowed: p.timeAllowedHours || '',
+      paperUrl: p.questionPaperUrl || p.paperUrl || '',
+      answerKeyUrl: p.answerKeyUrl || '',
     });
     setShowUpload(true);
   };
@@ -3331,13 +3794,20 @@ function PYQHubTab({ onBanner }) {
     setSelectedKeyFile(file);
   };
 
-  const handleDelete = async (id, title) => {
-    if (!window.confirm(`Delete "${title || 'this PYQ paper'}"?`)) return;
+  const handleConfirmDeletePYQ = async () => {
+    if (!deleteTargetPYQ) return;
+    setDeletingPYQ(true);
     try {
-      await learningApi.deletePYQ(id);
+      await learningApi.deletePYQ(deleteTargetPYQ._id);
       onBanner('success', 'PYQ paper deleted.');
+      setDeleteTargetPYQ(null);
       load();
-    } catch (err) { onBanner('error', err.message); }
+      onChanged();
+    } catch (err) {
+      onBanner('error', err.message);
+    } finally {
+      setDeletingPYQ(false);
+    }
   };
 
   const handleUpload = async (e) => {
@@ -3376,7 +3846,7 @@ function PYQHubTab({ onBanner }) {
         }
       }
 
-      await learningApi.createPYQ({
+      const payload = {
         title: form.title.trim(),
         examType: form.examType,
         year: Number(form.year),
@@ -3384,15 +3854,23 @@ function PYQHubTab({ onBanner }) {
         questionPaperUrl: finalPaperUrl,
         answerKeyUrl: finalKeyUrl || '',
         totalMarks: Number(form.totalMarks) || 350,
-        timeAllowedHours: Number(form.timeAllowed) || 3,
-      });
+      };
 
-      onBanner('success', `${form.examType}-Certificate Question Paper published successfully!`);
+      if (editingPYQ) {
+        await learningApi.updatePYQ(editingPYQ._id, payload);
+        onBanner('success', 'PYQ paper updated.');
+      } else {
+        await learningApi.createPYQ(payload);
+        onBanner('success', `${form.examType}-Certificate Question Paper uploaded.`);
+      }
+
       setShowUpload(false);
+      setEditingPYQ(null);
       setSelectedPaperFile(null);
       setSelectedKeyFile(null);
       setForm(EMPTY_PYQ_FORM);
       load();
+      onChanged();
     } catch (err) {
       onBanner('error', err.message);
     } finally {
@@ -3403,126 +3881,169 @@ function PYQHubTab({ onBanner }) {
   const setF = (k, v) => setForm(prev => ({ ...prev, [k]: v }));
 
   return (
-    <div>
-      <div className="tab-section-header">
-        <div className="tab-toolbar" style={{ marginBottom: 0, flex: 1 }}>
-          <div className="filter-btn-group">
-            {['All', 'B', 'C'].map(c => (
-              <button key={c} className={`filter-btn${filterCert === c ? ' active' : ''}`}
-                onClick={() => setFilterCert(c)}>
-                {c === 'All' ? 'All Certs' : `${c}-Cert`}
-              </button>
-            ))}
-          </div>
-          <select className="filter-select" value={filterYear} onChange={e => setFilterYear(e.target.value)}>
-            {yearOptions.map(y => <option key={y} value={y}>{y === 'All' ? 'All Years' : y}</option>)}
-          </select>
-        </div>
-        <button className="btn-primary" onClick={openUploadModal}>⬆ Upload PYQ Paper</button>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div
+        style={{
+          background: '#f8fafc',
+          border: '1px solid #e2e8f0',
+          borderLeft: '3px solid var(--navy, #1a237e)',
+          borderRadius: 8,
+          padding: '10px 14px',
+          fontSize: '0.8rem',
+          color: '#334155',
+          lineHeight: 1.5,
+        }}
+      >
+        DG NCC written exams follow the <strong>OMR MCQ pattern</strong> (175 questions, 350 marks). Typical duration is <strong>2 hours (120 min) to 2.5 hours (150 min)</strong> — verify exact timing and negative marking against your unit&apos;s admit card / current circular.
       </div>
 
-      {loading ? (
-        <div className="loading-row"><Spinner /> Loading PYQ papers…</div>
-      ) : pyqs.length === 0 ? (
-        <div className="empty-state">
-          <div className="empty-state-icon">🎖</div>
-          <div className="empty-state-text">No PYQ papers uploaded yet for this filter.</div>
+      <div style={flatTableWrapStyle}>
+        <div style={flatToolbarStyle}>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+            <select
+              className="filter-select"
+              value={filterCert}
+              onChange={(e) => setFilterCert(e.target.value)}
+            >
+              <option value="All">All</option>
+              <option value="B">B-Cert</option>
+              <option value="C">C-Cert</option>
+            </select>
+            <select
+              className="filter-select"
+              value={filterYear}
+              onChange={(e) => setFilterYear(e.target.value)}
+            >
+              {yearOptions.map((y) => (
+                <option key={y} value={y}>{y === 'All' ? 'All Years' : y}</option>
+              ))}
+            </select>
+          </div>
+          <button type="button" className="btn-primary" onClick={openUploadModal}>+ Upload Paper</button>
         </div>
-      ) : (
-        <div className="pyq-grid">
-          {pyqs.map(p => (
-            <div key={p._id} className="pyq-card">
-              <div className="pyq-card-header">
-                <h4 className="pyq-title">{p.title}</h4>
-                {certBadge(p.examType)}
-              </div>
-              <div className="pyq-meta">
-                <span className="pyq-meta-item">📅 Exam Year: {p.year}</span>
-                <span className="pyq-meta-item">📋 {p.totalMarks || 350} Marks</span>
-                <span className="pyq-meta-item">⏱ {p.timeAllowedHours || p.timeAllowed || 3} Hours</span>
-                <span className="pyq-meta-item" style={{ color: '#16a34a', fontWeight: 600 }}>NER Directorate</span>
-                <span className="pyq-meta-item" style={{ color: '#94a3b8' }}>⬇ {p.downloadCount || 0} downloads</span>
-              </div>
-              <div className="pyq-actions">
-                {(p.questionPaperUrl || p.paperUrl) && (
-                  <>
-                    <a
-                      href={p.questionPaperUrl || p.paperUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="btn-secondary"
-                      style={{ fontSize: '0.8rem', padding: '6px 12px', textDecoration: 'none' }}>
-                      📄 View Paper
-                    </a>
-                    <a
-                      href={p.questionPaperUrl || p.paperUrl}
-                      download={`${p.year}_${p.examType}_Cert_Question_Paper.pdf`}
-                      className="btn-icon"
-                      style={{ fontSize: '0.8rem', padding: '6px 12px', textDecoration: 'none' }}>
-                      ⬇ Download
-                    </a>
-                  </>
-                )}
-                {p.answerKeyUrl && (
-                  <a
-                    href={p.answerKeyUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="btn-secondary"
-                    style={{ fontSize: '0.8rem', padding: '6px 12px', textDecoration: 'none', color: '#16a34a', borderColor: '#bbf7d0' }}>
-                    🔑 Answer Key
-                  </a>
-                )}
-                <button
-                  className="btn-danger"
-                  style={{ marginLeft: 'auto' }}
-                  onClick={() => handleDelete(p._id, p.title)}>
-                  🗑
-                </button>
-              </div>
+
+        {loading ? (
+          <div className="loading-row"><Spinner /> Loading PYQ archive…</div>
+        ) : pyqs.length === 0 ? (
+          <div style={{ padding: '44px 20px', textAlign: 'center', color: '#64748b' }}>
+            <div style={{ fontWeight: 600, color: '#334155', marginBottom: 4 }}>No PYQ papers found</div>
+            <div style={{ fontSize: '0.84rem' }}>Upload B-Cert or C-Cert papers to build the archive.</div>
+          </div>
+        ) : (
+          <>
+            <div style={{ overflowX: 'auto' }}>
+              <table className="qbank-table" style={{ margin: 0, minWidth: 680 }}>
+                <thead>
+                  <tr>
+                    <th style={{ width: 84 }}>Year</th>
+                    <th>Paper Title</th>
+                    <th style={{ width: 100 }}>Cert</th>
+                    <th style={{ width: 200 }}>Files</th>
+                    <th style={{ width: 100, textAlign: 'right' }}>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pagedPYQs.map((p) => {
+                    const paperLink = p.questionPaperUrl || p.paperUrl;
+                    return (
+                      <tr key={p._id}>
+                        <td style={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{p.year}</td>
+                        <td style={{ fontWeight: 500, color: '#0f172a' }}>{p.title}</td>
+                        <td>{certBadge(p.examType)}</td>
+                        <td style={{ fontSize: '0.8rem', whiteSpace: 'nowrap' }}>
+                          {paperLink && (
+                            <a
+                              href={paperLink}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              style={{ color: 'var(--navy, #1a237e)', fontWeight: 600, textDecoration: 'none', marginRight: 12 }}
+                            >
+                              Paper PDF
+                            </a>
+                          )}
+                          {p.answerKeyUrl ? (
+                            <a
+                              href={p.answerKeyUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              style={{ color: '#15803d', fontWeight: 600, textDecoration: 'none' }}
+                            >
+                              Answer Key
+                            </a>
+                          ) : (
+                            <span style={{ color: '#94a3b8' }}>No Key</span>
+                          )}
+                        </td>
+                        <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                          <button
+                            type="button"
+                            style={iconBtnStyle}
+                            title="Edit / Attach Answer Key"
+                            onClick={() => openEditPYQModal(p)}
+                          >
+                            <EditIcon />
+                          </button>
+                          <button
+                            type="button"
+                            style={{ ...iconBtnStyle, color: '#dc2626' }}
+                            title="Delete Paper"
+                            onClick={() => setDeleteTargetPYQ(p)}
+                          >
+                            <TrashIcon />
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
-          ))}
-        </div>
-      )}
+            <Pagination
+              currentPage={pyqPage}
+              totalItems={pyqs.length}
+              pageSize={PAGE_SIZE}
+              onPageChange={setPyqPage}
+            />
+          </>
+        )}
+      </div>
 
-      {/* ── Direct PDF Upload PYQ Modal ── */}
+      {/* ── Upload / Edit PYQ Modal ── */}
       {showUpload && (
-        <Modal title="⬆ Upload Official PYQ Paper" onClose={() => setShowUpload(false)}>
+        <Modal
+          title={editingPYQ ? 'Edit PYQ Paper' : 'Upload PYQ Paper'}
+          onClose={() => { setShowUpload(false); setEditingPYQ(null); }}
+        >
           <form onSubmit={handleUpload}>
-
-            {/* 1. Target Certificate Switcher */}
-            <div style={{ marginBottom: 18 }}>
-              <label className="form-label" style={{ marginBottom: 8 }}>Target Certificate Exam *</label>
+            <div style={{ marginBottom: 16 }}>
+              <label className="form-label" style={{ marginBottom: 8 }}>Certificate Exam *</label>
               <div className="upload-mode-toggle">
                 <button
                   type="button"
                   className={`upload-mode-btn${form.examType === 'B' ? ' active' : ''}`}
-                  onClick={() => {
-                    setForm(prev => ({
-                      ...prev,
-                      examType: 'B',
-                      title: generatePYQTitle('B', prev.year),
-                    }));
-                  }}>
-                  🎖️ B-Certificate
+                  onClick={() => setForm(prev => ({
+                    ...prev,
+                    examType: 'B',
+                    title: editingPYQ ? prev.title : generatePYQTitle('B', prev.year),
+                  }))}
+                >
+                  B-Certificate
                 </button>
                 <button
                   type="button"
                   className={`upload-mode-btn${form.examType === 'C' ? ' active' : ''}`}
-                  onClick={() => {
-                    setForm(prev => ({
-                      ...prev,
-                      examType: 'C',
-                      title: generatePYQTitle('C', prev.year),
-                    }));
-                  }}>
-                  🎖️ C-Certificate
+                  onClick={() => setForm(prev => ({
+                    ...prev,
+                    examType: 'C',
+                    title: editingPYQ ? prev.title : generatePYQTitle('C', prev.year),
+                  }))}
+                >
+                  C-Certificate
                 </button>
               </div>
             </div>
 
             <div className="form-grid">
-              {/* Examination Year */}
               <div className="form-group">
                 <label className="form-label">Examination Year *</label>
                 <select
@@ -3533,36 +4054,16 @@ function PYQHubTab({ onBanner }) {
                     setForm(prev => ({
                       ...prev,
                       year: yr,
-                      title: generatePYQTitle(prev.examType, yr),
+                      title: editingPYQ ? prev.title : generatePYQTitle(prev.examType, yr),
                     }));
-                  }}>
+                  }}
+                >
                   {Array.from({ length: 12 }, (_, i) => CURRENT_PYQ_YEAR - i).map(yr => (
-                    <option key={yr} value={yr}>{yr} Annual Examination</option>
+                    <option key={yr} value={yr}>{yr}</option>
                   ))}
                 </select>
               </div>
 
-              {/* DG NCC Standard Scheme Info */}
-              <div className="form-group">
-                <label className="form-label">Exam Standard Format</label>
-                <div style={{
-                  background: '#f8fafc',
-                  border: '1.5px solid #cbd5e1',
-                  borderRadius: '8px',
-                  padding: '9px 12px',
-                  fontSize: '0.82rem',
-                  color: 'var(--navy, #1a237e)',
-                  fontWeight: 600,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  height: '42px',
-                }}>
-                  <span>📋 350 Marks • 3 Hours • NER Directorate</span>
-                </div>
-              </div>
-
-              {/* Paper Title (Auto-suggested) */}
               <div className="form-group full-width">
                 <label className="form-label">Paper Title *</label>
                 <input
@@ -3570,103 +4071,78 @@ function PYQHubTab({ onBanner }) {
                   required
                   value={form.title}
                   onChange={e => setF('title', e.target.value)}
-                  placeholder="e.g. 2024 B-Certificate Official Question Paper"
+                  placeholder="e.g. 2026 B-Certificate Official Question Paper"
                 />
               </div>
             </div>
 
-            {/* 2. Attachment Mode Toggle */}
-            <div style={{ marginTop: 18, borderTop: '1px solid #e2e8f0', paddingTop: 16 }}>
-              <label className="form-label" style={{ marginBottom: 8 }}>Attachment Source *</label>
+            <div style={{ marginTop: 16, borderTop: '1px solid #e2e8f0', paddingTop: 16 }}>
+              <label className="form-label" style={{ marginBottom: 8 }}>Files</label>
               <div className="upload-mode-toggle" style={{ marginBottom: 14 }}>
                 <button
                   type="button"
                   className={`upload-mode-btn${uploadMode === 'file' ? ' active' : ''}`}
-                  onClick={() => setUploadMode('file')}>
-                  📁 Upload PDF from Computer
+                  onClick={() => setUploadMode('file')}
+                >
+                  Upload PDF
                 </button>
                 <button
                   type="button"
                   className={`upload-mode-btn${uploadMode === 'url' ? ' active' : ''}`}
-                  onClick={() => setUploadMode('url')}>
-                  🔗 Or Provide External Link
+                  onClick={() => setUploadMode('url')}
+                >
+                  External Link
                 </button>
               </div>
 
               {uploadMode === 'file' ? (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                  {/* Primary: Question Paper PDF */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                   <div>
                     <label className="form-label" style={{ fontSize: '0.84rem' }}>
-                      1. Official Question Paper PDF *
+                      1. Question Paper PDF {editingPYQ ? '(leave empty to keep existing)' : '*'}
                     </label>
                     {selectedPaperFile ? (
                       <div className="file-selected-box">
                         <div className="file-selected-left">
-                          <span className="file-selected-icon">📄</span>
                           <div>
                             <div className="file-selected-name">{selectedPaperFile.name}</div>
-                            <div className="file-selected-size">
-                              Size: {formatBytes(selectedPaperFile.size)} • Ready to publish
-                            </div>
+                            <div className="file-selected-size">{formatBytes(selectedPaperFile.size)}</div>
                           </div>
                         </div>
-                        <button
-                          type="button"
-                          className="btn-remove-file"
-                          onClick={() => setSelectedPaperFile(null)}>
-                          ✕ Change File
+                        <button type="button" className="btn-remove-file" onClick={() => setSelectedPaperFile(null)}>
+                          Change
                         </button>
                       </div>
                     ) : (
-                      <label className="file-dropzone">
-                        <input
-                          type="file"
-                          accept=".pdf"
-                          style={{ display: 'none' }}
-                          onChange={handlePaperFileChange}
-                        />
-                        <span className="file-dropzone-icon">📤</span>
-                        <div className="file-dropzone-text">Click here to browse Question Paper PDF from your computer</div>
-                        <div className="file-dropzone-sub">Supported format: PDF up to 25 MB</div>
+                      <label className="file-dropzone" style={{ padding: '12px 16px' }}>
+                        <input type="file" accept=".pdf" style={{ display: 'none' }} onChange={handlePaperFileChange} />
+                        <div className="file-dropzone-text">Click to select Question Paper PDF</div>
+                        <div className="file-dropzone-sub">PDF up to 25 MB</div>
                       </label>
                     )}
                   </div>
 
-                  {/* Optional: Answer Key PDF */}
                   <div>
                     <label className="form-label" style={{ fontSize: '0.84rem' }}>
-                      2. Answer Key / Scoring Guide PDF <span style={{ color: '#64748b', fontWeight: 'normal' }}>(Optional)</span>
+                      2. Answer Key PDF <span style={{ color: '#64748b', fontWeight: 'normal' }}>(Optional)</span>
                     </label>
                     {selectedKeyFile ? (
                       <div className="file-selected-box">
                         <div className="file-selected-left">
-                          <span className="file-selected-icon">🔑</span>
                           <div>
                             <div className="file-selected-name">{selectedKeyFile.name}</div>
-                            <div className="file-selected-size">
-                              Size: {formatBytes(selectedKeyFile.size)} • Ready to attach
-                            </div>
+                            <div className="file-selected-size">{formatBytes(selectedKeyFile.size)}</div>
                           </div>
                         </div>
-                        <button
-                          type="button"
-                          className="btn-remove-file"
-                          onClick={() => setSelectedKeyFile(null)}>
-                          ✕ Remove
+                        <button type="button" className="btn-remove-file" onClick={() => setSelectedKeyFile(null)}>
+                          Remove
                         </button>
                       </div>
                     ) : (
                       <label className="file-dropzone" style={{ padding: '12px 16px', background: '#f8fafc' }}>
-                        <input
-                          type="file"
-                          accept=".pdf"
-                          style={{ display: 'none' }}
-                          onChange={handleKeyFileChange}
-                        />
-                        <span className="file-dropzone-icon" style={{ fontSize: '1.2rem' }}>🔑</span>
+                        <input type="file" accept=".pdf" style={{ display: 'none' }} onChange={handleKeyFileChange} />
                         <div className="file-dropzone-text" style={{ fontSize: '0.82rem' }}>
-                          Optional: Click to attach Official Answer Key / Solution PDF
+                          {editingPYQ?.answerKeyUrl ? 'Click to replace Answer Key PDF' : 'Click to attach Answer Key PDF'}
                         </div>
                       </label>
                     )}
@@ -3682,7 +4158,7 @@ function PYQHubTab({ onBanner }) {
                       required={uploadMode === 'url'}
                       value={form.paperUrl}
                       onChange={e => setF('paperUrl', e.target.value)}
-                      placeholder="https://drive.google.com/file/... or https://..."
+                      placeholder="https://drive.google.com/file/..."
                     />
                   </div>
                   <div className="form-group full-width">
@@ -3692,22 +4168,38 @@ function PYQHubTab({ onBanner }) {
                       type="url"
                       value={form.answerKeyUrl}
                       onChange={e => setF('answerKeyUrl', e.target.value)}
-                      placeholder="https://... (optional)"
+                      placeholder="https://..."
                     />
                   </div>
                 </div>
               )}
             </div>
 
-            <div className="modal-footer" style={{ marginTop: 22 }}>
-              <button type="button" className="btn-secondary" onClick={() => setShowUpload(false)}>
+            <div className="modal-footer" style={{ marginTop: 20 }}>
+              <button type="button" className="btn-secondary" onClick={() => { setShowUpload(false); setEditingPYQ(null); }}>
                 Cancel
               </button>
               <button type="submit" className="btn-primary" disabled={saving}>
-                {saving ? <><Spinner sm /> Uploading Paper…</> : '⬆ Publish Question Paper'}
+                {saving ? <><Spinner sm /> Saving…</> : editingPYQ ? 'Save Changes' : 'Upload Paper'}
               </button>
             </div>
           </form>
+        </Modal>
+      )}
+
+      {deleteTargetPYQ && (
+        <Modal title="Delete PYQ Paper" onClose={() => setDeleteTargetPYQ(null)}>
+          <p style={{ fontSize: '0.88rem', color: '#334155', lineHeight: 1.5, marginTop: 0 }}>
+            Remove <strong>{deleteTargetPYQ.title}</strong> from the archive?
+          </p>
+          <div className="modal-footer">
+            <button type="button" className="btn-secondary" disabled={deletingPYQ} onClick={() => setDeleteTargetPYQ(null)}>
+              Cancel
+            </button>
+            <button type="button" className="btn-danger" disabled={deletingPYQ} onClick={handleConfirmDeletePYQ}>
+              {deletingPYQ ? 'Deleting…' : 'Delete Paper'}
+            </button>
+          </div>
         </Modal>
       )}
     </div>
@@ -3718,10 +4210,10 @@ function PYQHubTab({ onBanner }) {
 //  MAIN DASHBOARD
 // ═══════════════════════════════════════════════════════════════════════════════
 const TABS = [
-  { id: 'resources', label: '📚 Syllabus & Resources' },
-  { id: 'questions', label: '🎯 Question Bank' },
-  { id: 'tests', label: '⏱ Tests Manager' },
-  { id: 'pyq', label: '🎖 PYQ Hub' },
+  { id: 'resources', label: 'Syllabus' },
+  { id: 'questions', label: 'Question Bank' },
+  { id: 'tests', label: 'Tests' },
+  { id: 'pyq', label: 'PYQ Archive' },
 ];
 
 export default function LearningAdminDashboardView() {
@@ -3736,22 +4228,22 @@ export default function LearningAdminDashboardView() {
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
 
-  // Load overview KPIs
-  useEffect(() => {
-    (async () => {
-      setOverviewLoading(true);
-      try {
-        const data = await learningApi.getOverview();
-        setOverview(data);
-      } catch {
-        // non-critical, ignore
-      } finally {
-        setOverviewLoading(false);
-      }
-    })();
+  const loadOverview = useCallback(async () => {
+    setOverviewLoading(true);
+    try {
+      const res = await learningApi.getOverview();
+      setOverview(res?.data || res || null);
+    } catch {
+      // non-critical
+    } finally {
+      setOverviewLoading(false);
+    }
   }, []);
 
-  // Banner helper used by child tabs
+  useEffect(() => {
+    loadOverview();
+  }, [loadOverview]);
+
   const handleBanner = useCallback((type, msg) => {
     if (type === 'error') {
       setErrorMsg(msg);
@@ -3765,73 +4257,77 @@ export default function LearningAdminDashboardView() {
 
   return (
     <div className="learning-admin-workspace">
-      {/* ── Top Section: 50:50 Split Grid (Demography Card & 4 Summary Cards) ── */}
-      <div className="learning-top-grid">
-        {/* Left Card (50%): Demography Card */}
-        <div className="card learning-demography-card">
-          <div className="learning-demography-header">
-            <h1 className="learning-demography-title">Learning &amp; Training Management</h1>
-            <p className="learning-demography-subtext">
-              Comprehensive institutional training syllabus, verified DG NCC Common &amp; Specialised subjects, question bank repository, computer-based mock assessments, and historical PYQ archives across 3 Assam Bn SD &amp; 62 Assam Bn SW.
-            </p>
+      {/* Header Card */}
+      <div className="card learning-demography-card" style={{ marginBottom: 18 }}>
+        <div className="learning-demography-header">
+          <h1 className="learning-demography-title">Learning &amp; Training</h1>
+          <p className="learning-demography-subtext">
+            Syllabus materials, question bank, mock and assessment tests, and previous-year papers across 3 Assam Bn SD &amp; 62 Assam Bn SW.
+          </p>
+        </div>
+      </div>
+
+      {/* Single Flat Summary Strip */}
+      <div
+        style={{
+          background: '#ffffff',
+          border: '1px solid #e2e8f0',
+          borderRadius: 10,
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+          marginBottom: 20,
+          overflow: 'hidden',
+        }}
+      >
+        <div style={{ padding: '14px 18px', borderRight: '1px solid #e2e8f0' }}>
+          <div style={{ fontSize: '0.74rem', fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Syllabus &amp; Files</div>
+          <div style={{ fontSize: '1.45rem', fontWeight: 700, color: '#0f172a', marginTop: 4, fontVariantNumeric: 'tabular-nums' }}>
+            {overviewLoading ? <Spinner sm /> : (overview?.totalResources ?? '—')}
           </div>
         </div>
-
-        {/* Right Card (50%): Summary Metric Deck */}
-        <div className="card learning-summary-deck-card">
-          <div className="learning-summary-grid">
-            <div className="learning-stat-card">
-              <span className="stat-icon">📚</span>
-              <span className="stat-label">Total Resources</span>
-              <span className="stat-value">
-                {overviewLoading ? <Spinner sm /> : (overview?.totalResources ?? '—')}
-              </span>
-            </div>
-            <div className="learning-stat-card gold-accent">
-              <span className="stat-icon">🎯</span>
-              <span className="stat-label">Total Questions</span>
-              <span className="stat-value">
-                {overviewLoading ? <Spinner sm /> : (overview?.totalQuestions ?? '—')}
-              </span>
-            </div>
-            <div className="learning-stat-card">
-              <span className="stat-icon">⏱</span>
-              <span className="stat-label">Active Tests</span>
-              <span className="stat-value">
-                {overviewLoading ? <Spinner sm /> : (overview?.activeTests ?? '—')}
-              </span>
-            </div>
-            <div className="learning-stat-card gold-accent">
-              <span className="stat-icon">🎖</span>
-              <span className="stat-label">Total PYQs</span>
-              <span className="stat-value">
-                {overviewLoading ? <Spinner sm /> : (overview?.totalPYQs ?? '—')}
-              </span>
-            </div>
+        <div style={{ padding: '14px 18px', borderRight: '1px solid #e2e8f0' }}>
+          <div style={{ fontSize: '0.74rem', fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Question Bank</div>
+          <div style={{ fontSize: '1.45rem', fontWeight: 700, color: '#0f172a', marginTop: 4, fontVariantNumeric: 'tabular-nums' }}>
+            {overviewLoading ? <Spinner sm /> : (overview?.totalQuestions ?? '—')}
+          </div>
+        </div>
+        <div style={{ padding: '14px 18px', borderRight: '1px solid #e2e8f0' }}>
+          <div style={{ fontSize: '0.74rem', fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Active Tests</div>
+          <div style={{ fontSize: '1.45rem', fontWeight: 700, color: '#15803d', marginTop: 4, fontVariantNumeric: 'tabular-nums' }}>
+            {overviewLoading ? <Spinner sm /> : (overview?.activeTests ?? '—')}
+          </div>
+        </div>
+        <div style={{ padding: '14px 18px' }}>
+          <div style={{ fontSize: '0.74rem', fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>PYQ Papers</div>
+          <div style={{ fontSize: '1.45rem', fontWeight: 700, color: '#0f172a', marginTop: 4, fontVariantNumeric: 'tabular-nums' }}>
+            {overviewLoading ? <Spinner sm /> : (overview?.totalPYQs ?? '—')}
           </div>
         </div>
       </div>
 
-      {/* ── Banners ─────────────────────────────────────────────── */}
-      {errorMsg && <div className="error-banner">⚠ {errorMsg}</div>}
-      {successMsg && <div className="action-banner">✓ {successMsg}</div>}
+      {/* Banners */}
+      {errorMsg && <div className="error-banner">{errorMsg}</div>}
+      {successMsg && <div className="action-banner">{successMsg}</div>}
 
-      {/* ── Tab Bar ─────────────────────────────────────────────── */}
+      {/* Clean Emoji-Free Tabs */}
       <div className="learning-main-tabs">
         {TABS.map(tab => (
-          <button key={tab.id}
+          <button
+            key={tab.id}
+            type="button"
             className={`learning-main-tab-btn${activeTab === tab.id ? ' active' : ''}`}
-            onClick={() => setActiveTab(tab.id)}>
+            onClick={() => setActiveTab(tab.id)}
+          >
             {tab.label}
           </button>
         ))}
       </div>
 
-      {/* ── Tab Content ─────────────────────────────────────────── */}
-      {activeTab === 'resources' && <ResourcesTab onBanner={handleBanner} />}
-      {activeTab === 'questions' && <QuestionBankTab onBanner={handleBanner} />}
-      {activeTab === 'tests' && <TestsTab onBanner={handleBanner} />}
-      {activeTab === 'pyq' && <PYQHubTab onBanner={handleBanner} />}
+      {/* Tab Content */}
+      {activeTab === 'resources' && <ResourcesTab onBanner={handleBanner} onChanged={loadOverview} />}
+      {activeTab === 'questions' && <QuestionBankTab onBanner={handleBanner} onChanged={loadOverview} />}
+      {activeTab === 'tests' && <TestsTab onBanner={handleBanner} onChanged={loadOverview} />}
+      {activeTab === 'pyq' && <PYQHubTab onBanner={handleBanner} onChanged={loadOverview} />}
     </div>
   );
 }

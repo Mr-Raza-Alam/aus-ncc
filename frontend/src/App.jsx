@@ -11,11 +11,13 @@ import SelectUnitPage from './pages/SelectUnitPage/SelectUnitPage';
 import LoginPage from './pages/LoginPage/LoginPage';
 import CadetAuthPage from './pages/CadetAuthPage/CadetAuthPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage/ForgotPasswordPage';
+import AdminForgotPasswordPage from './pages/ForgotPasswordPage/AdminForgotPasswordPage';
 import ChangePasswordPage from './pages/ChangePasswordPage/ChangePasswordPage';
 import OnboardingPage from './pages/OnboardingPage/OnboardingPage';
 import DashboardPage from './pages/DashboardPage/DashboardPage';
 import CentralCadetDirectory from './pages/CentralCadetDirectory/CentralCadetDirectory';
 import AdminVendorManagementView from './pages/AdminVendorManagement/AdminVendorManagementView';
+import AdminAccountSettingsPage from './pages/AdminAccountSettingsPage/AdminAccountSettingsPage';
 
 import AttendanceModule from './modules/attendance';
 import OfficerSessionView from './modules/attendance/views/OfficerSessionView';
@@ -24,7 +26,6 @@ import AttendanceReportsView from './modules/attendance/views/AttendanceReportsV
 import RefreshmentLedgerView from './modules/attendance/views/RefreshmentLedgerView';
 import YearlyPromotionView from './modules/attendance/views/YearlyPromotionView';
 import AttendanceSettingsView from './modules/attendance/views/AttendanceSettingsView';
-import AuditTrailView from './modules/attendance/views/AuditTrailView';
 import LearningModule from './modules/learning';
 import EventsModule from './modules/events';
 import GalleryManagementView from './modules/gallery/views/GalleryManagementView';
@@ -85,6 +86,7 @@ export default function App() {
           <Route path="/login" element={<LoginPage />} />
           <Route path="/login/cadet" element={<CadetAuthPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/forgot-password/admin" element={<AdminForgotPasswordPage />} />
 
           {/* Candidate 1st-Year Enrollment Portal Routes */}
           <Route path="/selection/select-unit" element={<CandidateSelectUnitPage />} />
@@ -158,7 +160,7 @@ export default function App() {
           <Route
             path="/dashboard/cadets"
             element={
-              <RoleRoute roles={['lead_admin', 'cto', 'assistant']}>
+              <RoleRoute roles={['lead_admin', 'cto', 'suo', 'assistant']} service="cadets">
                 <Layout>
                   <CentralCadetDirectory />
                 </Layout>
@@ -168,7 +170,7 @@ export default function App() {
           <Route
             path="/dashboard/roster"
             element={
-              <RoleRoute roles={['lead_admin', 'cto', 'assistant']}>
+              <RoleRoute roles={['lead_admin', 'cto', 'suo', 'assistant']} service="cadets">
                 <Layout>
                   <CentralCadetDirectory />
                 </Layout>
@@ -178,7 +180,7 @@ export default function App() {
           <Route
             path="/dashboard/attendance/roster"
             element={
-              <RoleRoute roles={['lead_admin', 'cto', 'assistant']}>
+              <RoleRoute roles={['lead_admin', 'cto', 'suo', 'assistant']} services={['cadets', 'attendance']}>
                 <Layout>
                   <CadetRosterView />
                 </Layout>
@@ -261,22 +263,21 @@ export default function App() {
           />
 
           <Route
-            path="/dashboard/attendance/audit"
+            path="/dashboard/users"
             element={
-              <RoleRoute roles={['lead_admin', 'cto']}>
+              <RoleRoute roles={['lead_admin', 'cto', 'suo']}>
                 <Layout>
-                  <AuditTrailView />
+                  <AdminVendorManagementView />
                 </Layout>
               </RoleRoute>
             }
           />
-
           <Route
-            path="/dashboard/users"
+            path="/dashboard/account"
             element={
-              <RoleRoute roles={['lead_admin', 'cto']}>
+              <RoleRoute roles={['lead_admin', 'cto', 'suo', 'assistant']}>
                 <Layout>
-                  <AdminVendorManagementView />
+                  <AdminAccountSettingsPage />
                 </Layout>
               </RoleRoute>
             }
@@ -286,7 +287,7 @@ export default function App() {
           <Route
             path="/dashboard/learning"
             element={
-              <RoleRoute roles={['lead_admin', 'cto', 'assistant']}>
+              <RoleRoute roles={['lead_admin', 'cto', 'suo', 'assistant']} service="learning">
                 <Layout>
                   <LearningModule />
                 </Layout>
@@ -298,7 +299,7 @@ export default function App() {
           <Route
             path="/admin/gallery"
             element={
-              <RoleRoute roles={['lead_admin', 'cto', 'assistant']}>
+              <RoleRoute roles={['lead_admin', 'cto', 'suo', 'assistant']} service="gallery">
                 <Layout>
                   <GalleryManagementView />
                 </Layout>
@@ -332,7 +333,7 @@ export default function App() {
           <Route
             path="/dashboard/selection"
             element={
-              <RoleRoute roles={['lead_admin', 'cto', 'assistant']}>
+              <RoleRoute roles={['lead_admin', 'cto', 'suo', 'assistant']} service="selection">
                 <Layout>
                   <SelectionModule defaultWorkflow="intake" />
                 </Layout>
@@ -342,7 +343,7 @@ export default function App() {
           <Route
             path="/dashboard/selection/intake"
             element={
-              <RoleRoute roles={['lead_admin', 'cto', 'assistant']}>
+              <RoleRoute roles={['lead_admin', 'cto', 'suo', 'assistant']} service="selection">
                 <Layout>
                   <SelectionModule defaultWorkflow="intake" />
                 </Layout>
@@ -352,7 +353,7 @@ export default function App() {
           <Route
             path="/dashboard/selection/rank"
             element={
-              <RoleRoute roles={['lead_admin', 'cto', 'assistant']}>
+              <RoleRoute roles={['lead_admin', 'cto', 'suo', 'assistant']} service="selection">
                 <Layout>
                   <SelectionModule defaultWorkflow="rank" />
                 </Layout>

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { eventsApi } from '../../events/services/eventsApi';
 import learningApi from '../../learning/services/learningApi';
 import Loader from '../../../components/Loader/Loader';
+import { formatDateIST } from '../../../shared/utils/dateTime';
 import './CadetNoticeBoardView.css';
 
 const FILTERS = ['All', 'Urgent', 'Camps', 'Events', 'Exams'];
@@ -11,16 +12,7 @@ function cleanTitle(str = '') {
 }
 
 function formatDate(d) {
-  if (!d) return '';
-  try {
-    return new Date(d).toLocaleDateString('en-IN', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-    });
-  } catch {
-    return '';
-  }
+  return formatDateIST(d, '');
 }
 
 function isRecent(d) {

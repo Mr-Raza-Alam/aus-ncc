@@ -7,9 +7,7 @@ import './AttendanceSettingsView.css';
 export default function AttendanceSettingsView() {
   const [loading, setLoading] = useState(true);
   const [minPercent, setMinPercent] = useState(75);
-  const [radiusMeters, setRadiusMeters] = useState(100);
-  const [windowMinutes, setWindowMinutes] = useState(30);
-  const [nerPortalUrl, setNerPortalUrl] = useState('https://ner.nccindia.nic.in');
+  const [nerPortalUrl, setNerPortalUrl] = useState('https://nerdashboard.com/');
   const [classDays, setClassDays] = useState(['Wednesday', 'Saturday']);
   const [submitting, setSubmitting] = useState(false);
   const [msg, setMsg] = useState('');
@@ -21,9 +19,7 @@ export default function AttendanceSettingsView() {
       const s = res.data.data;
       if (s) {
         setMinPercent(s.minAttendancePercent ?? 75);
-        setRadiusMeters(s.geofenceRadiusMeters ?? 100);
-        setWindowMinutes(s.attendanceWindowMinutes ?? 30);
-        setNerPortalUrl(s.nerPortalUrl || 'https://ner.nccindia.nic.in');
+        setNerPortalUrl(s.nerPortalUrl || 'https://nerdashboard.com/');
         if (s.classDays) setClassDays(s.classDays);
       }
     } catch (err) {
@@ -46,12 +42,10 @@ export default function AttendanceSettingsView() {
     try {
       await api.put('/api/attendance/settings', {
         minAttendancePercent: Number(minPercent),
-        geofenceRadiusMeters: Number(radiusMeters),
-        attendanceWindowMinutes: Number(windowMinutes),
         nerPortalUrl,
         classDays,
       });
-      setMsg('Unit attendance parameters updated and logged to audit trail.');
+      setMsg('Unit settings saved.');
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to update settings.');
     } finally {
@@ -59,7 +53,7 @@ export default function AttendanceSettingsView() {
     }
   };
 
-  if (loading) return <Loader text="Loading Unit Policy Settings…" />;
+  if (loading) return <Loader text="Loading Unit Settings…" />;
 
   const toggleDay = (day) => {
     setClassDays((prev) =>
@@ -71,24 +65,21 @@ export default function AttendanceSettingsView() {
 
   return (
     <div className="settings-page">
-      <div className="settings-header card">
-        <div>
-          <span className="unit-indicator-badge">Unit Policy Configuration</span>
-          <h1>Attendance Policy &amp; Operational Settings</h1>
-          <p className="settings-subtext">
-            Configure parade ground geofence boundaries, attendance gatekeeper window duration, and Directorate reporting parameters.
+      <div className="card settings-form-card" style={{ borderTop: '4px solid var(--navy)' }}>
+        <div style={{ marginBottom: '20px', paddingBottom: '14px', borderBottom: '1px solid #e2e8f0' }}>
+          <h1 style={{ fontSize: '1.35rem', color: 'var(--navy)', margin: '0 0 4px' }}>Unit Settings</h1>
+          <p className="settings-subtext" style={{ margin: 0 }}>
+            Attendance threshold, NER portal URL, and routine parade days for your unit.
           </p>
         </div>
-      </div>
 
-      {msg && <div className="alert-box alert-success">{msg}</div>}
-      {error && <div className="alert-box alert-danger">{error}</div>}
+        {msg && <div className="alert-box alert-success" style={{ marginBottom: '16px' }}>{msg}</div>}
+        {error && <div className="alert-box alert-danger" style={{ marginBottom: '16px' }}>{error}</div>}
 
-      <div className="card settings-form-card">
         <form onSubmit={handleSubmit} className="settings-form">
           <div className="form-grid-2col">
             <FormInput
-              label="Minimum Attendance Required for B/C Certificate Exams (%)"
+              label="Min. Attendance (%)"
               name="minPercent"
               type="number"
               min="1"
@@ -99,31 +90,7 @@ export default function AttendanceSettingsView() {
             />
 
             <FormInput
-              label="Default Parade Ground Geofence Radius (Meters)"
-              name="radiusMeters"
-              type="number"
-              min="10"
-              max="1000"
-              value={radiusMeters}
-              onChange={(e) => setRadiusMeters(e.target.value)}
-              required
-            />
-          </div>
-
-          <div className="form-grid-2col">
-            <FormInput
-              label="Attendance Window Duration (Minutes)"
-              name="windowMinutes"
-              type="number"
-              min="5"
-              max="240"
-              value={windowMinutes}
-              onChange={(e) => setWindowMinutes(e.target.value)}
-              required
-            />
-
-            <FormInput
-              label="NER Directorate Portal Submission URL"
+              label="NER Portal URL"
               name="nerPortalUrl"
               type="url"
               value={nerPortalUrl}
@@ -133,7 +100,7 @@ export default function AttendanceSettingsView() {
           </div>
 
           <div className="form-group">
-            <label className="form-label">Scheduled Parade / Class Days</label>
+            <label className="form-label">Class Days</label>
             <div className="days-checkbox-group">
               {DAYS.map((d) => (
                 <label key={d} className={`day-checkbox-label ${classDays.includes(d) ? 'checked' : ''}`}>
@@ -147,13 +114,13 @@ export default function AttendanceSettingsView() {
               ))}
             </div>
             <small style={{ color: 'var(--text-secondary)' }}>
-              Parades are conducted on selected days. Saturday classes include refreshment distribution and NER upload reminders.
+              Selected routine parade days for your unit.
             </small>
           </div>
 
-          <div className="form-submit-row" style={{ marginTop: '16px' }}>
+          <div className="form-submit-row" style={{ marginTop: '8px' }}>
             <button type="submit" className="btn btn-primary" disabled={submitting}>
-              {submitting ? 'Saving Policy…' : 'Save Policy Parameters'}
+              {submitting ? 'Saving…' : 'Save Settings'}
             </button>
           </div>
         </form>

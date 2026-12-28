@@ -45,7 +45,7 @@ export default function Footer() {
             <ul className="footer-links-list">
               <li>
                 <Link to="/quick-links" className="footer-link">
-                  Official Directory ↗
+                  Official Directory →
                 </Link>
               </li>
               <li>
@@ -113,26 +113,27 @@ export default function Footer() {
             <div className="footer-social-section">
               <span className="social-heading">Social Handles:</span>
               <div className="footer-social-row">
-                <button
-                  type="button"
-                  className="social-icon-btn social-coming-soon"
-                  title="AUS-NCC Instagram (Coming Soon)"
-                  aria-label="Instagram Coming Soon"
-                  disabled
+                <a
+                  href="https://www.instagram.com/aus.ncc.official/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="social-icon-btn"
+                  title="AUS-NCC on Instagram (@aus.ncc.official)"
+                  aria-label="AUS-NCC on Instagram"
                 >
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect>
                     <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path>
                     <line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line>
                   </svg>
-                </button>
+                </a>
                 <a
-                  href="https://x.com/nccner"
+                  href="https://x.com/AUSNCC_official"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="social-icon-btn"
-                  title="NCC NER Directorate on X (@nccner)"
-                  aria-label="NCC NER Directorate on X"
+                  title="AUS-NCC on X (@AUSNCC_official)"
+                  aria-label="AUS-NCC on X"
                 >
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
                     <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"></path>

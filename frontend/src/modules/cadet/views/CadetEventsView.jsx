@@ -3,6 +3,7 @@ import { eventsApi } from '../../events/services/eventsApi';
 import SharedEventCalendar from '../../events/components/SharedEventCalendar';
 import { useAuth } from '../../../shared/auth/AuthContext';
 import Loader from '../../../components/Loader/Loader';
+import { formatDateIST } from '../../../shared/utils/dateTime';
 import './CadetEventsView.css';
 
 function cleanTitle(str = '') {
@@ -10,16 +11,7 @@ function cleanTitle(str = '') {
 }
 
 function formatDate(d) {
-  if (!d) return '—';
-  try {
-    return new Date(d).toLocaleDateString('en-IN', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-    });
-  } catch {
-    return '—';
-  }
+  return formatDateIST(d, '—');
 }
 
 function formatType(t) {

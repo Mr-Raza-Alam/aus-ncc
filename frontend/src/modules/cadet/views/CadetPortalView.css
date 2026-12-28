@@ -109,3 +109,178 @@
   color: #64748b;
   margin: 0;
 }
+
+/* ── Mobile Bottom Nav (WhatsApp-style, right-corner More menu) ── */
+.cadet-mobile-bottom-nav {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .cadet-pillar-nav-bar {
+    display: none;
+  }
+
+  .cadet-portal-wrapper {
+    padding-bottom: calc(82px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .cadet-portal-wrapper.is-exam-active {
+    padding-bottom: 24px;
+  }
+
+  .cadet-portal-content-body {
+    padding-top: 12px;
+  }
+
+  .cadet-tab-header h2 {
+    font-size: 1.2rem;
+  }
+
+  .cadet-mobile-bottom-nav {
+    display: flex;
+    align-items: stretch;
+    justify-content: space-around;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 55;
+    background: #ffffff;
+    border-top: 1px solid #e2e8f0;
+    box-shadow: 0 -2px 12px rgba(15, 23, 42, 0.08);
+    padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .cadet-mnav-btn {
+    flex: 1 1 0;
+    min-width: 0;
+    border: none;
+    background: transparent;
+    color: #64748b;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 6px 4px;
+    border-radius: 8px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .cadet-mnav-btn.active {
+    color: var(--navy, #1a237e);
+    background: #eef2ff;
+    font-weight: 700;
+  }
+
+  .cadet-more-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 65;
+    background: rgba(15, 23, 42, 0.45);
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+  }
+
+  .cadet-more-sheet {
+    width: 100%;
+    max-width: 520px;
+    background: #ffffff;
+    border-top-left-radius: 16px;
+    border-top-right-radius: 16px;
+    padding: 10px 16px calc(20px + env(safe-area-inset-bottom, 0px));
+    box-shadow: 0 -10px 28px rgba(15, 23, 42, 0.18);
+  }
+
+  .cadet-more-handle {
+    width: 38px;
+    height: 4px;
+    border-radius: 999px;
+    background: #cbd5e1;
+    margin: 0 auto 10px;
+  }
+
+  .cadet-more-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 10px;
+    margin-bottom: 8px;
+    border-bottom: 1px solid #f1f5f9;
+    font-size: 0.94rem;
+    font-weight: 700;
+    color: #0f172a;
+  }
+
+  .cadet-more-close {
+    border: none;
+    background: transparent;
+    font-size: 1.4rem;
+    line-height: 1;
+    color: #64748b;
+    cursor: pointer;
+    padding: 0 4px;
+  }
+
+  .cadet-more-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .cadet-more-item {
+    width: 100%;
+    border: 1px solid #e2e8f0;
+    background: #ffffff;
+    border-radius: 10px;
+    padding: 12px 14px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    text-align: left;
+    cursor: pointer;
+    color: #0f172a;
+  }
+
+  .cadet-more-item.active {
+    background: #eef2ff;
+    border-color: var(--navy, #1a237e);
+    color: var(--navy, #1a237e);
+  }
+
+  .cadet-more-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    background: #f1f5f9;
+    color: var(--navy, #1a237e);
+    flex-shrink: 0;
+  }
+
+  .cadet-more-item.active .cadet-more-icon {
+    background: #dbeafe;
+  }
+
+  .cadet-more-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .cadet-more-text strong {
+    font-size: 0.92rem;
+  }
+
+  .cadet-more-text small {
+    font-size: 0.78rem;
+    color: #64748b;
+  }
+}

@@ -7,9 +7,17 @@ import galleryApi from '../services/galleryApi';
 import './GalleryManagementView.css';
 
 const MAX_REVIEW_CHARS = 250;
+const TRAINING_VIDEO_CATEGORIES = ['Dress', 'PT', 'Drill', 'Sports', 'Weapons', 'SSB', 'YEP', 'B-Cert', 'C-Cert'];
+const MAX_VIDEOS_PER_CATEGORY = 8;
+
+const DRESS_GUIDE_SLOTS = [
+  { key: 'tracksuit', label: 'Tracksuit' },
+  { key: 'khaki', label: 'Khaki Parade' },
+  { key: 'ceremonial', label: 'Ceremonial' },
+];
 
 export default function GalleryManagementView() {
-  const [activeTab, setActiveTab] = useUrlTab('glimpses', ['glimpses', 'camps', 'reviews']);
+  const [activeTab, setActiveTab] = useUrlTab('glimpses', ['glimpses', 'camps', 'reviews', 'videos', 'dress']);
   const [loading, setLoading] = useState(true);
   const [banner, setBanner] = useState(null);
 
@@ -17,12 +25,24 @@ export default function GalleryManagementView() {
   const [glimpses, setGlimpses] = useState([]);
   const [camps, setCamps] = useState([]);
   const [reviews, setReviews] = useState([]);
+  const [videos, setVideos] = useState([]);
+  const [dressItems, setDressItems] = useState([]);
+  const [dressWingTab, setDressWingTab] = useState('SD'); // 'SD' | 'SW'
+  const [uploadingDressKey, setUploadingDressKey] = useState('');
+  const [previewDress, setPreviewDress] = useState(null);
   const [featuredCount, setFeaturedCount] = useState(0);
   const [maxFeatured, setMaxFeatured] = useState(20);
 
   // Reusable Search & Tab Filters
   const [search, setSearch] = useState('');
   const [reviewStatusFilter, setReviewStatusFilter] = useState('all');
+  const [videoCatFilter, setVideoCatFilter] = useState('All');
+
+  // Tab 4: Training Video modal
+  const [showVideoModal, setShowVideoModal] = useState(false);
+  const [editingVideo, setEditingVideo] = useState(null);
+  const [videoForm, setVideoForm] = useState({ category: 'Dress', url: '' });
+  const [savingVideo, setSavingVideo] = useState(false);
 
   // Reusable Confirm Delete Modal
   const [deleteTarget, setDeleteTarget] = useState(null); // { type, id, label }
@@ -72,14 +92,18 @@ export default function GalleryManagementView() {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [gList, cList, rRes] = await Promise.all([
+      const [gList, cList, rRes, vList, dList] = await Promise.all([
         galleryApi.listGlimpses(),
         galleryApi.listCamps(),
         galleryApi.listReviews('all'),
+        galleryApi.listTrainingVideos('All').catch(() => []),
+        galleryApi.listDressGuide().catch(() => []),
       ]);
       setGlimpses(gList);
       setCamps(cList);
       setReviews(rRes.reviews || []);
+      setVideos(vList);
+      setDressItems(Array.isArray(dList) ? dList : []);
       setFeaturedCount(rRes.featuredCount || 0);
       setMaxFeatured(rRes.maxFeatured || 20);
     } catch (err) {
@@ -347,6 +371,83 @@ export default function GalleryManagementView() {
     }
   };
 
+  // ── Tab 4: Training Videos Handlers ───────────────────────────────────────
+  const openAddVideoModal = (defaultCat = 'Dress') => {
+    setEditingVideo(null);
+    setVideoForm({ category: defaultCat === 'All' ? 'Dress' : defaultCat, url: '' });
+    setShowVideoModal(true);
+  };
+
+  const openEditVideoModal = (video) => {
+    setEditingVideo(video);
+    setVideoForm({ category: video.category, url: video.url });
+    setShowVideoModal(true);
+  };
+
+  const handleSaveVideo = async (e) => {
+    e.preventDefault();
+    if (!videoForm.url.trim()) {
+      showNotice('error', 'Please paste a valid YouTube video URL.');
+      return;
+    }
+    setSavingVideo(true);
+    try {
+      if (editingVideo) {
+        await galleryApi.updateTrainingVideo(editingVideo._id, {
+          category: videoForm.category,
+          url: videoForm.url.trim(),
+        });
+        showNotice('success', `${videoForm.category} video updated.`);
+      } else {
+        await galleryApi.createTrainingVideo({
+          category: videoForm.category,
+          url: videoForm.url.trim(),
+        });
+        showNotice('success', `Video added to ${videoForm.category}.`);
+      }
+      setShowVideoModal(false);
+      setEditingVideo(null);
+      setVideoForm({ category: 'Dress', url: '' });
+      loadAll();
+    } catch (err) {
+      showNotice('error', err.response?.data?.message || err.message);
+    } finally {
+      setSavingVideo(false);
+    }
+  };
+
+  const handleDressUpload = async (wing, dressType, file) => {
+    if (!file) return;
+    const slotKey = `${wing}-${dressType}`;
+    setUploadingDressKey(slotKey);
+    try {
+      const origKB = Math.round(file.size / 1024);
+      const compressed = await compressImage(file, COMPRESSION_PROFILES.PARADE_PHOTO);
+      const compKB = Math.round(compressed.size / 1024);
+      const mimeType = compressed.type || 'image/jpeg';
+      const { uploadUrl, r2Key, publicUrl } = await galleryApi.getUploadUrl({
+        folder: 'dress',
+        campSlug: slotKey.toLowerCase(),
+        mimeType,
+        fileName: compressed.name || file.name,
+      });
+      await galleryApi.uploadToPresignedUrl(uploadUrl, compressed, mimeType);
+      await galleryApi.saveDressGuideItem(wing, dressType, {
+        r2Key,
+        fileUrl: publicUrl,
+      });
+      showNotice(
+        'success',
+        `${wing} ${dressType} image saved (${origKB} KB → ${compKB} KB after compression).`
+      );
+      loadAll();
+    } catch (err) {
+      showNotice('error', err.response?.data?.message || err.message || 'Failed to upload dress guide image.');
+    } finally {
+      setUploadingDressKey('');
+    }
+  };
+
   // ── Shared Delete Handler ─────────────────────────────────────────────────
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
@@ -358,6 +459,10 @@ export default function GalleryManagementView() {
         await galleryApi.deleteCamp(deleteTarget.id);
       } else if (deleteTarget.type === 'review') {
         await galleryApi.deleteReview(deleteTarget.id);
+      } else if (deleteTarget.type === 'video') {
+        await galleryApi.deleteTrainingVideo(deleteTarget.id);
+      } else if (deleteTarget.type === 'dress') {
+        await galleryApi.deleteDressGuideItem(deleteTarget.wing, deleteTarget.dressType);
       }
       showNotice('success', `"${deleteTarget.label}" deleted.`);
       setDeleteTarget(null);
@@ -442,6 +547,20 @@ export default function GalleryManagementView() {
           onClick={() => { setActiveTab('reviews'); setSearch(''); }}
         >
           💬 Cadet Reviews ({reviews.length})
+        </button>
+        <button
+          type="button"
+          className={`gallery-tab-btn${activeTab === 'videos' ? ' active' : ''}`}
+          onClick={() => { setActiveTab('videos'); setSearch(''); }}
+        >
+          🎬 Training Videos ({videos.length})
+        </button>
+        <button
+          type="button"
+          className={`gallery-tab-btn${activeTab === 'dress' ? ' active' : ''}`}
+          onClick={() => { setActiveTab('dress'); setSearch(''); }}
+        >
+          Dress Guide ({dressItems.length} / 6)
         </button>
       </div>
 
@@ -727,6 +846,183 @@ export default function GalleryManagementView() {
         </div>
       )}
 
+      {/* ── TAB 4: TRAINING VIDEOS (CADET FIELD GUIDE, MAX 8 PER CATEGORY) ── */}
+      {activeTab === 'videos' && (() => {
+        const countsByCat = TRAINING_VIDEO_CATEGORIES.reduce((acc, cat) => {
+          acc[cat] = videos.filter((v) => v.category === cat).length;
+          return acc;
+        }, {});
+        const filteredVideos =
+          videoCatFilter === 'All'
+            ? videos
+            : videos.filter((v) => v.category === videoCatFilter);
+
+        return (
+          <div>
+            <div className="gallery-toolbar" style={{ flexWrap: 'wrap', gap: '12px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                <label htmlFor="admin-video-filter" style={{ fontSize: '0.84rem', fontWeight: 600, color: '#475569' }}>
+                  Category:
+                </label>
+                <select
+                  id="admin-video-filter"
+                  className="form-input"
+                  style={{ width: 'auto', minWidth: '170px', padding: '7px 12px' }}
+                  value={videoCatFilter}
+                  onChange={(e) => setVideoCatFilter(e.target.value)}
+                >
+                  <option value="All">All ({videos.length} / {TRAINING_VIDEO_CATEGORIES.length * MAX_VIDEOS_PER_CATEGORY})</option>
+                  {TRAINING_VIDEO_CATEGORIES.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat} ({countsByCat[cat]} / {MAX_VIDEOS_PER_CATEGORY})
+                    </option>
+                  ))}
+                </select>
+                <span style={{ fontSize: '0.82rem', color: '#64748b' }}>
+                  Shown in Cadet Portal → Field Guide → Videos (max 8 per category)
+                </span>
+              </div>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => openAddVideoModal(videoCatFilter)}
+                disabled={videoCatFilter !== 'All' && countsByCat[videoCatFilter] >= MAX_VIDEOS_PER_CATEGORY}
+              >
+                + Add YouTube Link
+              </button>
+            </div>
+
+            {filteredVideos.length === 0 ? (
+              <div
+                style={{
+                  background: '#ffffff',
+                  border: '1px solid #e2e8f0',
+                  borderRadius: '10px',
+                  padding: '28px',
+                  textAlign: 'center',
+                  color: '#64748b',
+                }}
+              >
+                No verified YouTube videos added{videoCatFilter !== 'All' ? ` for ${videoCatFilter}` : ''} yet. Click <strong>+ Add YouTube Link</strong> to attach one (max 8 per category).
+              </div>
+            ) : (
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))',
+                  gap: '16px',
+                }}
+              >
+                {filteredVideos.map((v) => (
+                  <div
+                    key={v._id}
+                    style={{
+                      background: '#ffffff',
+                      border: '1px solid #e2e8f0',
+                      borderRadius: '10px',
+                      overflow: 'hidden',
+                      display: 'flex',
+                      flexDirection: 'column',
+                    }}
+                  >
+                    <div style={{ position: 'relative', aspectRatio: '16 / 9', background: '#0f172a' }}>
+                      <img
+                        src={`https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`}
+                        alt={v.category}
+                        style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                      />
+                    </div>
+                    <div style={{ padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                        <strong style={{ color: '#1a237e', fontSize: '0.96rem' }}>{v.category}</strong>
+                        <a
+                          href={v.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{ fontSize: '0.78rem', fontWeight: 600, color: '#1a237e', textDecoration: 'none' }}
+                        >
+                          Open →
+                        </a>
+                      </div>
+                      <div style={{ display: 'flex', gap: '8px' }}>
+                        <button
+                          type="button"
+                          className="btn btn-outline"
+                          style={{ flex: 1, padding: '6px 10px', fontSize: '0.8rem' }}
+                          onClick={() => openEditVideoModal(v)}
+                        >
+                          Replace URL
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-outline"
+                          style={{ padding: '6px 10px', fontSize: '0.8rem', color: '#dc2626', borderColor: '#fecaca' }}
+                          onClick={() =>
+                            setDeleteTarget({
+                              type: 'video',
+                              id: v._id,
+                              label: `${v.category} video (${v.videoId})`,
+                            })
+                          }
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
+      {/* ── MODAL: Add / Replace Training Video ── */}
+      <Modal
+        isOpen={showVideoModal}
+        onClose={() => setShowVideoModal(false)}
+        title={editingVideo ? `Replace ${editingVideo.category} Video` : 'Add Verified YouTube Video'}
+      >
+        <form onSubmit={handleSaveVideo} className="gallery-modal-form">
+          <div className="form-group">
+            <label className="form-label">Category (Max 8 per category) *</label>
+            <select
+              className="form-input"
+              required
+              value={videoForm.category}
+              onChange={(e) => setVideoForm((p) => ({ ...p, category: e.target.value }))}
+            >
+              {TRAINING_VIDEO_CATEGORIES.map((cat) => {
+                const count = videos.filter((v) => v.category === cat).length;
+                const isFull = count >= MAX_VIDEOS_PER_CATEGORY && (!editingVideo || editingVideo.category !== cat);
+                return (
+                  <option key={cat} value={cat} disabled={isFull}>
+                    {cat} ({count} / {MAX_VIDEOS_PER_CATEGORY}){isFull ? ' — Full' : ''}
+                  </option>
+                );
+              })}
+            </select>
+          </div>
+          <div className="form-group">
+            <label className="form-label">Verified YouTube URL *</label>
+            <input
+              type="url"
+              className="form-input"
+              required
+              placeholder="https://www.youtube.com/watch?v=... or https://youtu.be/..."
+              value={videoForm.url}
+              onChange={(e) => setVideoForm((p) => ({ ...p, url: e.target.value }))}
+            />
+          </div>
+          <div className="gallery-modal-footer">
+            <button type="button" className="btn btn-outline" onClick={() => setShowVideoModal(false)}>Cancel</button>
+            <button type="submit" className="btn btn-primary" disabled={savingVideo}>
+              {savingVideo ? 'Saving…' : editingVideo ? 'Replace Video' : 'Add Video'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
       {/* ── MODAL: Upload Glimpse Photo ── */}
       <Modal
         isOpen={showAddGlimpse}
@@ -988,6 +1284,119 @@ export default function GalleryManagementView() {
             </button>
           </div>
         </form>
+      </Modal>
+
+      {/* ── TAB 5: DRESS GUIDE (SD-Dress / SW-Dress Sub-Tabs) ── */}
+      {activeTab === 'dress' && (() => {
+        const slotMap = new Map(dressItems.map((item) => [`${item.wing}-${item.dressType}`, item]));
+        return (
+          <div className="dg-admin-wrap">
+            <div className="dg-subtabs" role="tablist" aria-label="Dress guide wing">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={dressWingTab === 'SD'}
+                className={`dg-subtab-btn${dressWingTab === 'SD' ? ' active' : ''}`}
+                onClick={() => setDressWingTab('SD')}
+              >
+                SD-Dress
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={dressWingTab === 'SW'}
+                className={`dg-subtab-btn${dressWingTab === 'SW' ? ' active' : ''}`}
+                onClick={() => setDressWingTab('SW')}
+              >
+                SW-Dress
+              </button>
+            </div>
+
+            <div className="dg-slots-grid">
+              {DRESS_GUIDE_SLOTS.map((slot) => {
+                const key = `${dressWingTab}-${slot.key}`;
+                const item = slotMap.get(key);
+                const isUploading = uploadingDressKey === key;
+                return (
+                  <div key={key} className="dg-slot-card">
+                    <div className="dg-slot-head">
+                      <strong>{slot.label}</strong>
+                      <span className={`dg-slot-status ${item ? 'ready' : ''}`}>
+                        {item ? 'Uploaded' : 'Empty'}
+                      </span>
+                    </div>
+
+                    <div className="dg-slot-preview">
+                      {item ? (
+                        <button
+                          type="button"
+                          className="dg-slot-img-btn"
+                          onClick={() => setPreviewDress({ ...item, label: `${dressWingTab} ${slot.label}` })}
+                          title="Click to preview full image"
+                        >
+                          <img src={item.fileUrl} alt={`${dressWingTab} ${slot.label}`} loading="lazy" />
+                        </button>
+                      ) : (
+                        <div className="dg-slot-empty">No poster uploaded yet</div>
+                      )}
+                    </div>
+
+                    <div className="dg-slot-actions">
+                      <label className={`dg-upload-label${isUploading ? ' disabled' : ''}`}>
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          hidden
+                          disabled={isUploading}
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            e.target.value = '';
+                            if (file) handleDressUpload(dressWingTab, slot.key, file);
+                          }}
+                        />
+                        {isUploading ? 'Uploading…' : item ? 'Replace' : 'Upload Poster'}
+                      </label>
+                      {item && (
+                        <button
+                          type="button"
+                          className="dg-remove-btn"
+                          disabled={isUploading}
+                          onClick={() =>
+                            setDeleteTarget({
+                              type: 'dress',
+                              wing: dressWingTab,
+                              dressType: slot.key,
+                              label: `${dressWingTab} ${slot.label} poster`,
+                            })
+                          }
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* ── MODAL: Dress Poster Full Preview ── */}
+      <Modal
+        isOpen={Boolean(previewDress)}
+        onClose={() => setPreviewDress(null)}
+        title={previewDress?.label || 'Dress Poster'}
+      >
+        {previewDress && (
+          <div style={{ textAlign: 'center' }}>
+            <img
+              src={previewDress.fileUrl}
+              alt={previewDress.label}
+              style={{ maxWidth: '100%', maxHeight: '72vh', borderRadius: '8px', border: '1px solid #e2e8f0' }}
+            />
+          </div>
+        )}
       </Modal>
 
       {/* ── MODAL: Shared Confirm Delete ── */}

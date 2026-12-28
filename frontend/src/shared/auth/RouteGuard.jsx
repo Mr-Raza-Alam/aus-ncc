@@ -21,10 +21,11 @@ export function PrivateRoute({ children }) {
 }
 
 /**
- * RoleRoute – additionally checks the user has at least one of the required roles.
+ * RoleRoute – additionally checks the user has at least one of the required roles
+ * and (when `service` is supplied) has access to that service.
  */
-export function RoleRoute({ roles, children }) {
-  const { hasAnyRole, loading, isAuthenticated } = useAuth();
+export function RoleRoute({ roles, service, services, children }) {
+  const { hasAnyRole, hasServiceAccess, loading, isAuthenticated } = useAuth();
   const location = useLocation();
 
   if (loading) {
@@ -39,15 +40,20 @@ export function RoleRoute({ roles, children }) {
     return <ForbiddenPage />;
   }
 
+  const requiredKeys = services || (service ? [service] : null);
+  if (requiredKeys && !requiredKeys.some((k) => hasServiceAccess(k))) {
+    return <ForbiddenPage message="You do not have access to this service. Contact Lead Admin." />;
+  }
+
   return children;
 }
 
-function ForbiddenPage() {
+function ForbiddenPage({ message }) {
   return (
     <div className="forbidden-page">
       <div className="forbidden-content">
-        <h1>403 — Access Denied</h1>
-        <p>You do not have permission to view this page.</p>
+        <h1>403: Access Denied</h1>
+        <p>{message || 'You do not have permission to view this page.'}</p>
         <a href="/dashboard" className="btn btn-primary">
           Back to Dashboard
         </a>

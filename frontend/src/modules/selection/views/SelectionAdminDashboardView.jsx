@@ -2,7 +2,11 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import selectionApi from '../services/selectionApi';
 import RankSelectionTab from './RankSelectionTab';
+import Pagination from '../../../components/Pagination/Pagination';
+import { formatDateIST } from '../../../shared/utils/dateTime';
 import './SelectionAdminDashboardView.css';
+
+const SELECTION_PAGE_SIZE = 10;
 
 export default function SelectionAdminDashboardView({ initialWorkflow = 'intake' }) {
   const navigate = useNavigate();
@@ -40,6 +44,11 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
   const [wingFilter, setWingFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [searchTerm, setSearchTerm] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [activeTab, wingFilter, statusFilter, searchTerm]);
 
   // Settings form state
   const [settingsForm, setSettingsForm] = useState({
@@ -309,11 +318,11 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
     try {
       const res = await selectionApi.toggleForwardedToUnit(applicantId, !currentVal);
       if (res.success) {
-        showFeedback(`Battalion dossier status updated.`);
+        showFeedback(`Battalion forwarding status updated.`);
         fetchData();
       }
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to update dossier status.');
+      setError(err.response?.data?.message || 'Failed to update forwarding status.');
     }
   };
 
@@ -331,7 +340,7 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
         fetchData();
       }
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to bulk update dossier status.');
+      setError(err.response?.data?.message || 'Failed to bulk update forwarding status.');
     }
   };
 
@@ -598,7 +607,7 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
           <h2>3 ASSAM BATTALION NCC • ASSAM UNIVERSITY SILCHAR</h2>
           <h3>CADET ENROLLMENT MERIT LIST — CYCLE 2026–2027</h3>
           <p className="print-doc-meta">
-            Official selection results for 1st-Year Cadet Intake • Generated on {new Date().toLocaleDateString()}
+            Official selection results for 1st-Year Cadet Intake • Generated on {formatDateIST(new Date())}
           </p>
         </div>
 
@@ -799,7 +808,7 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
           className={`tab-btn ${activeTab === 'settings' ? 'active' : ''}`}
           onClick={() => setActiveTab('settings')}
         >
-          Enrollment Setting
+          Settings
         </button>
       </div>
 
@@ -967,7 +976,12 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
                     </td>
                   </tr>
                 ) : (
-                  applicants.map((app) => (
+                  applicants
+                    .slice(
+                      (Math.min(currentPage, Math.max(1, Math.ceil(applicants.length / SELECTION_PAGE_SIZE))) - 1) * SELECTION_PAGE_SIZE,
+                      Math.min(currentPage, Math.max(1, Math.ceil(applicants.length / SELECTION_PAGE_SIZE))) * SELECTION_PAGE_SIZE
+                    )
+                    .map((app) => (
                     <tr key={app._id} className={`status-row ${app.status}`}>
                       <td className="chest-cell">
                         <span className="chest-tag">{app.chestNo || '—'}</span>
@@ -1032,6 +1046,13 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
               </tbody>
             </table>
           </div>
+          <Pagination
+            currentPage={Math.min(currentPage, Math.max(1, Math.ceil(applicants.length / SELECTION_PAGE_SIZE)))}
+            totalItems={applicants.length}
+            pageSize={SELECTION_PAGE_SIZE}
+            onPageChange={setCurrentPage}
+            itemLabel="candidates"
+          />
         </div>
       )}
 
@@ -1068,7 +1089,12 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
                 </tr>
               </thead>
               <tbody>
-                {applicants.map((app) => {
+                {applicants
+                  .slice(
+                    (Math.min(currentPage, Math.max(1, Math.ceil(applicants.length / SELECTION_PAGE_SIZE))) - 1) * SELECTION_PAGE_SIZE,
+                    Math.min(currentPage, Math.max(1, Math.ceil(applicants.length / SELECTION_PAGE_SIZE))) * SELECTION_PAGE_SIZE
+                  )
+                  .map((app) => {
                   const draft = r1Drafts[app._id] || {
                     attended: false,
                     runningGrade: '',
@@ -1205,6 +1231,13 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
               </tbody>
             </table>
           </div>
+          <Pagination
+            currentPage={Math.min(currentPage, Math.max(1, Math.ceil(applicants.length / SELECTION_PAGE_SIZE)))}
+            totalItems={applicants.length}
+            pageSize={SELECTION_PAGE_SIZE}
+            onPageChange={setCurrentPage}
+            itemLabel="candidates"
+          />
         </div>
       )}
 
@@ -1239,7 +1272,12 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
                 </tr>
               </thead>
               <tbody>
-                {applicants.map((app) => {
+                {applicants
+                  .slice(
+                    (Math.min(currentPage, Math.max(1, Math.ceil(applicants.length / SELECTION_PAGE_SIZE))) - 1) * SELECTION_PAGE_SIZE,
+                    Math.min(currentPage, Math.max(1, Math.ceil(applicants.length / SELECTION_PAGE_SIZE))) * SELECTION_PAGE_SIZE
+                  )
+                  .map((app) => {
                   const draft = r2Drafts[app._id] || { attended: false, marks: 0 };
                   const isPresent = Boolean(draft.attended);
 
@@ -1295,6 +1333,13 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
               </tbody>
             </table>
           </div>
+          <Pagination
+            currentPage={Math.min(currentPage, Math.max(1, Math.ceil(applicants.length / SELECTION_PAGE_SIZE)))}
+            totalItems={applicants.length}
+            pageSize={SELECTION_PAGE_SIZE}
+            onPageChange={setCurrentPage}
+            itemLabel="candidates"
+          />
         </div>
       )}
 
@@ -1329,7 +1374,12 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
                 </tr>
               </thead>
               <tbody>
-                {applicants.map((app) => {
+                {applicants
+                  .slice(
+                    (Math.min(currentPage, Math.max(1, Math.ceil(applicants.length / SELECTION_PAGE_SIZE))) - 1) * SELECTION_PAGE_SIZE,
+                    Math.min(currentPage, Math.max(1, Math.ceil(applicants.length / SELECTION_PAGE_SIZE))) * SELECTION_PAGE_SIZE
+                  )
+                  .map((app) => {
                   const draft = r3Drafts[app._id] || { attended: false, marks: 0 };
                   const isPresent = Boolean(draft.attended);
 
@@ -1385,16 +1435,25 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
               </tbody>
             </table>
           </div>
+          <Pagination
+            currentPage={Math.min(currentPage, Math.max(1, Math.ceil(applicants.length / SELECTION_PAGE_SIZE)))}
+            totalItems={applicants.length}
+            pageSize={SELECTION_PAGE_SIZE}
+            onPageChange={setCurrentPage}
+            itemLabel="candidates"
+          />
         </div>
       )}
 
-      {/* TAB 5: ENROLLMENT SETTING (65:35 Balanced Layout) */}
+      {/* TAB 5: SETTINGS (2-Column Layout) */}
       {activeTab === 'settings' && (
         <div className="settings-tab-layout no-print">
-          {/* Left Card (~65%): Batch, Total Vacancy & Round Rules */}
+          {/* Left Card (~65%): Intake & Scoring */}
           <div className="tab-pane-card settings-col">
-            <h3>Enrollment Cycle &amp; Exam Settings</h3>
-            <p className="sub-p">Configure batch, sanctioned total vacancy, and round marks for this intake.</p>
+            <div className="settings-card-head">
+              <h3>Intake &amp; Scoring</h3>
+              <p className="sub-p">Batch, sanctioned vacancy, and marks for Rounds 1–3.</p>
+            </div>
 
             <form onSubmit={handleSaveSettings} className="settings-form">
               <div className="settings-row">
@@ -1427,26 +1486,24 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
 
               <hr className="settings-divider" />
 
-              {/* Round 1: Physical Test (Clean divider layout, fixed Running + dynamic numerical activities) */}
+              {/* Round 1: Physical Test (Clean split: 1A Grade Only vs 1B Scored Exercises) */}
               <div className="round-section">
-                <div className="dyn-box-header">
-                  <div>
-                    <span className="round-section-title">Round 1: Physical Test</span>
-                    <span className={`round-pts-pill ${r1ConfiguredSum === 20 ? 'ok' : 'warn'}`}>
-                      Numerical Total: {r1ConfiguredSum} / 20 pts
-                    </span>
-                  </div>
-                  <button type="button" onClick={handleAddActivity} className="btn-add-act">
-                    + Add Activity
-                  </button>
+                <div className="round-section-intro">
+                  <span className="round-section-title">Round 1: Physical Test</span>
+                  <p className="sub-p" style={{ margin: '2px 0 0' }}>
+                    Running is graded Pass/Fail separately; other exercises add up to 20 pts.
+                  </p>
                 </div>
 
-                {/* Fixed Running Row with Editable / Dismissible Statuses */}
-                <div className="running-config-block">
+                {/* 1A: Fixed Running (Grade Only — NO points badge) */}
+                <div className="r1-subsection-card">
                   <div className="running-config-head">
-                    <span className="running-label-pill">Running</span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                      <span className="r1-subsection-title">1A. Running</span>
+                      <span className="r1-fixed-pill">Fixed • Grade Only</span>
+                    </div>
                     <span className="running-help-text">
-                      F = Fail (0 pts). Edit or dismiss grades below:
+                      Not counted in 20 pts (F = Fail)
                     </span>
                   </div>
                   <div className="running-status-chips">
@@ -1474,7 +1531,7 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
                               type="button"
                               className="chip-icon-btn save"
                               onClick={() => handleSaveRunningStatusEdit(idx)}
-                              title="Save status"
+                              title="Save grade"
                             >
                               ✓
                             </button>
@@ -1484,7 +1541,7 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
                             <span
                               className={`chip-text ${isFailRunningStatus(statusLabel) ? 'fail-text' : ''}`}
                             >
-                              {statusLabel}
+                              {statusLabel}{isFailRunningStatus(statusLabel) ? ' (Fail)' : ''}
                             </span>
                             <button
                               type="button"
@@ -1493,7 +1550,7 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
                                 setEditingStatusIdx(idx);
                                 setEditingStatusVal(statusLabel);
                               }}
-                              title="Edit status"
+                              title="Edit grade"
                             >
                               ✎
                             </button>
@@ -1501,7 +1558,7 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
                               type="button"
                               className="chip-icon-btn dismiss"
                               onClick={() => handleDismissRunningStatus(idx)}
-                              title="Dismiss status"
+                              title="Remove grade"
                             >
                               ✕
                             </button>
@@ -1513,7 +1570,7 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
                     <div className="running-status-add">
                       <input
                         type="text"
-                        placeholder="Add status"
+                        placeholder="Add grade (e.g. VG)"
                         value={newRunningStatus}
                         maxLength={16}
                         onChange={(e) => setNewRunningStatus(e.target.value)}
@@ -1529,43 +1586,57 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
                         onClick={handleAddRunningStatus}
                         className="btn-chip-add"
                       >
-                        + Add
+                        + Add Grade
                       </button>
                     </div>
                   </div>
                 </div>
 
-                {/* Dynamic Numerical Activities */}
-                {settingsForm.r1Activities.map((act, idx) => (
-                  <div key={act.id || idx} className="dyn-act-row">
-                    <input
-                      type="text"
-                      placeholder="e.g. Push-ups / Sit-ups"
-                      value={act.name}
-                      onChange={(e) => handleUpdateActivity(idx, 'name', e.target.value)}
-                      required
-                    />
-                    <div className="dyn-act-pts">
-                      <input
-                        type="number"
-                        min="1"
-                        placeholder="Pts"
-                        value={act.maxScore}
-                        onChange={(e) => handleUpdateActivity(idx, 'maxScore', e.target.value)}
-                        required
-                      />
-                      <span>pts</span>
+                {/* 1B: Other Scored Exercises (Clear Total: X / 20 pts badge) */}
+                <div className="r1-subsection-card">
+                  <div className="dyn-box-header" style={{ marginBottom: '10px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                      <span className="r1-subsection-title">1B. Scored Exercises</span>
+                      <span className={`round-pts-pill ${r1ConfiguredSum === 20 ? 'ok' : 'warn'}`}>
+                        Total: {r1ConfiguredSum} / 20 pts{r1ConfiguredSum === 20 ? '' : ' (adjust to 20)'}
+                      </span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveActivity(idx)}
-                      className="btn-del-act"
-                      title="Remove activity"
-                    >
-                      ✕
+                    <button type="button" onClick={handleAddActivity} className="btn-add-act">
+                      + Add Exercise
                     </button>
                   </div>
-                ))}
+
+                  {settingsForm.r1Activities.map((act, idx) => (
+                    <div key={act.id || idx} className="dyn-act-row">
+                      <input
+                        type="text"
+                        placeholder="e.g. Push-ups / Sit-ups"
+                        value={act.name}
+                        onChange={(e) => handleUpdateActivity(idx, 'name', e.target.value)}
+                        required
+                      />
+                      <div className="dyn-act-pts">
+                        <input
+                          type="number"
+                          min="1"
+                          placeholder="Pts"
+                          value={act.maxScore}
+                          onChange={(e) => handleUpdateActivity(idx, 'maxScore', e.target.value)}
+                          required
+                        />
+                        <span>pts</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveActivity(idx)}
+                        className="btn-del-act"
+                        title="Remove exercise"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  ))}
+                </div>
               </div>
 
               <hr className="settings-divider" />
@@ -1573,7 +1644,7 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
               {/* Round 2 & Round 3 */}
               <div className="settings-row">
                 <div className="form-group">
-                  <label>Round 2: Written Test Max Marks</label>
+                  <label>Round 2: Written Max Marks</label>
                   <input
                     type="number"
                     min="1"
@@ -1599,22 +1670,26 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
                 </div>
               </div>
 
-              <button type="submit" className="btn-save-settings" disabled={savingSettings}>
-                {savingSettings ? 'Saving Settings...' : 'Update Enrollment Settings'}
-              </button>
+              <div className="settings-submit-end">
+                <button type="submit" className="btn-save-settings" disabled={savingSettings}>
+                  {savingSettings ? 'Saving…' : 'Save Settings'}
+                </button>
+              </div>
             </form>
           </div>
 
-          {/* Right Column (~35%): Compact Stacked Portal Access + Offline Enrollment Form Cards */}
+          {/* Right Column (~35%): Compact Stacked Portal Registration + Offline Enrollment Form Cards */}
           <div className="settings-right-stack">
             <div className="tab-pane-card settings-col">
-              <h3>Portal Registration Control</h3>
-              <p className="sub-p">Manage public enrollment availability and DG NCC link.</p>
+              <div className="settings-card-head">
+                <h3>Portal Registration</h3>
+                <p className="sub-p">Public intake status and DG NCC link.</p>
+              </div>
 
               <form onSubmit={handleSaveSettings} className="settings-form">
                 <div className="form-group">
-                  <label>Public Registration</label>
-                  <label className="toggle-switch-label">
+                  <label>Registration Status</label>
+                  <label className="reg-status-toggle-row">
                     <input
                       type="checkbox"
                       checked={settingsForm.isRegistrationOpen}
@@ -1622,16 +1697,19 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
                         setSettingsForm({ ...settingsForm, isRegistrationOpen: e.target.checked })
                       }
                     />
-                    <span>
+                    <span className="reg-status-text">
                       {settingsForm.isRegistrationOpen
-                        ? '✓ Open for 1st-year applications'
-                        : '⛔ Closed for new registrations'}
+                        ? 'Accepting 1st-year applications'
+                        : 'Registrations paused'}
+                    </span>
+                    <span className={`reg-status-pill ${settingsForm.isRegistrationOpen ? 'open' : 'closed'}`}>
+                      {settingsForm.isRegistrationOpen ? 'Open' : 'Closed'}
                     </span>
                   </label>
                 </div>
 
                 <div className="form-group">
-                  <label>DG NCC National Portal URL (Shown after Selected)</label>
+                  <label>DG NCC Portal URL</label>
                   <input
                     type="url"
                     value={settingsForm.nationalPortalUrl}
@@ -1642,53 +1720,52 @@ export default function SelectionAdminDashboardView({ initialWorkflow = 'intake'
                   />
                 </div>
 
-                <button type="submit" className="btn-save-settings" disabled={savingSettings}>
-                  {savingSettings ? 'Saving...' : 'Save Portal Controls'}
+                <button type="submit" className="btn-save-settings" style={{ width: '100%' }} disabled={savingSettings}>
+                  {savingSettings ? 'Saving…' : 'Save Portal Settings'}
                 </button>
               </form>
             </div>
 
             <div className="tab-pane-card settings-col">
-              <h3>Offline Enrollment Form</h3>
-              <p className="sub-p">
-                PDF form downloaded by selected candidates for physical signatures.
-              </p>
-
-            <div className="current-pdf-box">
-              <span className="pdf-label">Current Published Document:</span>
-              {overview?.settings?.enrollmentFormUrl ? (
-                <div className="pdf-link-container">
-                  <a
-                    href={overview.settings.enrollmentFormUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="pdf-preview-link"
-                  >
-                    📄 {overview.settings.enrollmentFormName || 'Download Current Offline Form'} ↗
-                  </a>
-                  <span className="pdf-status-tag">Published</span>
-                </div>
-              ) : (
-                <div className="no-pdf-tag">No offline enrollment form currently published. Upload below.</div>
-              )}
-            </div>
-
-            <form onSubmit={handleUploadPdf} className="upload-pdf-form">
-              <div className="form-group">
-                <label>Select Offline Enrollment Form (PDF)</label>
-                <input
-                  type="file"
-                  accept="application/pdf"
-                  onChange={(e) => setPdfFile(e.target.files[0])}
-                  required
-                />
-                <span className="field-hint">PDF format only. Maximum 10MB.</span>
+              <div className="settings-card-head">
+                <h3>Offline Enrollment Form</h3>
+                <p className="sub-p">PDF downloaded by selected candidates.</p>
               </div>
 
-              <button type="submit" className="btn-upload-pdf" disabled={uploadingPdf}>
-                {uploadingPdf ? 'Uploading to Storage...' : 'Upload & Publish Offline Form'}
-              </button>
-            </form>
+              <div className="current-pdf-box">
+                {overview?.settings?.enrollmentFormUrl ? (
+                  <div className="pdf-link-container">
+                    <a
+                      href={overview.settings.enrollmentFormUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="pdf-preview-link"
+                    >
+                      {overview.settings.enrollmentFormName || 'NCC_Enrollment_Form.pdf'} →
+                    </a>
+                    <span className="pdf-status-tag">Published</span>
+                  </div>
+                ) : (
+                  <div className="no-pdf-tag">No PDF form published yet. Upload below.</div>
+                )}
+              </div>
+
+              <form onSubmit={handleUploadPdf} className="upload-pdf-form">
+                <div className="form-group">
+                  <label>Replace PDF</label>
+                  <input
+                    type="file"
+                    accept="application/pdf"
+                    onChange={(e) => setPdfFile(e.target.files[0])}
+                    required
+                  />
+                  <span className="field-hint">PDF only • Max 10 MB</span>
+                </div>
+
+                <button type="submit" className="btn-upload-pdf" style={{ width: '100%' }} disabled={uploadingPdf}>
+                  {uploadingPdf ? 'Uploading…' : 'Upload Form'}
+                </button>
+              </form>
             </div>
           </div>
         </div>

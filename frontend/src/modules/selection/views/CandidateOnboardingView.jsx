@@ -230,7 +230,7 @@ export default function CandidateOnboardingView() {
                 Onboarding Complete!
               </h2>
               <p style={{ color: '#64748b', marginBottom: '24px' }}>
-                Your official selection identity has been registered in the AUS-NCC 2026–2027 intake roster.
+                Your official selection identity has been registered in the AUS-NCC 2026–2027 intake list.
               </p>
 
               <div

@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { applyAuthHeaders } from '../../../shared/auth/sessionSync';
 
 const BASE_URL = import.meta.env.VITE_API_URL || '/api';
 
@@ -24,17 +25,7 @@ const adminApi = axios.create({
   timeout: 15000,
 });
 
-adminApi.interceptors.request.use((config) => {
-  const token = localStorage.getItem('aus_ncc_token');
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
-  const activeUnit = localStorage.getItem('aus_ncc_active_unit');
-  if (activeUnit) {
-    config.headers['x-active-unit'] = activeUnit;
-  }
-  return config;
-});
+adminApi.interceptors.request.use((config) => applyAuthHeaders(config, { includeActiveUnit: true }));
 
 export const selectionApi = {
   // ── Public Settings (No Auth Required) ────────────────────

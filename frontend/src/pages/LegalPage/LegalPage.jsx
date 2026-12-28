@@ -34,7 +34,7 @@ const LEGAL_SECTIONS = {
         items: [
           {
             heading: '1. Strictly Institutional Purpose',
-            body: 'Collected records are used solely for Assam University NCC administration — transparent parade musters, B/C Certificate eligibility verification, camp and rank nominations, refreshment ledger auditing, and 3 & 62 Assam Bn HQ dossier forwarding.',
+            body: 'Collected records are used solely for Assam University NCC administration — transparent parade musters, B/C Certificate eligibility verification, camp and rank nominations, refreshment ledger auditing, and 3 & 62 Assam Bn HQ document forwarding.',
           },
           {
             heading: '2. Email & OTP Communication Policy',

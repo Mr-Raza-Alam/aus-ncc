@@ -97,7 +97,7 @@ export default function CadetRosterView() {
   const year2Count = cadets.filter((c) => c.year === 2 || c.year === '2').length;
   const year3Count = cadets.filter((c) => c.year === 3 || c.year === '3').length;
 
-  if (loading) return <Loader text="Loading Cadet Roster…" />;
+  if (loading) return <Loader text="Loading Cadet Directory…" />;
 
   return (
     <div className="cadet-roster-page">
@@ -108,7 +108,7 @@ export default function CadetRosterView() {
           <div className="demography-header">
             <div className="demography-icon">👥</div>
             <div>
-              <h1 className="demography-title">Cadet Roster Board</h1>
+              <h1 className="demography-title">Cadet Directory</h1>
               <p className="demography-subtext">
                 Central muster roll and enrollment verification for {unitDisplayName}. Records are centrally synchronized from the Central Cadet Directory.
               </p>
@@ -151,7 +151,7 @@ export default function CadetRosterView() {
       <div className="card roster-table-card">
         <div className="card-header roster-table-header">
           <div>
-            <h2>Enrolled Cadet Roster</h2>
+            <h2>Enrolled Cadets</h2>
             <span className="roster-count">{cadets.length} Cadets Listed</span>
           </div>
 

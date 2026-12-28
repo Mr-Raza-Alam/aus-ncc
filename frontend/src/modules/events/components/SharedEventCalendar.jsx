@@ -1,197 +1,139 @@
 import { useState, useMemo, useEffect } from 'react';
+import { eventsApi } from '../services/eventsApi';
+import { formatDateIST, getTodayISTIso } from '../../../shared/utils/dateTime';
+
+export const EVENT_CATEGORIES = [
+  { key: 'CEREMONIAL', label: 'National Days', bg: '#fee2e2', text: '#991b1b', dot: '#ef4444' },
+  { key: 'PROTOCOL', label: 'GOH & Duty', bg: '#e0e7ff', text: '#3730a3', dot: '#4f46e5' },
+  { key: 'SSCD', label: 'SSCD', bg: '#dcfce7', text: '#166534', dot: '#22c55e' },
+  { key: 'TRAINING_SPORTS', label: 'Unit & Training', bg: '#fef3c7', text: '#92400e', dot: '#f59e0b' },
+];
 
 const CATEGORY_COLORS = {
-  CEREMONIAL: { label: 'Ceremonial Parade', bg: '#fee2e2', text: '#991b1b', dot: '#ef4444' },
-  PROTOCOL: { label: 'University Protocol', bg: '#e0e7ff', text: '#3730a3', dot: '#4f46e5' },
-  SSCD: { label: 'Social Service (SSCD)', bg: '#dcfce7', text: '#166534', dot: '#22c55e' },
-  TRAINING_SPORTS: { label: 'Training & Sports', bg: '#fef3c7', text: '#92400e', dot: '#f59e0b' },
-  CAMP_PREP: { label: 'Camp Preparatory', bg: '#f3e8ff', text: '#6b21a8', dot: '#a855f7' },
+  ...Object.fromEntries(EVENT_CATEGORIES.map((c) => [c.key, c])),
+  CAMP_PREP: { label: 'Camp Prep', bg: '#f3e8ff', text: '#6b21a8', dot: '#a855f7' },
   camp: { label: 'Battalion Camp', bg: '#ecfdf5', text: '#065f46', dot: '#10b981' },
 };
 
-export const PRE_FIXED_MILESTONES = [
-  {
-    key: 'REPUBLIC_DAY',
-    month: 0, // Jan (0-indexed)
-    day: 26,
-    name: 'Republic Day Parade',
-    category: 'CEREMONIAL',
-    icon: '🇮🇳',
-    desc: 'Ceremonial parade & national flag salute at university ground.',
-  },
-  {
-    key: 'NCC_DAY',
-    month: 3, // Apr
-    day: 16,
-    name: 'NCC Day Annual Celebration',
-    category: 'TRAINING_SPORTS',
-    icon: '🎖️',
-    desc: 'Annual sports, DST squad competitions, quiz & alumni reception.',
-  },
-  {
-    key: 'CONVOCATION_GUARD',
-    month: 3, // Apr
-    day: 10,
-    name: 'Convocation Guard of Honour',
-    category: 'PROTOCOL',
-    icon: '⚔️',
-    desc: 'VVIP protocol, Quarter Guard salute for Chancellor / Governor.',
-  },
-  {
-    key: 'FIRING_RANGE_DAY',
-    month: 4, // May
-    day: 18,
-    name: '.22 Deluxe Rifle Range Firing',
-    category: 'TRAINING_SPORTS',
-    icon: '🎯',
-    desc: 'Target grouping and application firing practice for Best Marksman trophy.',
-  },
-  {
-    key: 'YOGA_DAY',
-    month: 5, // Jun
-    day: 21,
-    name: 'International Yoga Day',
-    category: 'SSCD',
-    icon: '🧘',
-    desc: 'Mass yoga protocol demonstration & wellness drive.',
-  },
-  {
-    key: 'KARGIL_VIJAY',
-    month: 6, // Jul
-    day: 26,
-    name: 'Kargil Vijay Diwas',
-    category: 'CEREMONIAL',
-    icon: '🇮🇳',
-    desc: 'Wreath laying & homage to armed forces heroes.',
-  },
-  {
-    key: 'INDEPENDENCE_DAY',
-    month: 7, // Aug
-    day: 15,
-    name: 'Independence Day Parade',
-    category: 'CEREMONIAL',
-    icon: '🇮🇳',
-    desc: 'Ceremonial March Past & Guard of Honour for Hon’ble VC.',
-  },
-  {
-    key: 'BLOOD_DONATION',
-    month: 8, // Sep
-    day: 12,
-    name: 'Voluntary Blood Donation Camp',
-    category: 'SSCD',
-    icon: '🩸',
-    desc: 'Voluntary blood donor mobilization with Silchar Medical College hospital.',
-  },
-  {
-    key: 'SWACHH_BHARAT',
-    month: 9, // Oct
-    day: 2,
-    name: 'Swachh Bharat & Gandhi Jayanti',
-    category: 'SSCD',
-    icon: '🌱',
-    desc: 'Campus lake cleanliness drive & Puneet Sagar Abhiyan.',
-  },
-  {
-    key: 'CONSTITUTION_DAY',
-    month: 10, // Nov
-    day: 26,
-    name: 'Constitution Day (Samvidhan Diwas)',
-    category: 'CEREMONIAL',
-    icon: '📜',
-    desc: 'Preamble reading & legal awareness workshop.',
-  },
-];
+function matchesCatalogYear(entry, selectedYear) {
+  return entry.repeatYearly || Number(entry.year) === Number(selectedYear);
+}
 
-const SUGGESTED_BY_CATEGORY = {
-  CEREMONIAL: PRE_FIXED_MILESTONES.filter((m) => m.category === 'CEREMONIAL'),
-  PROTOCOL: PRE_FIXED_MILESTONES.filter((m) => m.category === 'PROTOCOL'),
-  SSCD: PRE_FIXED_MILESTONES.filter((m) => m.category === 'SSCD'),
-  TRAINING_SPORTS: PRE_FIXED_MILESTONES.filter((m) => m.category === 'TRAINING_SPORTS'),
-};
-
-export default function SharedEventCalendar({ items = [], onSelectEvent = () => {}, onPlanEvent = null }) {
+export default function SharedEventCalendar({
+  items = [],
+  catalogItems = null,
+  onSelectEvent = () => {},
+  onPlanEvent = null,
+}) {
   const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth());
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
-  const [filterCategory, setFilterCategory] = useState('ALL');
-
-  // Vertical card dropdown state for suggested events
-  const [showSuggestedDropdown, setShowSuggestedDropdown] = useState(false);
+  const [openDropdownCategory, setOpenDropdownCategory] = useState(null);
+  const [fetchedCatalog, setFetchedCatalog] = useState([]);
 
   // Jumped date highlight state
   const [highlightedDate, setHighlightedDate] = useState(null);
 
-  // Quick Action Modal for empty date or unscheduled milestone
-  const [quickDateModal, setQuickDateModal] = useState(null); // { dateStr, milestone }
+  // Modal for a listed catalog event (Schedule Coming Soon)
+  const [quickDateModal, setQuickDateModal] = useState(null);
 
   const monthNames = [
     'January', 'February', 'March', 'April', 'May', 'June',
     'July', 'August', 'September', 'October', 'November', 'December',
   ];
 
+  // Auto-load DB event catalog when caller does not pass catalogItems (e.g., Cadet calendar views)
+  useEffect(() => {
+    if (catalogItems !== null) return undefined;
+    let cancelled = false;
+    eventsApi
+      .getEventCatalog()
+      .then((res) => {
+        if (!cancelled && Array.isArray(res?.data)) {
+          setFetchedCatalog(res.data);
+        }
+      })
+      .catch(() => {
+        // Keep calendar usable with published items even if catalog fetch fails
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [catalogItems]);
+
+  const activeCatalog = useMemo(
+    () => (catalogItems !== null ? catalogItems : fetchedCatalog),
+    [catalogItems, fetchedCatalog]
+  );
+
   // Close dropdown on outside click
   useEffect(() => {
     const handleClickOutside = (e) => {
       if (!e.target.closest('.category-dropdown-container')) {
-        setShowSuggestedDropdown(false);
+        setOpenDropdownCategory(null);
       }
     };
-    if (showSuggestedDropdown) {
+    if (openDropdownCategory) {
       document.addEventListener('mousedown', handleClickOutside);
     }
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
     };
-  }, [showSuggestedDropdown]);
+  }, [openDropdownCategory]);
 
-  // Filter items for current month & year
+  // All published/scheduled events for current month & year
   const filteredItems = useMemo(() => {
     return items.filter((item) => {
       const d = new Date(item.date);
-      const matchMonth = d.getMonth() === selectedMonth && d.getFullYear() === selectedYear;
-      if (!matchMonth) return false;
-      if (filterCategory === 'ALL') return true;
-      return (item.category || item.itemType) === filterCategory;
+      return d.getMonth() === selectedMonth && d.getFullYear() === selectedYear;
     });
-  }, [items, selectedMonth, selectedYear, filterCategory]);
+  }, [items, selectedMonth, selectedYear]);
 
-  // Calendar days generation with pre-fixed milestone detection
+  // Catalog entries belonging to the active filter dropdown
+  const dropdownItemsByCategory = useMemo(() => {
+    const map = {};
+    EVENT_CATEGORIES.forEach((c) => {
+      map[c.key] = activeCatalog.filter(
+        (entry) => entry.category === c.key && matchesCatalogYear(entry, selectedYear)
+      );
+    });
+    return map;
+  }, [activeCatalog, selectedYear]);
+
+  // Calendar days generation with DB Event Settings overlay
   const daysInMonth = new Date(selectedYear, selectedMonth + 1, 0).getDate();
   const firstDayOfWeek = new Date(selectedYear, selectedMonth, 1).getDay(); // 0 = Sun
 
   const dayGrid = useMemo(() => {
     const grid = [];
-    // Padding for days before the 1st
     for (let i = 0; i < firstDayOfWeek; i++) {
       grid.push(null);
     }
-    // Days 1..N
     for (let day = 1; day <= daysInMonth; day++) {
       const dateStr = `${selectedYear}-${String(selectedMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-      
-      // Real scheduled events for this day
+
       const dayItems = filteredItems.filter((item) => {
         const itemDateStr = new Date(item.date).toISOString().slice(0, 10);
         return itemDateStr === dateStr;
       });
 
-      // Match pre-fixed annual institutional milestone
-      const milestone = PRE_FIXED_MILESTONES.find(
-        (m) => m.month === selectedMonth && m.day === day
-      );
+      const publishedTitles = new Set(dayItems.map((it) => String(it.title || '').trim().toLowerCase()));
 
-      // Determine if milestone matches filter
-      const milestoneMatchesFilter =
-        !milestone || filterCategory === 'ALL' || milestone.category === filterCategory;
+      const plannedCatalog = activeCatalog.filter((entry) => {
+        if (!matchesCatalogYear(entry, selectedYear)) return false;
+        if (Number(entry.month) !== selectedMonth + 1 || Number(entry.day) !== day) return false;
+        // Hide planned stub if already published on the same date with the same title
+        return !publishedTitles.has(String(entry.title || '').trim().toLowerCase());
+      });
 
       grid.push({
         day,
         dateStr,
         items: dayItems,
-        milestone: milestoneMatchesFilter ? milestone : null,
+        plannedCatalog,
       });
     }
     return grid;
-  }, [selectedYear, selectedMonth, daysInMonth, firstDayOfWeek, filteredItems, filterCategory]);
+  }, [selectedYear, selectedMonth, daysInMonth, firstDayOfWeek, filteredItems, activeCatalog]);
 
   const handlePrevMonth = () => {
     if (selectedMonth === 0) {
@@ -211,18 +153,12 @@ export default function SharedEventCalendar({ items = [], onSelectEvent = () => 
     }
   };
 
-  // Jump to specific milestone date in the calendar
-  const handleJumpToEventDate = (sug) => {
-    setShowSuggestedDropdown(false);
-
-    if (sug.month !== undefined && sug.month !== null) {
-      setSelectedMonth(sug.month);
-    }
-
-    const targetDateStr = `${selectedYear}-${String(sug.month + 1).padStart(2, '0')}-${String(sug.day).padStart(2, '0')}`;
+  const handleJumpToCatalogEvent = (entry) => {
+    setOpenDropdownCategory(null);
+    const targetMonth = Number(entry.month) - 1;
+    setSelectedMonth(targetMonth);
+    const targetDateStr = `${selectedYear}-${String(entry.month).padStart(2, '0')}-${String(entry.day).padStart(2, '0')}`;
     setHighlightedDate(targetDateStr);
-
-    // Auto-clear highlight ring after 4 seconds
     setTimeout(() => {
       setHighlightedDate((curr) => (curr === targetDateStr ? null : curr));
     }, 4000);
@@ -232,15 +168,22 @@ export default function SharedEventCalendar({ items = [], onSelectEvent = () => 
     if (!cell) return;
     if (cell.items && cell.items.length > 0) {
       onSelectEvent(cell.items[0]);
-    } else {
-      // Empty date or unscheduled milestone
+      return;
+    }
+    if (cell.plannedCatalog && cell.plannedCatalog.length > 0) {
       setQuickDateModal({
         dateStr: cell.dateStr,
         day: cell.day,
-        milestone: cell.milestone || null,
+        entry: cell.plannedCatalog[0],
       });
     }
   };
+
+  const todayIso = getTodayISTIso();
+  const monthCatalogCount = dayGrid.reduce(
+    (sum, cell) => sum + (cell ? cell.plannedCatalog.length : 0),
+    0
+  );
 
   return (
     <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 10, padding: '20px 24px', boxShadow: '0 1px 3px rgba(0,0,0,0.03)' }}>
@@ -268,18 +211,19 @@ export default function SharedEventCalendar({ items = [], onSelectEvent = () => 
           </button>
         </div>
 
-        {/* Category Filter Pills & Vertical Suggested Dropdown Container */}
+        {/* Category Jump Dropdowns (keeps all categories visible on the calendar) */}
         <div className="category-dropdown-container" style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-          <span style={{ fontSize: '0.75rem', fontWeight: 600, color: '#64748b' }}>Filter:</span>
-          {['ALL', 'CEREMONIAL', 'PROTOCOL', 'SSCD', 'TRAINING_SPORTS'].map((cat) => {
-            const hasSuggestions = cat !== 'ALL' && (SUGGESTED_BY_CATEGORY[cat] || []).length > 0;
-            const isSelected = filterCategory === cat;
+          <span style={{ fontSize: '0.75rem', fontWeight: 600, color: '#64748b' }}>Jump to:</span>
+          {EVENT_CATEGORIES.map((category) => {
+            const cat = category.key;
+            const catItems = dropdownItemsByCategory[cat] || [];
+            const isOpen = openDropdownCategory === cat;
 
             return (
               <div key={cat} style={{ position: 'relative' }}>
                 <button
                   type="button"
-                  className={`category-pill${isSelected ? ' active' : ''}`}
+                  className={`category-pill${isOpen ? ' active' : ''}`}
                   style={{
                     fontSize: '0.72rem',
                     padding: '4px 10px',
@@ -287,35 +231,23 @@ export default function SharedEventCalendar({ items = [], onSelectEvent = () => 
                     cursor: 'pointer',
                     display: 'inline-flex',
                     alignItems: 'center',
-                    gap: 4,
+                    gap: 5,
                   }}
-                  onClick={() => {
-                    if (cat === 'ALL') {
-                      setFilterCategory('ALL');
-                      setShowSuggestedDropdown(false);
-                    } else if (filterCategory === cat) {
-                      setShowSuggestedDropdown((prev) => !prev);
-                    } else {
-                      setFilterCategory(cat);
-                      setShowSuggestedDropdown(true);
-                    }
-                  }}
+                  onClick={() => setOpenDropdownCategory((prev) => (prev === cat ? null : cat))}
                 >
-                  <span>{cat === 'ALL' ? 'All Activities' : (CATEGORY_COLORS[cat]?.label || cat)}</span>
-                  {hasSuggestions && (
-                    <span style={{ fontSize: '0.62rem', opacity: isSelected ? 1 : 0.65 }}>
-                      {isSelected && showSuggestedDropdown ? '▲' : '▼'}
-                    </span>
-                  )}
+                  <span style={{ width: 7, height: 7, borderRadius: '50%', background: category.dot, flexShrink: 0 }} />
+                  <span>{category.label}</span>
+                  <span style={{ fontSize: '0.62rem', opacity: isOpen ? 1 : 0.65 }}>
+                    {isOpen ? '▲' : '▼'}
+                  </span>
                 </button>
 
-                {/* Vertical Card Dropdown for Suggested Events in this Category */}
-                {isSelected && showSuggestedDropdown && hasSuggestions && (
+                {isOpen && (
                   <div
                     style={{
                       position: 'absolute',
                       top: 'calc(100% + 6px)',
-                      left: 0,
+                      right: 0,
                       background: '#ffffff',
                       borderRadius: 8,
                       boxShadow: '0 12px 28px -4px rgba(15, 23, 42, 0.16), 0 4px 12px -2px rgba(15, 23, 42, 0.08)',
@@ -335,14 +267,15 @@ export default function SharedEventCalendar({ items = [], onSelectEvent = () => 
                         alignItems: 'center',
                       }}
                     >
-                      <span style={{ fontSize: '0.76rem', fontWeight: 700, color: '#1e293b' }}>
-                        💡 Suggested {CATEGORY_COLORS[cat]?.label} Events
+                      <span style={{ fontSize: '0.76rem', fontWeight: 700, color: '#1e293b', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                        <span style={{ width: 8, height: 8, borderRadius: '50%', background: category.dot }} />
+                        {category.label} ({catItems.length})
                       </span>
                       <button
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          setShowSuggestedDropdown(false);
+                          setOpenDropdownCategory(null);
                         }}
                         style={{
                           background: 'none',
@@ -358,52 +291,52 @@ export default function SharedEventCalendar({ items = [], onSelectEvent = () => 
                     </div>
 
                     <div style={{ padding: '6px', display: 'flex', flexDirection: 'column', gap: 4, maxHeight: 260, overflowY: 'auto' }}>
-                      {SUGGESTED_BY_CATEGORY[cat].map((sug) => {
-                        const dateLabel = `${sug.day} ${monthNames[sug.month]?.slice(0, 3)}`;
-                        return (
-                          <div
-                            key={sug.key}
-                            onClick={() => handleJumpToEventDate(sug)}
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'space-between',
-                              padding: '8px 10px',
-                              borderRadius: 6,
-                              cursor: 'pointer',
-                              transition: 'background 0.15s ease, border-color 0.15s ease',
-                              border: '1px solid transparent',
-                            }}
-                            onMouseEnter={(e) => {
-                              e.currentTarget.style.background = '#f0fdf4';
-                              e.currentTarget.style.borderColor = '#bbf7d0';
-                            }}
-                            onMouseLeave={(e) => {
-                              e.currentTarget.style.background = 'transparent';
-                              e.currentTarget.style.borderColor = 'transparent';
-                            }}
-                            title={`Click to jump to ${dateLabel} in calendar`}
-                          >
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                              <span style={{ fontSize: '1.15rem' }}>{sug.icon}</span>
-                              <div>
-                                <div style={{ fontSize: '0.78rem', fontWeight: 600, color: '#1e293b' }}>
-                                  {sug.name}
+                      {catItems.length === 0 ? (
+                        <div style={{ padding: '12px 10px', fontSize: '0.78rem', color: '#64748b', textAlign: 'center' }}>
+                          No events listed for {selectedYear}.
+                        </div>
+                      ) : (
+                        catItems.map((entry) => {
+                          const dateLabel = `${String(entry.day).padStart(2, '0')}-${String(entry.month).padStart(2, '0')}-${selectedYear}`;
+                          return (
+                            <div
+                              key={entry._id || entry.key}
+                              onClick={() => handleJumpToCatalogEvent(entry)}
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                padding: '8px 10px',
+                                borderRadius: 6,
+                                cursor: 'pointer',
+                                transition: 'background 0.15s ease, border-color 0.15s ease',
+                                border: '1px solid transparent',
+                              }}
+                              onMouseEnter={(e) => {
+                                e.currentTarget.style.background = category.bg;
+                                e.currentTarget.style.borderColor = category.dot;
+                              }}
+                              onMouseLeave={(e) => {
+                                e.currentTarget.style.background = 'transparent';
+                                e.currentTarget.style.borderColor = 'transparent';
+                              }}
+                              title={`Jump to ${dateLabel}`}
+                            >
+                              <div style={{ minWidth: 0 }}>
+                                <div style={{ fontSize: '0.78rem', fontWeight: 600, color: '#1e293b', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                  {entry.title}
                                 </div>
                                 <div style={{ fontSize: '0.68rem', color: '#64748b' }}>
-                                  📅 {dateLabel} • Fixed Milestone
+                                  {dateLabel} • {entry.repeatYearly ? 'Yearly' : 'One-time'}
                                 </div>
                               </div>
+                              <span style={{ fontSize: '0.72rem', color: category.text, fontWeight: 600, flexShrink: 0, marginLeft: 8 }}>
+                                Jump →
+                              </span>
                             </div>
-                            <span style={{ fontSize: '0.72rem', color: '#2563eb', fontWeight: 600 }}>
-                              Jump ➔
-                            </span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                    <div style={{ padding: '6px 10px', background: '#f8fafc', borderTop: '1px solid #f1f5f9', fontSize: '0.68rem', color: '#64748b', textAlign: 'center' }}>
-                      Select an event to jump directly to its date in the calendar
+                          );
+                        })
+                      )}
                     </div>
                   </div>
                 )}
@@ -430,24 +363,20 @@ export default function SharedEventCalendar({ items = [], onSelectEvent = () => 
           }
 
           const hasEvents = cell.items.length > 0;
-          const isToday =
-            new Date().getDate() === cell.day &&
-            new Date().getMonth() === selectedMonth &&
-            new Date().getFullYear() === selectedYear;
-
+          const hasPlanned = cell.plannedCatalog.length > 0;
+          const isToday = cell.dateStr === todayIso;
           const isHighlighted = highlightedDate === cell.dateStr;
+          const isClickable = hasEvents || hasPlanned;
 
           return (
             <div
               key={cell.dateStr}
               style={{
                 minHeight: 80,
-                background: isHighlighted ? '#eff6ff' : isToday ? '#eff6ff' : '#ffffff',
-                border: isHighlighted
+                background: isHighlighted || isToday ? '#eff6ff' : '#ffffff',
+                border: isHighlighted || isToday
                   ? '2px solid #2563eb'
-                  : isToday
-                  ? '2px solid #2563eb'
-                  : hasEvents
+                  : hasEvents || hasPlanned
                   ? '1.5px solid #cbd5e1'
                   : '1px solid #f1f5f9',
                 boxShadow: isHighlighted ? '0 0 0 3px rgba(37, 99, 235, 0.25)' : 'none',
@@ -456,16 +385,16 @@ export default function SharedEventCalendar({ items = [], onSelectEvent = () => 
                 display: 'flex',
                 flexDirection: 'column',
                 gap: 4,
-                cursor: 'pointer',
+                cursor: isClickable ? 'pointer' : 'default',
                 transition: 'all 0.15s ease',
               }}
-              onClick={() => handleDayClick(cell)}
+              onClick={isClickable ? () => handleDayClick(cell) : undefined}
               title={
                 hasEvents
-                  ? `Click to view ${cell.items[0].title}`
-                  : cell.milestone
-                  ? `Annual Milestone: ${cell.milestone.name} (Unscheduled). Click to schedule!`
-                  : `Empty date: ${cell.dateStr}. Click to schedule activity.`
+                  ? cell.items[0].title
+                  : hasPlanned
+                  ? `${cell.plannedCatalog[0].title} (${onPlanEvent ? 'Click to plan' : 'Schedule Coming Soon'})`
+                  : undefined
               }
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -479,17 +408,17 @@ export default function SharedEventCalendar({ items = [], onSelectEvent = () => 
                   {cell.day}
                 </span>
                 {isHighlighted ? (
-                  <span style={{ fontSize: '0.62rem', fontWeight: 700, background: '#2563eb', color: '#fff', padding: '1px 5px', borderRadius: 3 }}>
-                    📍 JUMPED
+                  <span style={{ fontSize: '0.6rem', fontWeight: 700, background: '#2563eb', color: '#fff', padding: '1px 5px', borderRadius: 3 }}>
+                    JUMPED
                   </span>
                 ) : isToday ? (
-                  <span style={{ fontSize: '0.62rem', fontWeight: 700, background: '#2563eb', color: '#fff', padding: '1px 4px', borderRadius: 3 }}>
+                  <span style={{ fontSize: '0.6rem', fontWeight: 700, background: '#2563eb', color: '#fff', padding: '1px 4px', borderRadius: 3 }}>
                     TODAY
                   </span>
                 ) : null}
               </div>
 
-              {/* Active Scheduled Events (Vibrant Category Color) */}
+              {/* Published / Active Scheduled Events */}
               {cell.items.map((item) => {
                 const badge = CATEGORY_COLORS[item.category || item.itemType] || CATEGORY_COLORS.CEREMONIAL;
                 return (
@@ -514,32 +443,30 @@ export default function SharedEventCalendar({ items = [], onSelectEvent = () => 
                 );
               })}
 
-              {/* Pre-Fixed Annual Milestone (Grey Badge if not yet scheduled) */}
-              {!hasEvents && cell.milestone && (
-                <div
-                  title={`Fixed Annual Milestone: ${cell.milestone.name} (Unscheduled)`}
-                  style={{
-                    background: '#f1f5f9',
-                    color: '#64748b',
-                    border: '1px dashed #cbd5e1',
-                    fontSize: '0.66rem',
-                    fontWeight: 600,
-                    padding: '2px 5px',
-                    borderRadius: 3,
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 3,
-                  }}
-                >
-                  <span style={{ fontSize: '0.7rem' }}>⚪</span>
-                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {cell.milestone.name}
-                  </span>
-                </div>
-              )}
+              {/* Listed Events from Event Settings (shown directly in category color) */}
+              {cell.plannedCatalog.map((entry) => {
+                const badge = CATEGORY_COLORS[entry.category] || CATEGORY_COLORS.CEREMONIAL;
+                return (
+                  <div
+                    key={entry._id || entry.key}
+                    title={`${entry.title} — Schedule Coming Soon`}
+                    style={{
+                      background: badge.bg,
+                      color: badge.text,
+                      border: `1px dashed ${badge.dot}`,
+                      fontSize: '0.66rem',
+                      fontWeight: 600,
+                      padding: '2px 5px',
+                      borderRadius: 3,
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {entry.title}
+                  </div>
+                );
+              })}
             </div>
           );
         })}
@@ -548,29 +475,24 @@ export default function SharedEventCalendar({ items = [], onSelectEvent = () => 
       {/* Month Summary Bar */}
       <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.78rem', color: '#64748b', flexWrap: 'wrap', gap: 8 }}>
         <div>
-          Showing <strong>{filteredItems.length}</strong> scheduled activities in {monthNames[selectedMonth]} {selectedYear}.
+          Showing <strong>{filteredItems.length}</strong> published
+          {monthCatalogCount > 0 ? <> • <strong>{monthCatalogCount}</strong> marked</> : null}{' '}
+          in {monthNames[selectedMonth]} {selectedYear}.
         </div>
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
-          <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-            <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#ef4444' }} /> Ceremonial
-          </span>
-          <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-            <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#4f46e5' }} /> Protocol Guard
-          </span>
-          <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-            <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#22c55e' }} /> Social Service
-          </span>
-          <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-            <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#f59e0b' }} /> Sports &amp; Range
-          </span>
-          <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#94a3b8' }}>
-            <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#cbd5e1', border: '1px dashed #94a3b8' }} /> ⚪ Unscheduled Milestone
+          {EVENT_CATEGORIES.map((c) => (
+            <span key={c.key} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+              <span style={{ width: 8, height: 8, borderRadius: '50%', background: c.dot }} /> {c.label}
+            </span>
+          ))}
+          <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#64748b' }}>
+            <span style={{ width: 10, height: 8, borderRadius: 2, background: '#f1f5f9', border: '1px dashed #64748b' }} /> Dashed = Schedule Coming Soon
           </span>
         </div>
       </div>
 
-      {/* Quick Action Modal for Empty Date or Unscheduled Milestone */}
-      {quickDateModal && (
+      {/* Modal for Marked Catalog Event */}
+      {quickDateModal?.entry && (
         <div
           style={{
             position: 'fixed',
@@ -601,7 +523,7 @@ export default function SharedEventCalendar({ items = [], onSelectEvent = () => 
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
               <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700, color: '#1e293b' }}>
-                Schedule Event / Activity
+                {quickDateModal.entry.title}
               </h3>
               <button
                 type="button"
@@ -612,43 +534,52 @@ export default function SharedEventCalendar({ items = [], onSelectEvent = () => 
               </button>
             </div>
 
-            <p style={{ margin: '0 0 10px 0', fontSize: '0.85rem', color: '#475569' }}>
-              Selected Date: <strong style={{ color: '#0f172a' }}>{quickDateModal.dateStr}</strong>
+            <p style={{ margin: '0 0 12px 0', fontSize: '0.85rem', color: '#475569' }}>
+              Date: <strong style={{ color: '#0f172a' }}>{formatDateIST(quickDateModal.dateStr)}</strong>
             </p>
 
-            {quickDateModal.milestone ? (
-              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 6, padding: '10px 12px', marginBottom: 16 }}>
-                <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
-                  Institutional Milestone Detected:
-                </div>
-                <div style={{ fontSize: '0.92rem', fontWeight: 700, color: '#1e293b', marginTop: 3 }}>
-                  {quickDateModal.milestone.name}
-                </div>
-                <p style={{ margin: '4px 0 0 0', fontSize: '0.78rem', color: '#64748b' }}>
-                  {quickDateModal.milestone.desc || 'Annual fixed university NCC calendar milestone.'}
-                </p>
-                <div style={{ marginTop: 6, fontSize: '0.72rem', color: '#dc2626', fontWeight: 600 }}>
-                  Currently Unscheduled for this session
-                </div>
+            <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 6, padding: '12px 14px', marginBottom: 16 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 6 }}>
+                <span style={{ fontSize: '0.72rem', fontWeight: 700, color: CATEGORY_COLORS[quickDateModal.entry.category]?.text || '#334155', background: CATEGORY_COLORS[quickDateModal.entry.category]?.bg || '#e2e8f0', padding: '2px 8px', borderRadius: 999 }}>
+                  {CATEGORY_COLORS[quickDateModal.entry.category]?.label || quickDateModal.entry.category}
+                </span>
+                <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#1d4ed8', background: '#dbeafe', padding: '2px 8px', borderRadius: 999 }}>
+                  Schedule Coming Soon
+                </span>
               </div>
-            ) : (
-              <p style={{ margin: '0 0 16px 0', fontSize: '0.82rem', color: '#64748b' }}>
-                No activity scheduled for this day yet. You can launch Sarthi AI to prepare the agenda, parade drill, and duty squad for this date.
-              </p>
-            )}
+              {quickDateModal.entry.description ? (
+                <p style={{ margin: 0, fontSize: '0.82rem', color: '#475569', lineHeight: 1.45 }}>
+                  {quickDateModal.entry.description}
+                </p>
+              ) : (
+                <p style={{ margin: 0, fontSize: '0.82rem', color: '#64748b' }}>
+                  {onPlanEvent
+                    ? 'Launch Sarthi AI to prepare the agenda, dress code, and duty squad for this event.'
+                    : 'Event details and reporting time will be shared here soon.'}
+                </p>
+              )}
+            </div>
 
-            <div style={{ display: 'flex', justifyContent: 'center' }}>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button
+                type="button"
+                className="btn-secondary"
+                style={{ padding: '7px 14px', fontSize: '0.84rem' }}
+                onClick={() => setQuickDateModal(null)}
+              >
+                Close
+              </button>
               {onPlanEvent && (
                 <button
                   type="button"
                   className="btn-primary"
-                  style={{ padding: '8px 20px', fontSize: '0.84rem', fontWeight: 600 }}
+                  style={{ padding: '8px 18px', fontSize: '0.84rem', fontWeight: 600 }}
                   onClick={() => {
                     const params = {
                       date: quickDateModal.dateStr,
-                      eventKey: quickDateModal.milestone?.key || null,
-                      title: quickDateModal.milestone?.name || null,
-                      category: quickDateModal.milestone?.category || null,
+                      eventKey: quickDateModal.entry?.key || null,
+                      title: quickDateModal.entry?.title || null,
+                      category: quickDateModal.entry?.category || null,
                     };
                     setQuickDateModal(null);
                     onPlanEvent(params);

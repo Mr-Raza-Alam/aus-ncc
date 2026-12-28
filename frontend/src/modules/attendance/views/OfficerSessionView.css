@@ -7,7 +7,7 @@
 /* ── Top Section: 60:40 Split Grid ──────────────────────── */
 .officer-top-grid {
   display: grid;
-  grid-template-columns: 1.5fr 1fr; /* 60:40 ratio */
+  grid-template-columns: 1fr 1fr; /* 50:50 ratio for Demography & Read-Only Venue Map */
   gap: 18px;
   align-items: stretch;
 }
@@ -1299,4 +1299,381 @@
 
 .proof-modal-meta .meta-row {
   color: #334155;
+}
+
+/* ── Live Summary Strip & Checkbox Attendance Panel ─────── */
+.live-summary-strip {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr) auto;
+  align-items: center;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  overflow: hidden;
+  margin-bottom: 18px;
+}
+
+@media (max-width: 720px) {
+  .live-summary-strip {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.live-summary-cell {
+  padding: 14px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border-right: 1px solid #eef2f6;
+}
+
+.live-summary-lbl {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.35px;
+  color: #64748b;
+}
+
+.live-summary-val {
+  font-size: 1.45rem;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.live-summary-action {
+  padding: 12px 16px;
+  display: flex;
+  justify-content: center;
+}
+
+.live-roster-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  overflow: hidden;
+  margin-bottom: 18px;
+}
+
+.live-roster-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 18px;
+  border-bottom: 1px solid #e2e8f0;
+  background: #f8fafc;
+}
+
+.live-roster-head h3 {
+  margin: 0;
+  font-size: 1rem;
+  color: #1a237e;
+}
+
+.live-roster-head p {
+  margin: 2px 0 0;
+  font-size: 0.78rem;
+  color: #64748b;
+}
+
+.live-roster-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.live-roster-filter label {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #475569;
+}
+
+.live-roster-filter select {
+  padding: 6px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.live-roster-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+
+.live-roster-table th {
+  background: #ffffff;
+  color: #475569;
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.35px;
+  text-align: left;
+  padding: 11px 16px;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.live-roster-table td {
+  padding: 11px 16px;
+  border-bottom: 1px solid #f1f5f9;
+  color: #1e293b;
+  vertical-align: middle;
+}
+
+.live-roster-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.live-reg-cell {
+  font-family: monospace;
+  font-size: 0.84rem;
+  color: #334155;
+  white-space: nowrap;
+}
+
+.live-check-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid #cbd5e1;
+  font-size: 0.82rem;
+  font-weight: 800;
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.live-check-pill input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+  accent-color: #15803d;
+}
+
+.live-check-pill.present {
+  background: #dcfce7;
+  border-color: #86efac;
+  color: #166534;
+}
+
+.live-check-pill.absent {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  color: #64748b;
+}
+
+.live-check-pill.busy {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+/* ── Live Session Config Button & Clean Launch Table ─────── */
+.live-demography-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.live-config-trigger-btn {
+  height: 34px;
+  padding: 0 13px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.batch-stat-pill.live-stat-pill {
+  height: 34px;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+}
+
+.launch-session-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.launch-session-table th {
+  background: #f8fafc;
+  color: #475569;
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.35px;
+  text-align: left;
+  padding: 12px 14px;
+  border-top: 1px solid #e2e8f0;
+  border-bottom: 1px solid #e2e8f0;
+  white-space: nowrap;
+}
+
+.launch-session-table td {
+  padding: 14px;
+  color: #0f172a;
+  vertical-align: middle;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.launch-nowrap {
+  white-space: nowrap;
+}
+
+.launch-venue-cell {
+  min-width: 190px;
+  font-weight: 600;
+  color: #1e293b;
+}
+
+.launch-select {
+  padding: 7px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.launch-headcount-input {
+  width: 72px;
+  padding: 7px 9px;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.launch-activate-btn {
+  white-space: nowrap;
+  padding: 7px 18px;
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.modal-content.live-config-modal {
+  max-width: 580px;
+}
+
+.live-config-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.live-config-coords-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 4px;
+  border-top: 1px solid #f1f5f9;
+}
+
+.live-config-coords-head span {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #1a237e;
+  text-transform: uppercase;
+  letter-spacing: 0.35px;
+}
+
+.live-gps-btn {
+  padding: 5px 12px;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.live-gps-acc {
+  margin: -6px 0 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.live-gps-acc.ok {
+  color: #15803d;
+}
+
+.live-gps-acc.warn {
+  color: #b45309;
+}
+
+/* ── Compact R-day Geo-Proof + NER Strip (Live Panel) ────── */
+.rday-live-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 16px;
+  margin-bottom: 18px;
+  border-radius: 10px;
+  background: #fefce8;
+  border: 1px solid #fde68a;
+}
+
+.rday-live-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 0.84rem;
+  color: #713f12;
+}
+
+.rday-inline-upload {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.rday-file-input {
+  font-size: 0.78rem;
+  max-width: 210px;
+}
+
+.rday-proof-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #166534;
+  font-weight: 700;
+}
+
+.rday-proof-done img {
+  width: 36px;
+  height: 28px;
+  object-fit: cover;
+  border-radius: 4px;
+  border: 1px solid #86efac;
+}
+
+.rday-upload-msg {
+  font-size: 0.78rem;
+  color: #15803d;
+  font-weight: 600;
+}
+
+.rday-ner-link {
+  padding: 7px 14px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
 }

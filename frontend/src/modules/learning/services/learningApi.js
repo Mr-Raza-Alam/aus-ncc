@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { applyAuthHeaders } from '../../../shared/auth/sessionSync';
 
 const BASE_URL = import.meta.env.VITE_API_URL || '/api';
 
@@ -9,13 +10,7 @@ const adminApi = axios.create({
   timeout: 20000,
 });
 
-adminApi.interceptors.request.use((config) => {
-  const token = localStorage.getItem('aus_ncc_token');
-  if (token) config.headers.Authorization = `Bearer ${token}`;
-  const activeUnit = localStorage.getItem('aus_ncc_active_unit');
-  if (activeUnit) config.headers['x-active-unit'] = activeUnit;
-  return config;
-});
+adminApi.interceptors.request.use((config) => applyAuthHeaders(config, { includeActiveUnit: true }));
 
 // Cadet HTTP client (uses cadet token)
 const cadetApi = axios.create({
@@ -24,11 +19,7 @@ const cadetApi = axios.create({
   timeout: 20000,
 });
 
-cadetApi.interceptors.request.use((config) => {
-  const token = localStorage.getItem('aus_ncc_token');
-  if (token) config.headers.Authorization = `Bearer ${token}`;
-  return config;
-});
+cadetApi.interceptors.request.use((config) => applyAuthHeaders(config, { includeActiveUnit: false }));
 
 // ─── Error helper ──────────────────────────────────────────────────
 function extractError(err) {
@@ -38,9 +29,9 @@ function extractError(err) {
 export const learningApi = {
 
   // ── Overview & Subjects ────────────────────────────────────────────
-  getOverview: async (unit = '3AB') => {
+  getOverview: async (unit) => {
     try {
-      const res = await adminApi.get('/overview', { params: { unit } });
+      const res = await adminApi.get('/overview', { params: unit ? { unit } : undefined });
       return res.data;
     } catch (err) { throw new Error(extractError(err)); }
   },
@@ -232,7 +223,7 @@ export const learningApi = {
 
   getTestSubmissions: async (testId) => {
     try {
-      const res = await adminApi.get(`/tests/${testId}/submissions`);
+      const res = await adminApi.get(`/tests/${testId}/gradebook`);
       return res.data;
     } catch (err) { throw new Error(extractError(err)); }
   },
@@ -266,6 +257,13 @@ export const learningApi = {
     } catch (err) { throw new Error(extractError(err)); }
   },
 
+  clearMyMockSubmissions: async () => {
+    try {
+      const res = await cadetApi.delete('/my-submissions/mocks');
+      return res.data;
+    } catch (err) { throw new Error(extractError(err)); }
+  },
+
   explainQuestion: async (payload) => {
     try {
       const res = await cadetApi.post('/explain-question', payload);
@@ -276,6 +274,13 @@ export const learningApi = {
   getCadetSyllabusSubjects: async (params = {}) => {
     try {
       const res = await cadetApi.get('/syllabus-subjects', { params });
+      return res.data;
+    } catch (err) { throw new Error(extractError(err)); }
+  },
+
+  getCadetResources: async (params = {}) => {
+    try {
+      const res = await cadetApi.get('/resources', { params });
       return res.data;
     } catch (err) { throw new Error(extractError(err)); }
   },
@@ -298,6 +303,13 @@ export const learningApi = {
   createPYQ: async (payload) => {
     try {
       const res = await adminApi.post('/pyqs', payload);
+      return res.data;
+    } catch (err) { throw new Error(extractError(err)); }
+  },
+
+  updatePYQ: async (id, payload) => {
+    try {
+      const res = await adminApi.put(`/pyqs/${id}`, payload);
       return res.data;
     } catch (err) { throw new Error(extractError(err)); }
   },

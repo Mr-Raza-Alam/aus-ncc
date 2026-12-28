@@ -1412,6 +1412,7 @@
   margin-bottom: 18px;
   display: -webkit-box;
   -webkit-line-clamp: 4;
+  line-clamp: 4;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
@@ -1812,10 +1813,17 @@
 
 @media (max-width: 600px) {
   .hero-feature-card {
-    padding: 32px 20px;
+    padding: 28px 18px;
   }
   .hero-feature-card h1 {
-    font-size: 1.8rem;
+    font-size: 1.65rem;
+    line-height: 1.25;
+  }
+  .hero-subtitle {
+    font-size: 0.88rem;
+  }
+  .hero-description {
+    font-size: 0.86rem;
   }
   .hero-year-badge {
     font-size: 1.6rem;
@@ -1826,5 +1834,72 @@
   .timetable-meta-bar {
     flex-direction: column;
     gap: 8px;
+  }
+}
+
+/* ── Landing Page Mobile Hamburger Menu (<= 768px) ────────── */
+.subnav-mobile-toggle {
+  display: none;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+  font-size: 0.84rem;
+  font-weight: 700;
+  padding: 6px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.subnav-mobile-drawer {
+  display: none;
+}
+
+.landing-page {
+  overflow-x: clip;
+}
+
+@media (max-width: 768px) {
+  .subnav-links-left {
+    display: none;
+  }
+
+  .subnav-mobile-toggle {
+    display: inline-flex;
+  }
+
+  .landing-subnav-inner {
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+
+  .subnav-mobile-drawer {
+    display: flex;
+    flex-direction: column;
+    background: #141c63;
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+    padding: 6px 16px 12px;
+  }
+
+  .subnav-mobile-drawer a {
+    color: #e8eaf6;
+    text-decoration: none;
+    font-size: 0.9rem;
+    font-weight: 600;
+    padding: 11px 6px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .subnav-mobile-drawer a:last-child {
+    border-bottom: none;
+  }
+
+  .subnav-mobile-drawer a:active {
+    color: var(--gold, #ffc107);
+  }
+
+  .portal-access-menu {
+    width: min(245px, calc(100vw - 24px));
   }
 }

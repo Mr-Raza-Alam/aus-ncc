@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { applyAuthHeaders } from '../../../shared/auth/sessionSync';
 
 const BASE_URL = import.meta.env.VITE_API_URL || '/api';
 
@@ -8,13 +9,7 @@ const api = axios.create({
   timeout: 20000,
 });
 
-api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('aus_ncc_token');
-  if (token) config.headers.Authorization = `Bearer ${token}`;
-  const activeUnit = localStorage.getItem('aus_ncc_active_unit');
-  if (activeUnit) config.headers['x-active-unit'] = activeUnit;
-  return config;
-});
+api.interceptors.request.use((config) => applyAuthHeaders(config, { includeActiveUnit: true }));
 
 function extractError(err) {
   return err?.response?.data?.message || err?.message || 'An unexpected error occurred.';
@@ -54,6 +49,13 @@ export const eventsApi = {
   updateNotice: async (id, payload) => {
     try {
       const res = await api.put(`/notices/${id}`, payload);
+      return res.data;
+    } catch (err) { throw new Error(extractError(err)); }
+  },
+
+  updateCampVoting: async (id, payload) => {
+    try {
+      const res = await api.put(`/notices/${id}/voting`, payload);
       return res.data;
     } catch (err) { throw new Error(extractError(err)); }
   },
@@ -236,9 +238,63 @@ export const eventsApi = {
     } catch (err) { throw new Error(extractError(err)); }
   },
 
+  updateEventVoting: async (id, payload) => {
+    try {
+      const res = await api.put(`/institutional/${id}/voting`, payload);
+      return res.data;
+    } catch (err) { throw new Error(extractError(err)); }
+  },
+
+  uploadEventMomentPhoto: async (id, file) => {
+    try {
+      const formData = new FormData();
+      formData.append('photo', file);
+      const res = await api.post(`/institutional/${id}/moments-photo`, formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      return res.data;
+    } catch (err) { throw new Error(extractError(err)); }
+  },
+
+  deleteCompletedEventsByYear: async (year) => {
+    try {
+      const res = await api.delete(`/institutional/completed-by-year/${year}`);
+      return res.data;
+    } catch (err) { throw new Error(extractError(err)); }
+  },
+
   generateAIEventPlan: async (payload) => {
     try {
       const res = await api.post('/ai-plan', payload);
+      return res.data;
+    } catch (err) { throw new Error(extractError(err)); }
+  },
+
+  // ── Event Settings / Annual Event Calendar Catalog ─────────────────────────
+  getEventCatalog: async () => {
+    try {
+      const res = await api.get('/catalog');
+      return res.data;
+    } catch (err) { throw new Error(extractError(err)); }
+  },
+
+  createEventCatalogItem: async (payload) => {
+    try {
+      const res = await api.post('/catalog', payload);
+      return res.data;
+    } catch (err) { throw new Error(extractError(err)); }
+  },
+
+  updateEventCatalogItem: async (id, payload) => {
+    try {
+      const res = await api.put(`/catalog/${id}`, payload);
+      return res.data;
+    } catch (err) { throw new Error(extractError(err)); }
+  },
+
+  deleteEventCatalogItem: async (id) => {
+    try {
+      const res = await api.delete(`/catalog/${id}`);
       return res.data;
     } catch (err) { throw new Error(extractError(err)); }
   },

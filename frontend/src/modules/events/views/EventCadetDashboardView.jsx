@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { eventsApi } from '../services/eventsApi';
 import { useAuth } from '../../../shared/auth/AuthContext';
 import SharedEventCalendar from '../components/SharedEventCalendar';
+import { formatDateIST, formatDateTimeIST } from '../../../shared/utils/dateTime';
 import './CampAdminDashboardView.css';
 
 export default function EventCadetDashboardView({ onBanner = () => {} }) {
@@ -65,7 +66,7 @@ export default function EventCadetDashboardView({ onBanner = () => {} }) {
     return myEntry && (myEntry.status === 'nominated' || myEntry.status === 'attended');
   });
 
-  // Filter My Complete Event Dossier
+  // Filter My Past Events
   const myAttendedEvents = events.filter((e) => {
     const myEntry = (e.volunteers || []).find(
       (v) => String(v.cadetId) === String(user?._id) || v.regimentalNo === user?.regimentalNo
@@ -200,7 +201,7 @@ export default function EventCadetDashboardView({ onBanner = () => {} }) {
                     </div>
                     <div className="camp-meta-row">
                       <span>📅</span>
-                      <span>{new Date(evt.date).toLocaleDateString()} at <strong>{evt.reportingTime}</strong></span>
+                      <span>{formatDateIST(evt.date)} at <strong>{evt.reportingTime}</strong></span>
                     </div>
                   </div>
 
@@ -223,20 +224,37 @@ export default function EventCadetDashboardView({ onBanner = () => {} }) {
 
                   <div className="camp-card-actions">
                     {!myVolunteer ? (
-                      <button
-                        type="button"
-                        className="btn-primary"
-                        style={{ width: '100%', justifyContent: 'center' }}
-                        onClick={() => {
-                          setVolunteeringEvent(evt);
-                          setSelectedRole(evt.availableRoles?.[0] || 'Contingent Squad');
-                        }}
-                      >
-                        ✋ Volunteer for Duty / Register for Competition
-                      </button>
+                      evt.votingOpen ? (
+                        <div style={{ width: '100%' }}>
+                          <button
+                            type="button"
+                            className="btn-primary"
+                            style={{ width: '100%', justifyContent: 'center' }}
+                            onClick={() => {
+                              setVolunteeringEvent(evt);
+                              const roleList =
+                                Array.isArray(evt.roleQuotas) && evt.roleQuotas.length > 0
+                                  ? evt.roleQuotas.map((r) => r.roleName)
+                                  : evt.availableRoles || ['General Volunteer'];
+                              setSelectedRole(roleList[0] || 'General Volunteer');
+                            }}
+                          >
+                            Vote for a Role
+                          </button>
+                          {evt.votingDeadline && (
+                            <div style={{ fontSize: '0.72rem', color: '#64748b', textAlign: 'center', marginTop: 4 }}>
+                              Open until {formatDateTimeIST(evt.votingDeadline)}
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <div style={{ fontSize: '0.8rem', color: '#64748b', textAlign: 'center', width: '100%', padding: '8px', background: '#f8fafc', borderRadius: 6 }}>
+                          Role voting is closed
+                        </div>
+                      )
                     ) : (
-                      <div style={{ fontSize: '0.8rem', color: '#64748b', textAlign: 'center', width: '100%' }}>
-                        Applied for: <strong>{myVolunteer.rolePreference}</strong>
+                      <div style={{ fontSize: '0.8rem', color: '#166534', textAlign: 'center', width: '100%', fontWeight: 600 }}>
+                        Voted for: {myVolunteer.rolePreference}
                       </div>
                     )}
                   </div>
@@ -247,13 +265,13 @@ export default function EventCadetDashboardView({ onBanner = () => {} }) {
         )}
       </div>
 
-      {/* ── Section 3: My Event Service Dossier ──────────────────────────────── */}
+      {/* ── Section 3: My Past Events ────────────────────────────────────────── */}
       <div>
         <h2 style={{ fontSize: '1.2rem', fontWeight: 700, color: 'var(--navy, #1a237e)', margin: '0 0 4px' }}>
-          📜 My Event Service Record &amp; Social Outreach Dossier
+          My Past Events
         </h2>
         <p style={{ fontSize: '0.82rem', color: '#64748b', margin: '0 0 14px' }}>
-          Verified record of campus events and social outreach attended during your tenure. Synchronizes with Service 04 Rank Selection Board!
+          Verified events you attended during your NCC tenure.
         </p>
 
         {myAttendedEvents.length === 0 ? (
@@ -274,7 +292,7 @@ export default function EventCadetDashboardView({ onBanner = () => {} }) {
                   <th>Date Attended</th>
                   <th>Venue</th>
                   <th>Assigned Role / Squad</th>
-                  <th>Turnout Verification</th>
+                  <th>Attendance</th>
                 </tr>
               </thead>
               <tbody>
@@ -286,11 +304,11 @@ export default function EventCadetDashboardView({ onBanner = () => {} }) {
                     <tr key={evt._id}>
                       <td><strong>{evt.title}</strong></td>
                       <td><span className="badge badge-purple">{evt.eventType}</span></td>
-                      <td>{new Date(evt.date).toLocaleDateString()}</td>
+                      <td>{formatDateIST(evt.date)}</td>
                       <td>{evt.venue}</td>
                       <td>{myEntry?.assignedRole || myEntry?.rolePreference || 'Participant'}</td>
                       <td>
-                        <span className="badge badge-green">✓ Turnout Verified</span>
+                        <span className="badge badge-green">✓ Verified</span>
                       </td>
                     </tr>
                   );
@@ -314,36 +332,29 @@ export default function EventCadetDashboardView({ onBanner = () => {} }) {
               <div className="modal-body">
                 <p style={{ fontSize: '0.85rem', color: '#475569', marginTop: 0 }}>
                   You are volunteering for <strong>{volunteeringEvent.title}</strong> on{' '}
-                  <strong>{new Date(volunteeringEvent.date).toLocaleDateString()}</strong> at{' '}
+                  <strong>{formatDateIST(volunteeringEvent.date)}</strong> at{' '}
                   <strong>{volunteeringEvent.venue}</strong>.
                 </p>
 
                 <div className="form-group">
-                  <label className="form-label">Select Preferred Role or Competition *</label>
+                  <label className="form-label">Select One Role *</label>
                   <select
                     className="form-select"
                     value={selectedRole}
                     onChange={(e) => setSelectedRole(e.target.value)}
                     required
                   >
-                    {(volunteeringEvent.availableRoles || [
-                      'Contingent Drill Squad',
-                      'Guard of Honour Sentry',
-                      'Flag Pilot Escort',
-                      'Tug of War Team',
-                      'Volleyball Team',
-                      'Quiz & Debate Team',
-                      'First Aid Station',
-                      'Media & Photography Lead',
-                      'Refreshment In-charge',
-                    ]).map((role) => (
+                    {(Array.isArray(volunteeringEvent.roleQuotas) && volunteeringEvent.roleQuotas.length > 0
+                      ? volunteeringEvent.roleQuotas.map((r) => r.roleName)
+                      : volunteeringEvent.availableRoles || ['General Volunteer']
+                    ).map((role) => (
                       <option key={role} value={role}>
                         {role}
                       </option>
                     ))}
                   </select>
                   <span style={{ fontSize: '0.72rem', color: '#64748b' }}>
-                    SUO and CTO Sir will review volunteer selections and publish the finalized squad orders.
+                    Each cadet can select one role per event.
                   </span>
                 </div>
               </div>

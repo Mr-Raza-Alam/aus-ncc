@@ -2,70 +2,23 @@ import { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../../../shared/auth/AuthContext';
 import api from '../../../shared/api/axios';
 import Loader from '../../../components/Loader/Loader';
+import Pagination from '../../../components/Pagination/Pagination';
+import { formatDateIST, formatTimeIST } from '../../../shared/utils/dateTime';
 import { compressImage, COMPRESSION_PROFILES } from '../../../shared/utils/mediaCompressor';
 import './RefreshmentLedgerView.css';
 
-// Formats timestamp strictly as "DD/MM/YY & HH-HH am/pm" (e.g. "12/11/26 & 10-12 am")
+const CLASS_PAGE_SIZE = 10;
+
+// Formats timestamp strictly as "dd-mm-yyyy • hh:mm AM - hh:mm PM" (IST)
 function formatDateTime(dateStr, startTime, endTime) {
   if (!dateStr) return '—';
-  
-  // Format Date as DD/MM/YY
-  let formattedDate = '';
-  try {
-    const parts = String(dateStr).split('-');
-    if (parts.length === 3) {
-      // YYYY-MM-DD -> DD/MM/YY
-      const yy = parts[0].slice(-2);
-      formattedDate = `${parts[2]}/${parts[1]}/${yy}`;
-    } else {
-      const d = new Date(dateStr);
-      const day = String(d.getDate()).padStart(2, '0');
-      const month = String(d.getMonth() + 1).padStart(2, '0');
-      const year = String(d.getFullYear()).slice(-2);
-      formattedDate = `${day}/${month}/${year}`;
-    }
-  } catch {
-    formattedDate = dateStr;
-  }
-
-  // Format Time slot range: e.g. "10-12 am" or "06-08 am"
-  let timeStr = '06-08 am';
-  if (startTime) {
-    try {
-      const startD = new Date(startTime);
-      const endD = endTime ? new Date(endTime) : null;
-      
-      const sH24 = startD.getHours();
-      const sMeridiem = sH24 >= 12 ? 'pm' : 'am';
-      const sH12 = sH24 % 12 || 12;
-
-      if (endD) {
-        const eH24 = endD.getHours();
-        const eMeridiem = eH24 >= 12 ? 'pm' : 'am';
-        const eH12 = eH24 % 12 || 12;
-
-        if (sMeridiem === eMeridiem) {
-          timeStr = `${String(sH12).padStart(2, '0')}-${String(eH12).padStart(2, '0')} ${sMeridiem}`;
-        } else {
-          timeStr = `${String(sH12).padStart(2, '0')} ${sMeridiem} - ${String(eH12).padStart(2, '0')} ${eMeridiem}`;
-        }
-      } else {
-        // Default 2-hour parade session window
-        const eH24 = (sH24 + 2) % 24;
-        const eMeridiem = eH24 >= 12 ? 'pm' : 'am';
-        const eH12 = eH24 % 12 || 12;
-        if (sMeridiem === eMeridiem) {
-          timeStr = `${String(sH12).padStart(2, '0')}-${String(eH12).padStart(2, '0')} ${sMeridiem}`;
-        } else {
-          timeStr = `${String(sH12).padStart(2, '0')} ${sMeridiem} - ${String(eH12).padStart(2, '0')} ${eMeridiem}`;
-        }
-      }
-    } catch {
-      timeStr = '06-08 am';
-    }
-  }
-
-  return `${formattedDate} & ${timeStr}`;
+  const formattedDate = formatDateIST(dateStr, String(dateStr));
+  if (!startTime) return formattedDate;
+  const startLabel = formatTimeIST(startTime);
+  const endLabel = endTime ? formatTimeIST(endTime) : '';
+  if (startLabel && endLabel) return `${formattedDate} • ${startLabel} - ${endLabel}`;
+  if (startLabel) return `${formattedDate} • ${startLabel}`;
+  return formattedDate;
 }
 
 export default function RefreshmentLedgerView() {
@@ -74,9 +27,12 @@ export default function RefreshmentLedgerView() {
   const [loading, setLoading] = useState(true);
   const [sessions, setSessions] = useState([]);
   const [typeFilter, setTypeFilter] = useState('all'); // 'all' | 'R-day' | 'N-day'
+  const [currentPage, setCurrentPage] = useState(1);
   const [editingStrength, setEditingStrength] = useState(false);
   const [strengthDrafts, setStrengthDrafts] = useState({});
   const [savingStrength, setSavingStrength] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deletingSession, setDeletingSession] = useState(false);
 
   // Geo-location proof image preview modal
   const [previewGeoProof, setPreviewGeoProof] = useState(null);
@@ -85,6 +41,7 @@ export default function RefreshmentLedgerView() {
   const [nerModalOpen, setNerModalOpen] = useState(false);
   const [selectedSessionForNer, setSelectedSessionForNer] = useState(null);
   const [nerRefInput, setNerRefInput] = useState('');
+  const [nerPortalUrl, setNerPortalUrl] = useState('https://nerdashboard.com/');
   const [submittingNer, setSubmittingNer] = useState(false);
 
   // Manual Geo-proof upload state (using compression utility)
@@ -92,8 +49,14 @@ export default function RefreshmentLedgerView() {
 
   const fetchLedger = useCallback(async () => {
     try {
-      const res = await api.get('/api/attendance/session/history');
+      const [res, resSettings] = await Promise.all([
+        api.get('/api/attendance/session/history'),
+        api.get('/api/attendance/settings').catch(() => ({ data: { data: {} } })),
+      ]);
       setSessions(Array.isArray(res.data?.data) ? res.data.data : []);
+      if (resSettings.data?.data?.nerPortalUrl) {
+        setNerPortalUrl(resSettings.data.data.nerPortalUrl);
+      }
     } catch (err) {
       console.error('Failed to load refreshment records:', err);
     } finally {
@@ -121,7 +84,15 @@ export default function RefreshmentLedgerView() {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
 
-      fetchLedger();
+      const targetSession = sessions.find((s) => s._id === sessionId);
+      await fetchLedger();
+
+      // Same reusable confirmation prompt for R-day rows if NER not confirmed yet
+      if (targetSession && targetSession.typeLabel === 'R-day' && !targetSession.nerUploaded) {
+        setSelectedSessionForNer(targetSession);
+        setNerRefInput(targetSession.nerRefNo || '');
+        setNerModalOpen(true);
+      }
     } catch (err) {
       console.error('Failed to upload geo-location proof:', err);
       alert('Failed to upload geo-location proof.');
@@ -130,15 +101,15 @@ export default function RefreshmentLedgerView() {
     }
   };
 
-  // Mark NER Upload status
+  // Mark NER Upload status (fixed route: /ner-done)
   const handleSaveNerStatus = async (e) => {
-    e.preventDefault();
+    if (e && e.preventDefault) e.preventDefault();
     if (!selectedSessionForNer) return;
 
     setSubmittingNer(true);
     try {
-      await api.post(`/api/attendance/session/${selectedSessionForNer._id}/ner`, {
-        nerRefNo: nerRefInput,
+      await api.post(`/api/attendance/session/${selectedSessionForNer._id}/ner-done`, {
+        nerRefNo: nerRefInput.trim(),
       });
       setNerModalOpen(false);
       setNerRefInput('');
@@ -146,7 +117,7 @@ export default function RefreshmentLedgerView() {
       fetchLedger();
     } catch (err) {
       console.error('Failed to update NER status:', err);
-      alert('Failed to update NER status.');
+      alert(err.response?.data?.message || 'Failed to update NER status.');
     } finally {
       setSubmittingNer(false);
     }
@@ -191,6 +162,20 @@ export default function RefreshmentLedgerView() {
       alert(err.response?.data?.message || 'Failed to update P-Strength.');
     } finally {
       setSavingStrength(false);
+    }
+  };
+
+  const handleConfirmDeleteSession = async () => {
+    if (!deleteTarget) return;
+    setDeletingSession(true);
+    try {
+      await api.delete(`/api/attendance/session/${deleteTarget._id}`);
+      setDeleteTarget(null);
+      await fetchLedger();
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to delete session.');
+    } finally {
+      setDeletingSession(false);
     }
   };
 
@@ -274,7 +259,10 @@ export default function RefreshmentLedgerView() {
             )}
             <select
               value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value)}
+              onChange={(e) => {
+                setTypeFilter(e.target.value);
+                setCurrentPage(1);
+              }}
               aria-label="Filter by class type"
               style={{
                 padding: '6px 12px',
@@ -327,15 +315,21 @@ export default function RefreshmentLedgerView() {
                 </th>
                 {showProofAndNerCols && <th style={{ textAlign: 'center' }}>Geo-location Proof</th>}
                 {showProofAndNerCols && <th style={{ textAlign: 'center' }}>NER Status</th>}
+                {canEditStrength && <th style={{ textAlign: 'center' }}>Action</th>}
               </tr>
             </thead>
             <tbody>
-              {filteredSessions.map((s, idx) => (
+              {(() => {
+                const totalPages = Math.max(1, Math.ceil(filteredSessions.length / CLASS_PAGE_SIZE));
+                const safePage = Math.min(currentPage, totalPages);
+                const pageStart = (safePage - 1) * CLASS_PAGE_SIZE;
+                const pageSessions = filteredSessions.slice(pageStart, pageStart + CLASS_PAGE_SIZE);
+                return pageSessions.map((s, idx) => (
                 <tr key={s._id}>
-                  <td>{idx + 1}</td>
+                  <td>{pageStart + idx + 1}</td>
 
                   <td>
-                    <span className="datetime-cell">{s.date}</span>
+                    <span className="datetime-cell">{formatDateIST(s.date, '—')}</span>
                   </td>
 
                   <td>{s.venueName}</td>
@@ -457,12 +451,41 @@ export default function RefreshmentLedgerView() {
                       </td>
                     </>
                   )}
+                  {canEditStrength && (
+                    <td style={{ textAlign: 'center' }}>
+                      <button
+                        type="button"
+                        onClick={() => setDeleteTarget(s)}
+                        title="Delete class session"
+                        aria-label={`Delete class on ${formatDateIST(s.date, s.date)}`}
+                        style={{
+                          width: '30px',
+                          height: '30px',
+                          borderRadius: '6px',
+                          border: '1px solid #fecaca',
+                          background: '#ffffff',
+                          color: '#dc2626',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M3 6h18" />
+                          <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
+                          <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                        </svg>
+                      </button>
+                    </td>
+                  )}
                 </tr>
-              ))}
+                ));
+              })()}
 
               {filteredSessions.length === 0 && (
                 <tr>
-                  <td colSpan={showProofAndNerCols ? 7 : 5} className="text-center-empty">
+                  <td colSpan={(showProofAndNerCols ? 7 : 5) + (canEditStrength ? 1 : 0)} className="text-center-empty">
                     No closed parade records found for this filter.
                   </td>
                 </tr>
@@ -470,7 +493,58 @@ export default function RefreshmentLedgerView() {
             </tbody>
           </table>
         </div>
+        <Pagination
+          currentPage={currentPage}
+          totalItems={filteredSessions.length}
+          pageSize={CLASS_PAGE_SIZE}
+          onPageChange={setCurrentPage}
+          itemLabel="classes"
+        />
       </div>
+
+      {/* ── Modal: Confirm Delete Session ──────────────────────────── */}
+      {deleteTarget && (
+        <div className="modal-backdrop" onClick={() => !deletingSession && setDeleteTarget(null)}>
+          <div className="modal-dialog-card" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>Delete Class Record</h3>
+              <button
+                type="button"
+                className="btn-modal-close"
+                disabled={deletingSession}
+                onClick={() => setDeleteTarget(null)}
+              >
+                ✕
+              </button>
+            </div>
+            <div style={{ padding: '16px 20px' }}>
+              <p style={{ margin: '0 0 18px', fontSize: '0.9rem', color: '#334155', lineHeight: 1.5 }}>
+                Delete the <strong>{deleteTarget.typeLabel}</strong> session on{' '}
+                <strong>{formatDateIST(deleteTarget.date, deleteTarget.date)}</strong>? All attendance marks recorded for this class will also be removed so reports stay consistent.
+              </p>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  disabled={deletingSession}
+                  onClick={() => setDeleteTarget(null)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  style={{ background: '#dc2626', color: '#ffffff', border: 'none' }}
+                  disabled={deletingSession}
+                  onClick={handleConfirmDeleteSession}
+                >
+                  {deletingSession ? 'Deleting…' : 'Delete Session'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── Modal: Geo-location Proof Viewer ───────────────────────── */}
       {previewGeoProof && (
@@ -496,39 +570,59 @@ export default function RefreshmentLedgerView() {
         </div>
       )}
 
-      {/* ── Modal: Update NER Upload Dispatch ───────────────────────── */}
+      {/* ── Modal: Reusable Refreshment Upload Confirmation ──────────── */}
       {nerModalOpen && (
-        <div className="modal-backdrop" onClick={() => setNerModalOpen(false)}>
+        <div className="modal-backdrop" onClick={() => !submittingNer && setNerModalOpen(false)}>
           <div className="modal-dialog-card" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
-              <h3>NER Directorate Dispatch Record</h3>
+              <h3>Refreshment Record Confirmation</h3>
               <button
                 type="button"
                 className="btn-modal-close"
+                disabled={submittingNer}
                 onClick={() => setNerModalOpen(false)}
               >
                 ✕
               </button>
             </div>
             <form onSubmit={handleSaveNerStatus} className="modal-form">
+              <p style={{ margin: '0 0 12px', fontSize: '0.9rem', color: '#334155', lineHeight: 1.5 }}>
+                Have you successfully uploaded the refreshment record on{' '}
+                <a
+                  href={nerPortalUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ color: '#1a237e', fontWeight: 700 }}
+                >
+                  {nerPortalUrl}
+                </a>
+                ?
+              </p>
               <div className="form-group">
-                <label>Dispatch Reference / Letter No. *</label>
+                <label>Reference / Dispatch No. (Optional)</label>
                 <input
                   type="text"
-                  required
-                  placeholder="e.g. NER/DISP/2026/NOV-04"
+                  placeholder="e.g. NER/DISP/2026/04"
                   value={nerRefInput}
                   onChange={(e) => setNerRefInput(e.target.value)}
                 />
               </div>
 
-              <div className="modal-actions-center">
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '14px' }}>
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  disabled={submittingNer}
+                  onClick={() => setNerModalOpen(false)}
+                >
+                  Not Yet
+                </button>
                 <button
                   type="submit"
-                  className="btn btn-primary btn-modal-save"
+                  className="btn btn-primary"
                   disabled={submittingNer}
                 >
-                  {submittingNer ? 'Saving…' : 'Mark Uploaded'}
+                  {submittingNer ? 'Saving…' : 'Yes, Uploaded'}
                 </button>
               </div>
             </form>

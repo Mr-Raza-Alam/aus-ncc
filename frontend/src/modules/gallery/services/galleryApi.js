@@ -89,6 +89,42 @@ const galleryApi = {
     const res = await api.post('/api/gallery/cadet/review', payload);
     return res.data;
   },
+
+  // Tab 4: Training Videos (Cadet Field Guide, max 3 per category)
+  listTrainingVideos: async (category = 'All') => {
+    const res = await api.get('/api/gallery/videos', {
+      params: category && category !== 'All' ? { category } : undefined,
+    });
+    return res.data?.data || [];
+  },
+  createTrainingVideo: async (payload) => {
+    const res = await api.post('/api/gallery/videos', payload);
+    return res.data;
+  },
+  updateTrainingVideo: async (id, payload) => {
+    const res = await api.patch(`/api/gallery/videos/${id}`, payload);
+    return res.data;
+  },
+  deleteTrainingVideo: async (id) => {
+    const res = await api.delete(`/api/gallery/videos/${id}`);
+    return res.data;
+  },
+
+  // Tab 5: Dress Guide (6 fixed slots: SD/SW x tracksuit/khaki/ceremonial)
+  listDressGuide: async (wing) => {
+    const res = await api.get('/api/gallery/dress', {
+      params: wing ? { wing } : undefined,
+    });
+    return res.data?.data || [];
+  },
+  saveDressGuideItem: async (wing, dressType, payload) => {
+    const res = await api.put(`/api/gallery/dress/${wing}/${dressType}`, payload);
+    return res.data;
+  },
+  deleteDressGuideItem: async (wing, dressType) => {
+    const res = await api.delete(`/api/gallery/dress/${wing}/${dressType}`);
+    return res.data;
+  },
 };
 
 export default galleryApi;

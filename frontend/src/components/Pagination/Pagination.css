@@ -1,0 +1,70 @@
+.aus-pagination-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 20px;
+  border-top: 1px solid #e2e8f0;
+  background: #f8fafc;
+}
+
+.aus-pagination-info {
+  font-size: 0.84rem;
+  color: #475569;
+}
+
+.aus-pagination-info strong {
+  color: #0f172a;
+}
+
+.aus-pagination-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.aus-page-btn {
+  min-width: 34px;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  background: #ffffff;
+  color: #1e293b;
+  font-size: 0.84rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.aus-page-btn:hover:not(:disabled):not(.active) {
+  border-color: #1a237e;
+  color: #1a237e;
+  background: #eef2ff;
+}
+
+.aus-page-btn.active {
+  background: #1a237e;
+  border-color: #1a237e;
+  color: #ffc107;
+  font-weight: 700;
+}
+
+.aus-page-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.aus-page-nav {
+  padding: 0 12px;
+}
+
+.aus-page-ellipsis {
+  padding: 0 4px;
+  color: #64748b;
+  font-size: 0.9rem;
+  user-select: none;
+}
