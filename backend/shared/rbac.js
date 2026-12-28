@@ -57,7 +57,13 @@ async function authenticate(req, res, next) {
     }
 
     req.user = user;
-    req.userType = userType || (user.roles?.includes('lead_admin') || user.roles?.includes('cto') ? 'admin' : 'cadet');
+    req.userType =
+      userType ||
+      (user.roles?.includes('lead_admin') ||
+      user.roles?.includes('cto') ||
+      user.roles?.includes('suo')
+        ? 'admin'
+        : 'cadet');
     next();
   } catch (err) {
     return res
@@ -137,9 +143,60 @@ function requireLeadOrCTO(req, res, next) {
   next();
 }
 
+const SERVICE_KEYS = [
+  'cadets',
+  'attendance',
+  'selection',
+  'camps_events',
+  'learning',
+  'vendors',
+  'gallery',
+];
+
+function userHasServiceAccess(user, serviceKey) {
+  if (!user) return false;
+  const roles = Array.isArray(user.roles) ? user.roles : [];
+  if (roles.includes('lead_admin')) return true;
+
+  // Promoted Cadet SUOs keep operational access (permissions[] applies to Admin officer accounts)
+  const isOfficer = roles.includes('cto') || roles.includes('suo');
+  if (!isOfficer) return user.rank === 'SUO';
+
+  // Existing legacy CTO accounts created before Role Management keep access until Lead Admin edits them
+  if (!user.permissionsConfigured && roles.includes('cto') && (!user.permissions || user.permissions.length === 0)) {
+    return true;
+  }
+
+  return Array.isArray(user.permissions) && user.permissions.includes(serviceKey);
+}
+
+/**
+ * requireServiceAccess — enforces the Lead Admin Service Access checklist on officer accounts.
+ * Accepts one or more service keys (passes if the officer holds ANY of them).
+ * Lead Admin always bypasses; promoted Cadet SUOs continue working uninterrupted.
+ */
+function requireServiceAccess(...serviceKeys) {
+  return (req, res, next) => {
+    if (!req.user) {
+      return res.status(401).json({ success: false, message: 'Authentication required.' });
+    }
+    if (req.userType === 'cadet' && req.user.rank === 'SUO') {
+      return next();
+    }
+    const allowed = serviceKeys.some((key) => userHasServiceAccess(req.user, key));
+    if (!allowed) {
+      return res.status(403).json({
+        success: false,
+        message: 'You do not have access to this service. Contact Lead Admin.',
+      });
+    }
+    next();
+  };
+}
+
 /**
  * requireSUOOrAbove — gates access to Senior Under Officer (SUO), CTO, or Lead Admin.
- * Enforces: "Permission follows rank, not account type — a cadet who becomes SUO gains powers".
+ * Supports both separate Admin SUO accounts (`roles: ['suo']`) and promoted Cadet SUOs (`rank === 'SUO'`).
  */
 function requireSUOOrAbove(req, res, next) {
   if (!req.user) {
@@ -152,9 +209,10 @@ function requireSUOOrAbove(req, res, next) {
     : [];
   const isLead = roles.includes('lead_admin');
   const isCTO = roles.includes('cto');
-  const isSUO = req.user.rank === 'SUO';
+  const isSUOAdmin = roles.includes('suo');
+  const isSUOCadet = req.user.rank === 'SUO';
 
-  if (!isLead && !isCTO && !isSUO) {
+  if (!isLead && !isCTO && !isSUOAdmin && !isSUOCadet) {
     return res
       .status(403)
       .json({ success: false, message: 'SUO, CTO, or Lead Admin authorization required.' });
@@ -186,9 +244,12 @@ function scopeToUnit(req, res, next) {
 }
 
 module.exports = {
+  SERVICE_KEYS,
   authenticate,
   authorize,
   authorizePermission,
+  userHasServiceAccess,
+  requireServiceAccess,
   requireLeadOrCTO,
   requireSUOOrAbove,
   scopeToUnit,

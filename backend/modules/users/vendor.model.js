@@ -5,6 +5,9 @@ const vendorPaymentSchema = new mongoose.Schema({
   time: { type: String, default: '' },
   amount: { type: Number, required: true },
   reference: { type: String, required: true },
+  verified: { type: Boolean, default: false },
+  verifiedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: null },
+  verifiedAt: { type: Date, default: null },
   createdAt: { type: Date, default: Date.now },
 });
 

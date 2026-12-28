@@ -1,9 +1,10 @@
 /**
  * seeds/seed-units.js
  *
- * Seeds the database with units, settings, core officer accounts (in 'admins' collection),
- * and sample cadets (in 'cadets' collection).
- * Can be run standalone via CLI or automatically called on server startup.
+ * Seeds the database with units, default attendance settings, and core officer
+ * bootstrap accounts (in 'admins' collection).
+ * Can be run standalone via CLI (npm run seed).
+ * Use seeds/seedCadets.js separately for clean cadet seed records.
  */
 const path = require('path');
 require('dotenv').config({ path: path.resolve(__dirname, '..', '.env') });
@@ -12,7 +13,6 @@ const mongoose = require('mongoose');
 const Unit = require('../modules/users/unit.model');
 const Settings = require('../modules/attendance/models/settings.model');
 const Admin = require('../modules/users/admin.model');
-const Cadet = require('../modules/users/cadet.model');
 
 async function seedDatabase(shouldDisconnect = false) {
   const uri = process.env.MONGODB_URI;
@@ -61,7 +61,7 @@ async function seedDatabase(shouldDisconnect = false) {
       geofenceRadiusMeters: 100,
       attendanceWindowMinutes: 30,
       classDays: ['Wednesday', 'Saturday'],
-      nerPortalUrl: 'https://ner.nccindia.nic.in',
+      nerPortalUrl: 'https://nerdashboard.com/',
     });
   }
 
@@ -109,72 +109,16 @@ async function seedDatabase(shouldDisconnect = false) {
       console.log(`[SEED] Created admin: ${a.name} (${a.email})`);
     } else {
       existing.name = a.name;
-      existing.password = a.password; // pre-save will re-hash to guarantee known password
       existing.roles = a.roles;
       existing.unit = a.unit;
       existing.designation = a.designation;
       existing.status = 'active';
-      existing.mustChangePassword = a.mustChangePassword;
       await existing.save();
-      console.log(`[SEED] Verified admin credentials: ${a.name} (${a.email})`);
+      console.log(`[SEED] Verified existing admin (password preserved): ${a.name} (${a.email})`);
     }
   }
 
-  // ── 4. Cadet Accounts (in 'cadets' collection) ─────────────
-  const seedCadets = [
-    {
-      name: 'SUO Vikram Debnath',
-      email: 'suo.3ab@ausncc.in',
-      regimentalNo: 'AS/22/SDA/100001',
-      password: 'Suo3ab@123',
-      roles: ['assistant', 'ncc-cdt'],
-      rank: 'SUO',
-      year: 3,
-      gender: 'SD',
-      unit: '3AB',
-      designation: 'Senior Under Officer',
-      permissions: ['ATTENDANCE_SESSION', 'ATTENDANCE_REPORT', 'REFRESHMENT_BILL', 'ROSTER_VIEW'],
-      mustChangePassword: false,
-      profileCompleted: true,
-      status: 'active',
-    },
-    {
-      name: 'Cadet Ankit Roy',
-      email: 'ankit.cadet@ausncc.in',
-      regimentalNo: 'AS/24/SDA/100201',
-      dob: new Date('2005-08-15'),
-      password: '15082005', // Initial DOB in DDMMYYYY format
-      roles: ['ncc-cdt'],
-      rank: 'Cadet',
-      year: 1,
-      gender: 'SD',
-      unit: '3AB',
-      mustChangePassword: true,
-      profileCompleted: false,
-      status: 'active',
-    },
-  ];
-
-  for (const c of seedCadets) {
-    const existing = await Cadet.findOne({ unit: c.unit, regimentalNo: c.regimentalNo });
-    if (!existing) {
-      await Cadet.create(c);
-      console.log(`[SEED] Created cadet: ${c.name} (${c.regimentalNo})`);
-    } else {
-      existing.name = c.name;
-      existing.password = c.password;
-      existing.rank = c.rank;
-      existing.roles = c.roles;
-      existing.unit = c.unit;
-      existing.year = c.year;
-      existing.status = 'active';
-      existing.mustChangePassword = c.mustChangePassword;
-      await existing.save();
-      console.log(`[SEED] Verified cadet credentials: ${c.name} (${c.regimentalNo})`);
-    }
-  }
-
-  console.log('[SEED] System seed verification complete. Admin & Cadet collections synced.');
+  console.log('[SEED] System seed complete. Units, Settings, and bootstrap Admin accounts synced.');
 
   if (shouldDisconnect) {
     await mongoose.disconnect();

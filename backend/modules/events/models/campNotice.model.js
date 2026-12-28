@@ -71,7 +71,9 @@ const campNoticeSchema = new mongoose.Schema(
       enum: ['all', 'B', 'C'],
       default: 'all',
     },
-    applicationDeadline: { type: Date, required: true },
+    applicationDeadline: { type: Date, default: null },
+    votingOpen: { type: Boolean, default: false },
+    votingDeadline: { type: Date, default: null },
     circularDocUrl: { type: String, default: '' },
     instructions: { type: String, default: '' },
     status: {

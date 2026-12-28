@@ -3,6 +3,7 @@ const Admin = require('../users/admin.model');
 const Cadet = require('../users/cadet.model');
 const { issueOtp, verifyOtp } = require('../../shared/otp');
 const { sendOtpEmail } = require('../../shared/mailer');
+const { logAudit } = require('../../shared/audit');
 
 /**
  * Generates a signed JWT for the given user (Admin or Cadet).
@@ -83,6 +84,37 @@ async function loginUser({ identifier, password }) {
     const err = new Error('Invalid credentials.');
     err.statusCode = 401;
     throw err;
+  }
+
+  // Option A handover completion: activate incoming officer on first login and suspend outgoing officer
+  if (userType === 'admin' && (!user.firstLoginAt || user.status === 'pending')) {
+    user.firstLoginAt = user.firstLoginAt || new Date();
+    if (user.status === 'pending') {
+      user.status = 'active';
+    }
+    await user.save();
+
+    if (user.handedOverFrom) {
+      const outgoing = await Admin.findByIdAndUpdate(
+        user.handedOverFrom,
+        { $set: { status: 'suspended', handoverAllowed: false } },
+        { new: true }
+      );
+      if (outgoing) {
+        await logAudit({
+          action: 'COMPLETE_HANDOVER',
+          entity: 'Admin',
+          entityId: user._id,
+          changedBy: user._id,
+          unit: user.unit,
+          metadata: {
+            outgoingId: outgoing._id,
+            outgoingEmail: outgoing.email,
+            incomingEmail: user.email,
+          },
+        });
+      }
+    }
   }
 
   const token = generateToken(user, userType);

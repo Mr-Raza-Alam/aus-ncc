@@ -1,61 +1,111 @@
 const CampNotice = require('./models/campNotice.model');
 const CampRecord = require('./models/campRecord.model');
 const EventNotice = require('./models/eventNotice.model');
+const EventSchedule = require('./models/eventSchedule.model');
 const Cadet = require('../users/cadet.model');
 const AttendanceSession = require('../attendance/models/session.model');
 const AttendanceRecord = require('../attendance/models/record.model');
 const { draftEventPlanViaAi, sanitizePrompt } = require('../../shared/ai');
 const { logAudit } = require('../../shared/audit');
+const { uploadFile } = require('../../shared/storage');
 
 // ── Overview & Metrics ────────────────────────────────────────────────────────
 async function getCampOverview(unit) {
   const [
     totalNotices,
     activeNotices,
-    eligibleCadetsCount,
-    verifiedRecords,
-    pendingClaims,
+    eligibleCadets,
+    pendingPastClaimsCount,
+    pendingFeedbackCount,
+    activeCamps,
   ] = await Promise.all([
     CampNotice.countDocuments({ unit }),
     CampNotice.countDocuments({ unit, status: { $in: ['published', 'selection_closed', 'in_progress'] } }),
-    Cadet.countDocuments({ unit, status: 'active', year: { $in: [2, 3, '2', '3'] } }),
-    CampRecord.find({ unit, verificationStatus: 'verified' }).lean(),
+    Cadet.find({ unit, status: 'active', year: { $in: [2, 3, '2', '3'] } }).select('_id year').lean(),
     CampRecord.countDocuments({ unit, isPastCampClaim: true, verificationStatus: 'pending' }),
+    CampRecord.countDocuments({ unit, isPastCampClaim: { $ne: true }, verificationStatus: 'pending' }),
+    CampNotice.find({
+      unit,
+      status: { $in: ['published', 'selection_closed', 'in_progress'] },
+    }).lean(),
   ]);
 
-  // Unique eligible cadets (2nd/3rd year) with at least 1 verified camp
-  const cadetsWithCampsSet = new Set(verifiedRecords.map(r => String(r.cadetId)));
-  const completedCount = cadetsWithCampsSet.size;
-  const pendingCampCount = Math.max(0, eligibleCadetsCount - completedCount);
+  const eligibleIds = eligibleCadets.map((c) => c._id);
+  const verifiedRecords = eligibleIds.length > 0
+    ? await CampRecord.find({
+        unit,
+        cadetId: { $in: eligibleIds },
+        verificationStatus: 'verified',
+      }).select('cadetId').lean()
+    : [];
 
-  // Active vacancies count
-  const activeCamps = await CampNotice.find({
-    unit,
-    status: { $in: ['published', 'selection_closed', 'in_progress'] },
-  }).lean();
+  // Count ONLY active 2nd & 3rd year cadets so KPI never drifts from Camp Records
+  const cadetsWithCampsSet = new Set(verifiedRecords.map((r) => String(r.cadetId)));
+  const completedByYear = { secondYear: 0, thirdYear: 0 };
+  const pendingByYear = { secondYear: 0, thirdYear: 0 };
 
-  const totalActiveVacancies = activeCamps.reduce((sum, c) => sum + (c.vacancies?.total || (c.vacancies?.sd + c.vacancies?.sw) || 0), 0);
+  eligibleCadets.forEach((c) => {
+    const yr = Number(c.year);
+    const hasCamp = cadetsWithCampsSet.has(String(c._id));
+    if (yr === 2) {
+      if (hasCamp) completedByYear.secondYear += 1;
+      else pendingByYear.secondYear += 1;
+    } else if (yr === 3) {
+      if (hasCamp) completedByYear.thirdYear += 1;
+      else pendingByYear.thirdYear += 1;
+    }
+  });
+
+  const completedCount = completedByYear.secondYear + completedByYear.thirdYear;
+  const pendingCampCount = pendingByYear.secondYear + pendingByYear.thirdYear;
+  const totalActiveVacancies = activeCamps.reduce(
+    (sum, c) => sum + (c.vacancies?.total || ((c.vacancies?.sd || 0) + (c.vacancies?.sw || 0)) || 0),
+    0
+  );
 
   return {
     totalNotices,
     activeNotices,
-    totalCadets: eligibleCadetsCount,
+    totalCadets: eligibleCadets.length,
     completedCampCadets: completedCount,
     pendingCampCadets: pendingCampCount,
+    completedByYear,
+    pendingByYear,
     totalActiveVacancies,
-    pendingClaimsCount: pendingClaims,
+    pendingPastClaimsCount,
+    pendingFeedbackCount,
+    pendingClaimsCount: pendingPastClaimsCount + pendingFeedbackCount,
   };
+}
+
+// Helper: auto-close camp voting if votingDeadline has passed
+async function syncExpiredCampVoting(notices) {
+  const list = Array.isArray(notices) ? notices : [notices];
+  const now = new Date();
+  const expiredIds = [];
+  list.forEach((n) => {
+    if (n && n.votingOpen && n.votingDeadline && now > new Date(n.votingDeadline)) {
+      n.votingOpen = false;
+      expiredIds.push(n._id);
+    }
+  });
+  if (expiredIds.length > 0) {
+    await CampNotice.updateMany(
+      { _id: { $in: expiredIds } },
+      { $set: { votingOpen: false } }
+    );
+  }
 }
 
 // ── Helper: Compute Cadet Drill Attendance % ─────────────────────────────────
 async function computeCadetAttendancePercent(unit, cadetId) {
   try {
     const totalSessions = await AttendanceSession.countDocuments({ unit, status: 'closed' });
-    if (totalSessions === 0) return 100;
+    if (totalSessions === 0) return null;
     const presentRecords = await AttendanceRecord.countDocuments({ unit, userId: cadetId, status: 'P' });
     return Math.round((presentRecords / totalSessions) * 100);
   } catch {
-    return 0;
+    return null;
   }
 }
 
@@ -87,7 +137,9 @@ async function createCampNotice(data, user) {
     },
     eligibleYears: data.eligibleYears || ['2nd Year', '3rd Year'],
     eligibleCert: data.eligibleCert || 'all',
-    applicationDeadline: new Date(data.applicationDeadline),
+    applicationDeadline: data.applicationDeadline ? new Date(data.applicationDeadline) : null,
+    votingOpen: false,
+    votingDeadline: null,
     circularDocUrl: data.circularDocUrl || '',
     instructions: data.instructions || '',
     status: data.status || 'published',
@@ -123,12 +175,15 @@ async function getCampNotices(unit, filters = {}) {
     ];
   }
 
-  return CampNotice.find(query).sort({ startDate: -1 }).lean();
+  const notices = await CampNotice.find(query).sort({ startDate: -1 }).lean();
+  await syncExpiredCampVoting(notices);
+  return notices;
 }
 
 async function getCampNoticeById(id, unit) {
   const notice = await CampNotice.findOne({ _id: id, unit }).lean();
   if (!notice) throw new Error('Camp notice not found.');
+  await syncExpiredCampVoting([notice]);
   return notice;
 }
 
@@ -139,22 +194,71 @@ async function updateCampNotice(id, data, user) {
 
   const updateFields = [
     'title', 'campType', 'location', 'startDate', 'endDate',
-    'vacancies', 'eligibleYears', 'eligibleCert', 'applicationDeadline',
+    'eligibleYears', 'eligibleCert', 'applicationDeadline',
     'circularDocUrl', 'instructions', 'status',
   ];
 
   updateFields.forEach((field) => {
-    if (data[field] !== undefined) notice[field] = data[field];
+    if (data[field] !== undefined) {
+      notice[field] = field === 'applicationDeadline'
+        ? (data[field] ? new Date(data[field]) : null)
+        : data[field];
+    }
   });
 
-  if (data.startDate && data.endDate) {
-    const start = new Date(data.startDate);
-    const end = new Date(data.endDate);
+  if (data.vacancies) {
+    const sd = Number(data.vacancies.sd || 0);
+    const sw = Number(data.vacancies.sw || 0);
+    notice.vacancies = { sd, sw, total: sd + sw };
+  }
+
+  if (notice.startDate && notice.endDate) {
+    const start = new Date(notice.startDate);
+    const end = new Date(notice.endDate);
     notice.durationDays = Math.ceil(Math.abs(end - start) / (1000 * 60 * 60 * 24)) + 1 || 10;
   }
 
   await notice.save();
   return notice;
+}
+
+async function updateCampVoting(campId, unit, payload = {}) {
+  const notice = await CampNotice.findOne({ _id: campId, unit });
+  if (!notice) {
+    const err = new Error('Camp notice not found.');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  if (payload.votingDeadline !== undefined) {
+    if (!payload.votingDeadline) {
+      notice.votingDeadline = null;
+    } else {
+      const parsed = new Date(payload.votingDeadline);
+      if (Number.isNaN(parsed.getTime())) {
+        const err = new Error('Invalid voting closing date & time.');
+        err.statusCode = 400;
+        throw err;
+      }
+      notice.votingDeadline = parsed;
+    }
+  }
+
+  if (payload.votingOpen !== undefined) {
+    const wantOpen = Boolean(payload.votingOpen);
+    if (wantOpen && notice.votingDeadline && new Date() > new Date(notice.votingDeadline)) {
+      const err = new Error('Closing date & time is in the past. Update or clear it first.');
+      err.statusCode = 400;
+      throw err;
+    }
+    notice.votingOpen = wantOpen;
+    if (wantOpen && notice.status === 'selection_closed') {
+      notice.status = 'published';
+    }
+  }
+
+  await notice.save();
+  return notice.toObject();
 }
 
 async function deleteCampNotice(id, unit, user) {
@@ -179,13 +283,20 @@ async function applyForCamp(campId, cadetUser, applicationData = {}) {
   const notice = await CampNotice.findOne({ _id: campId, unit });
   if (!notice) throw new Error('Camp notice not found.');
 
+  await syncExpiredCampVoting([notice]);
+
   if (notice.status !== 'published') {
     throw new Error('This camp is not currently open for applications.');
   }
 
-  // Check deadline
-  if (notice.applicationDeadline && new Date() > new Date(notice.applicationDeadline)) {
-    throw new Error('Application deadline for this camp has passed.');
+  if (!notice.votingOpen) {
+    throw new Error('Voting is not open for this camp right now.');
+  }
+
+  // Check deadline (new votingDeadline first, legacy applicationDeadline fallback)
+  const activeDeadline = notice.votingDeadline || notice.applicationDeadline;
+  if (activeDeadline && new Date() > new Date(activeDeadline)) {
+    throw new Error('Voting deadline for this camp has passed.');
   }
 
   // Check if already applied
@@ -437,6 +548,23 @@ async function verifyPastCampClaim(claimId, approvalData, adminUser) {
     }
   }
 
+  // Sync linked CampNotice applicant when verifying/rejecting a post-camp report
+  if (record.campNoticeId) {
+    const notice = await CampNotice.findOne({ _id: record.campNoticeId, unit });
+    if (notice) {
+      const applicant = (notice.applicants || []).find(
+        (a) => String(a.cadetId) === String(record.cadetId)
+      );
+      if (applicant) {
+        applicant.status = isApproved ? 'attended' : 'absent';
+        if (applicant.feedback) {
+          applicant.feedback.verifiedByAdmin = isApproved;
+        }
+        await notice.save();
+      }
+    }
+  }
+
   await logAudit({
     action: isApproved ? 'PAST_CAMP_CLAIM_APPROVED' : 'PAST_CAMP_CLAIM_REJECTED',
     module: 'events',
@@ -534,12 +662,15 @@ async function getMasterCampLedger(unit, filters = {}) {
   return ledger;
 }
 
-// ── Roll of Honour (Medals & Pride of AUS-NCC) ───────────────────────────────
+// ── Roll of Honour (Prestigious Camps & Verified Awards) ─────────────────────
 async function getRollOfHonour(unit) {
   const records = await CampRecord.find({
     unit,
     verificationStatus: 'verified',
-    achievements: { $exists: true, $ne: '' },
+    $or: [
+      { campType: { $in: ['CENTRALLY_ORGANISED', 'ATTACHMENT', 'ADVENTURE', 'INTERNATIONAL'] } },
+      { achievements: { $exists: true, $ne: '' } },
+    ],
   })
     .sort({ yearAttended: -1, createdAt: -1 })
     .lean();
@@ -851,18 +982,40 @@ async function generateAIEventPlan({ eventKey, eventName, promptType, customProm
 
 // ── Event Notice CRUD & Operational Workflow ─────────────────────────────────
 
+async function syncExpiredVoting(event) {
+  if (
+    event &&
+    event.votingOpen &&
+    event.votingDeadline &&
+    new Date() > new Date(event.votingDeadline)
+  ) {
+    event.votingOpen = false;
+    await event.save();
+  }
+  return event;
+}
+
 async function getInstitutionalEvents({ status, eventType }) {
   // Institutional campus events are shared across 3AB and 62AB
   const query = {};
   if (status && status !== 'all') query.status = status;
   if (eventType && eventType !== 'all') query.eventType = eventType;
-  return EventNotice.find(query).sort({ date: -1 }).lean();
+  const list = await EventNotice.find(query).sort({ date: -1 });
+  const now = new Date();
+  for (const evt of list) {
+    if (evt.votingOpen && evt.votingDeadline && now > new Date(evt.votingDeadline)) {
+      evt.votingOpen = false;
+      await evt.save();
+    }
+  }
+  return list.map((e) => e.toObject());
 }
 
 async function getInstitutionalEventById(eventId) {
-  const event = await EventNotice.findOne({ _id: eventId }).lean();
+  const event = await EventNotice.findOne({ _id: eventId });
   if (!event) throw new Error('Event circular not found.');
-  return event;
+  await syncExpiredVoting(event);
+  return event.toObject();
 }
 
 async function getEventCalendar({ unit = '3AB', year }) {
@@ -1010,8 +1163,16 @@ async function approveAndPublishEvent(eventId, user) {
 
 async function volunteerForEvent(eventId, cadetUser, rolePreference) {
   const unit = cadetUser.unit || '3AB';
-  const event = await EventNotice.findOne({ _id: eventId, unit });
+  const event = await EventNotice.findOne({ _id: eventId });
   if (!event) throw new Error('Event circular not found.');
+
+  await syncExpiredVoting(event);
+  if (event.status !== 'approved_published') {
+    throw new Error('This event is not open for role voting.');
+  }
+  if (!event.votingOpen) {
+    throw new Error('Role voting is currently closed for this event.');
+  }
 
   const existing = (event.volunteers || []).find(v => String(v.cadetId) === String(cadetUser._id));
   if (existing) {
@@ -1145,41 +1306,159 @@ async function markEventAttendance(eventId, attendanceRecords, adminUser) {
   };
 }
 
+async function updateEventVoting(eventId, payload = {}) {
+  const event = await EventNotice.findById(eventId);
+  if (!event) {
+    const err = new Error('Event not found.');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  if (payload.votingDeadline !== undefined) {
+    if (!payload.votingDeadline) {
+      event.votingDeadline = null;
+    } else {
+      const parsed = new Date(payload.votingDeadline);
+      if (Number.isNaN(parsed.getTime())) {
+        const err = new Error('Invalid voting deadline.');
+        err.statusCode = 400;
+        throw err;
+      }
+      event.votingDeadline = parsed;
+    }
+  }
+
+  if (payload.votingOpen !== undefined) {
+    const wantOpen = Boolean(payload.votingOpen);
+    if (wantOpen && event.votingDeadline && new Date() > new Date(event.votingDeadline)) {
+      const err = new Error('Voting deadline is in the past. Update or clear the deadline first.');
+      err.statusCode = 400;
+      throw err;
+    }
+    event.votingOpen = wantOpen;
+  }
+
+  await event.save();
+  return event.toObject();
+}
+
+async function uploadEventMomentPhoto(eventId, fileBuffer, mimeType = 'image/jpeg') {
+  const event = await EventNotice.findById(eventId);
+  if (!event) {
+    const err = new Error('Event not found.');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const currentPhotos = Array.isArray(event.dossier?.photos) ? event.dossier.photos : [];
+  if (currentPhotos.length >= 2) {
+    const err = new Error('Maximum 2 moment photos are allowed per event.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const ext = mimeType === 'image/png' ? 'png' : mimeType === 'image/webp' ? 'webp' : 'jpg';
+  const key = `events/moments/${eventId}_${Date.now()}.${ext}`;
+  const photoUrl = await uploadFile(fileBuffer, key, mimeType);
+
+  if (!event.dossier) event.dossier = {};
+  event.dossier.photos = [...currentPhotos, photoUrl];
+  event.markModified('dossier');
+  await event.save();
+
+  return { photoUrl, photos: event.dossier.photos };
+}
+
 async function saveEventDossier(eventId, dossierPayload, adminUser) {
-  const unit = adminUser.unit || '3AB';
-  const event = await EventNotice.findOne({ _id: eventId, unit });
+  const event = await EventNotice.findById(eventId);
   if (!event) throw new Error('Event circular not found.');
 
-  const turnoutSD = Number(dossierPayload.turnoutSD) || (event.volunteers.filter(v => v.status === 'attended' && v.wing === 'SD').length);
-  const turnoutSW = Number(dossierPayload.turnoutSW) || (event.volunteers.filter(v => v.status === 'attended' && v.wing === 'SW').length);
+  const isAlreadyCompleted = event.status === 'completed';
+  const computedSD = (event.volunteers || []).filter(
+    (v) => (v.rollCall === 'present' || v.status === 'attended') && v.wing === 'SD'
+  ).length;
+  const computedSW = (event.volunteers || []).filter(
+    (v) => (v.rollCall === 'present' || v.status === 'attended') && v.wing === 'SW'
+  ).length;
+
+  const turnoutSD =
+    dossierPayload.turnoutSD !== undefined && dossierPayload.turnoutSD !== ''
+      ? Number(dossierPayload.turnoutSD)
+      : isAlreadyCompleted
+      ? (event.dossier?.turnoutSD || 0)
+      : computedSD;
+  const turnoutSW =
+    dossierPayload.turnoutSW !== undefined && dossierPayload.turnoutSW !== ''
+      ? Number(dossierPayload.turnoutSW)
+      : isAlreadyCompleted
+      ? (event.dossier?.turnoutSW || 0)
+      : computedSW;
   const totalTurnout = turnoutSD + turnoutSW;
+
+  const incomingMetrics = dossierPayload.impactMetrics;
+  const parsedMetrics = Array.isArray(incomingMetrics)
+    ? incomingMetrics.map((m) => String(m).trim()).filter(Boolean)
+    : typeof incomingMetrics === 'string' && incomingMetrics.trim()
+    ? incomingMetrics.split(',').map((m) => m.trim()).filter(Boolean)
+    : (event.dossier?.impactMetrics || []);
+
+  const incomingPhotos = Array.isArray(dossierPayload.photos)
+    ? dossierPayload.photos.slice(0, 2)
+    : (event.dossier?.photos || []);
 
   event.dossier = {
     turnoutSD,
     turnoutSW,
     totalTurnout,
-    dignitaries: Array.isArray(dossierPayload.dignitaries) ? dossierPayload.dignitaries : (dossierPayload.dignitaries ? [dossierPayload.dignitaries] : []),
-    impactMetrics: Array.isArray(dossierPayload.impactMetrics) ? dossierPayload.impactMetrics : (dossierPayload.impactMetrics ? [dossierPayload.impactMetrics] : []),
-    photos: Array.isArray(dossierPayload.photos) ? dossierPayload.photos : [],
-    summary: dossierPayload.summary || '',
-    completedAt: new Date(),
-    completedBy: adminUser._id,
+    dignitaries: Array.isArray(dossierPayload.dignitaries)
+      ? dossierPayload.dignitaries
+      : (event.dossier?.dignitaries || []),
+    impactMetrics: parsedMetrics,
+    photos: incomingPhotos,
+    momentsLink:
+      dossierPayload.momentsLink !== undefined
+        ? String(dossierPayload.momentsLink || '').trim()
+        : (event.dossier?.momentsLink || ''),
+    summary:
+      dossierPayload.summary !== undefined
+        ? String(dossierPayload.summary || '').trim()
+        : (event.dossier?.summary || ''),
+    completedAt: event.dossier?.completedAt || new Date(),
+    completedBy: event.dossier?.completedBy || adminUser._id,
   };
 
   event.status = 'completed';
+  event.votingOpen = false;
+  event.markModified('dossier');
   await event.save();
 
   await logAudit({
-    action: 'EVENT_DOSSIER_COMPLETED',
+    action: isAlreadyCompleted ? 'EVENT_HIGHLIGHTS_UPDATED' : 'EVENT_COMPLETED',
     module: 'events',
     performedBy: adminUser._id,
-    unit,
+    unit: adminUser.unit || event.unit,
     targetId: event._id,
     targetCollection: 'event_notices',
     metadata: { totalTurnout },
   });
 
-  return event;
+  return event.toObject();
+}
+
+async function deleteCompletedEventsByYear(year) {
+  const numericYear = Number(year);
+  if (!Number.isInteger(numericYear) || numericYear < 2000 || numericYear > 2100) {
+    const err = new Error('Please provide a valid year.');
+    err.statusCode = 400;
+    throw err;
+  }
+  const start = new Date(Date.UTC(numericYear, 0, 1, 0, 0, 0));
+  const end = new Date(Date.UTC(numericYear, 11, 31, 23, 59, 59, 999));
+  const result = await EventNotice.deleteMany({
+    status: 'completed',
+    date: { $gte: start, $lte: end },
+  });
+  return { deletedCount: result.deletedCount || 0, year: numericYear };
 }
 
 async function deleteEvent(eventId, adminUser) {
@@ -1189,12 +1468,194 @@ async function deleteEvent(eventId, adminUser) {
   return { success: true, message: 'Event notice removed.' };
 }
 
+// ── Event Settings / Annual Event Calendar Catalog ───────────────────────────
+// Starter catalog seeded once per unit (all real celebrating dates — zero undated entries).
+const STARTER_EVENT_CATALOG = [
+  // National Days (CEREMONIAL) — unique dated entries (1 per date; NCC Day kept on 16-04)
+  { key: 'ARMY_DAY', title: 'Indian Army Day', category: 'CEREMONIAL', month: 1, day: 15, repeatYearly: true, description: 'Parade, weapon awareness, and military history lecture.' },
+  { key: 'PARAKRAM_DIWAS', title: 'Parakram Diwas', category: 'CEREMONIAL', month: 1, day: 23, repeatYearly: true, description: 'Netaji Subhas Chandra Bose Jayanti — debate, patriotic march, and leadership session.' },
+  { key: 'REPUBLIC_DAY', title: 'Republic Day Parade', category: 'CEREMONIAL', month: 1, day: 26, repeatYearly: true, description: 'Ceremonial parade & national flag salute at university ground.' },
+  { key: 'MARTYRS_DAY', title: "Martyrs' Day (Gandhi)", category: 'CEREMONIAL', month: 1, day: 30, repeatYearly: true, description: 'Two-minute silence, wreath laying, peace march, and patriotic lecture.' },
+  { key: 'PULWAMA_DAY', title: "Pulwama Martyrs' Day", category: 'CEREMONIAL', month: 2, day: 14, repeatYearly: true, description: 'Candlelight tribute, wreath laying, and two-minute silence.' },
+  { key: 'SHAHEED_DIWAS', title: 'Shaheed Diwas', category: 'CEREMONIAL', month: 3, day: 23, repeatYearly: true, description: 'Homage to Bhagat Singh, Rajguru, and Sukhdev.' },
+  { key: 'JALLIANWALA_DAY', title: "Jallianwala Bagh Martyrs' Day", category: 'CEREMONIAL', month: 4, day: 13, repeatYearly: true, description: 'Tribute ceremony, patriotic speech, and two-minute silence.' },
+  { key: 'AMBEDKAR_JAYANTI', title: 'Dr. B. R. Ambedkar Jayanti', category: 'CEREMONIAL', month: 4, day: 14, repeatYearly: true, description: 'Constitution awareness programme and Preamble reading.' },
+  { key: 'KARGIL_VIJAY', title: 'Kargil Vijay Diwas', category: 'CEREMONIAL', month: 7, day: 26, repeatYearly: true, description: 'Wreath laying & homage to armed forces heroes.' },
+  { key: 'INDEPENDENCE_DAY', title: 'Independence Day Parade', category: 'CEREMONIAL', month: 8, day: 15, repeatYearly: true, description: 'Ceremonial March Past & Guard of Honour for Hon’ble VC.' },
+  { key: 'UNITY_DAY', title: 'National Unity Day', category: 'CEREMONIAL', month: 10, day: 31, repeatYearly: true, description: 'Rashtriya Ekta Diwas pledge and unity march.' },
+  { key: 'INTEGRATION_DAY', title: 'National Integration Day', category: 'CEREMONIAL', month: 11, day: 1, repeatYearly: true, description: 'National Integration Pledge, cultural exchange, and unity march.' },
+  { key: 'CONSTITUTION_DAY', title: 'Constitution Day', category: 'CEREMONIAL', month: 11, day: 26, repeatYearly: true, description: 'Preamble reading & constitutional awareness session.' },
+  { key: 'FLAG_DAY', title: 'Armed Forces Flag Day', category: 'CEREMONIAL', month: 12, day: 7, repeatYearly: true, description: 'Flag Day tribute ceremony and veteran interaction.' },
+  { key: 'VIJAY_DIWAS', title: 'Vijay Diwas', category: 'CEREMONIAL', month: 12, day: 16, repeatYearly: true, description: '1971 Indo-Pak War victory homage and military history lecture.' },
+  // GOH & Duty (PROTOCOL)
+  { key: 'FOUNDATION_DAY', title: 'AUS Foundation Day (GOH)', category: 'PROTOCOL', month: 1, day: 21, repeatYearly: true, description: 'Annual Guard of Honour for the Chancellor Sir, Assam University Silchar.' },
+  // SSCD
+  { key: 'YOUTH_DAY', title: 'National Youth Day', category: 'SSCD', month: 1, day: 12, repeatYearly: true, description: 'Swami Vivekananda Jayanti — youth leadership workshop, yoga, and speech competition.' },
+  { key: 'EARTH_DAY', title: 'Earth Day', category: 'SSCD', month: 4, day: 22, repeatYearly: true, description: 'Tree plantation, cleanliness drive, and plastic-free campus pledge.' },
+  { key: 'TREE_PLANTATION', title: 'Tree Plantation Drive', category: 'SSCD', month: 6, day: 5, repeatYearly: true, description: 'World Environment Day campus plantation drive.' },
+  { key: 'BLOOD_DONATION', title: 'Blood Donation Camp', category: 'SSCD', month: 6, day: 14, repeatYearly: true, description: 'Voluntary blood donor mobilization with hospital team.' },
+  { key: 'YOGA_DAY', title: 'International Yoga Day', category: 'SSCD', month: 6, day: 21, repeatYearly: true, description: 'Mass yoga protocol demonstration & wellness drive.' },
+  { key: 'HEART_DAY', title: 'World Heart Day', category: 'SSCD', month: 9, day: 29, repeatYearly: true, description: 'Fitness run, yoga session, and cardiovascular awareness lecture.' },
+  { key: 'SWACHH_BHARAT', title: 'Swachh Bharat', category: 'SSCD', month: 10, day: 2, repeatYearly: true, description: 'Campus cleanliness drive & Puneet Sagar Abhiyan.' },
+  // Unit & Training (TRAINING_SPORTS)
+  { key: 'NCC_DAY', title: 'NCC Day', category: 'TRAINING_SPORTS', month: 4, day: 16, repeatYearly: true, description: 'Annual NCC Day celebration, drill review, and unit activities.' },
+  { key: 'SPORTS_DAY', title: 'National Sports Day', category: 'TRAINING_SPORTS', month: 8, day: 29, repeatYearly: true, description: 'Sports competitions, endurance run, obstacle course, and PT events.' },
+];
+
+const VALID_EVENT_CATEGORIES = ['CEREMONIAL', 'PROTOCOL', 'SSCD', 'TRAINING_SPORTS'];
+
+function parseCatalogDate(dateStr, repeatYearly) {
+  const m = String(dateStr || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) {
+    const err = new Error('Please choose a valid event date.');
+    err.statusCode = 400;
+    throw err;
+  }
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  const probe = new Date(Date.UTC(year, month - 1, day));
+  if (
+    probe.getUTCFullYear() !== year ||
+    probe.getUTCMonth() + 1 !== month ||
+    probe.getUTCDate() !== day
+  ) {
+    const err = new Error('Invalid calendar date selected.');
+    err.statusCode = 400;
+    throw err;
+  }
+  return { month, day, year: repeatYearly ? null : year };
+}
+
+function makeEventKey(title) {
+  return String(title || '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, '_')
+    .replace(/^_|_$/g, '')
+    .slice(0, 40) || 'CUSTOM_EVENT';
+}
+
+async function ensureStarterCatalog(unit) {
+  const existing = await EventSchedule.countDocuments({ unit });
+  if (existing === 0) {
+    await EventSchedule.insertMany(
+      STARTER_EVENT_CATALOG.map((item) => ({
+        ...item,
+        unit,
+        year: null,
+      }))
+    );
+  }
+}
+
+async function listEventCatalog(unit) {
+  await ensureStarterCatalog(unit);
+  return EventSchedule.find({ unit })
+    .sort({ month: 1, day: 1, title: 1 })
+    .lean();
+}
+
+async function createEventCatalogItem(unit, payload, user) {
+  const title = String(payload?.title || '').trim();
+  const category = String(payload?.category || '').trim();
+  const repeatYearly = payload?.repeatYearly !== undefined ? Boolean(payload.repeatYearly) : true;
+  const description = String(payload?.description || '').trim();
+
+  if (!title) {
+    const err = new Error('Event title is required.');
+    err.statusCode = 400;
+    throw err;
+  }
+  if (!VALID_EVENT_CATEGORIES.includes(category)) {
+    const err = new Error('Invalid event category.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const { month, day, year } = parseCatalogDate(payload?.date, repeatYearly);
+
+  const created = await EventSchedule.create({
+    unit,
+    key: payload?.key ? String(payload.key).trim() : makeEventKey(title),
+    title,
+    category,
+    month,
+    day,
+    year,
+    repeatYearly,
+    description,
+    createdBy: user?._id || null,
+  });
+
+  return created.toObject();
+}
+
+async function updateEventCatalogItem(id, unit, payload) {
+  const item = await EventSchedule.findOne({ _id: id, unit });
+  if (!item) {
+    const err = new Error('Event schedule item not found.');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  if (payload?.title !== undefined) {
+    const title = String(payload.title || '').trim();
+    if (!title) {
+      const err = new Error('Event title is required.');
+      err.statusCode = 400;
+      throw err;
+    }
+    item.title = title;
+  }
+  if (payload?.category !== undefined) {
+    const category = String(payload.category || '').trim();
+    if (!VALID_EVENT_CATEGORIES.includes(category)) {
+      const err = new Error('Invalid event category.');
+      err.statusCode = 400;
+      throw err;
+    }
+    item.category = category;
+  }
+  if (payload?.description !== undefined) {
+    item.description = String(payload.description || '').trim();
+  }
+
+  const nextRepeatYearly =
+    payload?.repeatYearly !== undefined ? Boolean(payload.repeatYearly) : item.repeatYearly;
+  item.repeatYearly = nextRepeatYearly;
+
+  if (payload?.date !== undefined) {
+    const { month, day, year } = parseCatalogDate(payload.date, nextRepeatYearly);
+    item.month = month;
+    item.day = day;
+    item.year = year;
+  } else if (nextRepeatYearly) {
+    item.year = null;
+  } else if (!item.year) {
+    item.year = new Date().getFullYear();
+  }
+
+  await item.save();
+  return item.toObject();
+}
+
+async function deleteEventCatalogItem(id, unit) {
+  const deleted = await EventSchedule.findOneAndDelete({ _id: id, unit }).lean();
+  if (!deleted) {
+    const err = new Error('Event schedule item not found.');
+    err.statusCode = 404;
+    throw err;
+  }
+  return { deletedId: deleted._id, title: deleted.title };
+}
+
 module.exports = {
   getCampOverview,
   createCampNotice,
   getCampNotices,
   getCampNoticeById,
   updateCampNotice,
+  updateCampVoting,
   deleteCampNotice,
   applyForCamp,
   nominateCadets,
@@ -1218,8 +1679,15 @@ module.exports = {
   updateEventRoles,
   updateReportingTimeAndNotify,
   markEventAttendance,
+  updateEventVoting,
+  uploadEventMomentPhoto,
   saveEventDossier,
+  deleteCompletedEventsByYear,
   deleteEvent,
+  listEventCatalog,
+  createEventCatalogItem,
+  updateEventCatalogItem,
+  deleteEventCatalogItem,
 };
 
 

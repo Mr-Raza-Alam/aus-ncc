@@ -14,7 +14,7 @@ const adminSchema = new mongoose.Schema(
     password: { type: String, required: true, select: false },
     roles: {
       type: [String],
-      enum: ['lead_admin', 'cto'],
+      enum: ['lead_admin', 'cto', 'suo'],
       default: ['cto'],
     },
     unit: {
@@ -24,14 +24,22 @@ const adminSchema = new mongoose.Schema(
       index: true,
     },
     designation: { type: String, trim: true },
+    photoUrl: { type: String, default: '' },
     permissions: { type: [String], default: [] },
+    permissionsConfigured: { type: Boolean, default: false },
     status: {
       type: String,
-      enum: ['active', 'suspended'],
+      enum: ['active', 'suspended', 'pending'],
       default: 'active',
     },
     mustChangePassword: { type: Boolean, default: false },
     profileCompleted: { type: Boolean, default: true },
+    handoverAllowed: { type: Boolean, default: false },
+    handoverEnabledBy: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: null },
+    handoverEnabledAt: { type: Date, default: null },
+    handedOverFrom: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: null },
+    handedOverTo: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: null },
+    firstLoginAt: { type: Date, default: null },
   },
   {
     collection: 'admins',

@@ -122,7 +122,7 @@ async function updateCadet(req, res) {
   try {
     const targetUnit = getTargetUnit(req);
     const { userId } = req.params;
-    const { name, rank, department, phone, status, emergencyContact, notifyByEmail } = req.body;
+    const { regimentalNo, name, rank, department, phone, year, status, emergencyContact, notifyByEmail } = req.body;
 
     const cadet = await Cadet.findOne({ _id: userId, unit: targetUnit });
     if (!cadet) {
@@ -132,11 +132,60 @@ async function updateCadet(req, res) {
     const prevRank = cadet.rank;
     const prevStatus = cadet.status;
 
-    if (name) cadet.name = name;
+    if (regimentalNo !== undefined) {
+      const cleanReg = String(regimentalNo || '').trim();
+      if (!cleanReg) {
+        return res.status(400).json({ success: false, message: 'Regimental No. cannot be empty.' });
+      }
+      if (cleanReg !== cadet.regimentalNo) {
+        const duplicate = await Cadet.findOne({
+          _id: { $ne: cadet._id },
+          unit: targetUnit,
+          regimentalNo: cleanReg,
+        }).select('_id');
+        if (duplicate) {
+          return res.status(409).json({
+            success: false,
+            message: `Regimental No. "${cleanReg}" already exists in this unit.`,
+          });
+        }
+        cadet.regimentalNo = cleanReg;
+      }
+    }
+    if (name !== undefined) {
+      const cleanName = String(name || '').trim();
+      if (!cleanName) {
+        return res.status(400).json({ success: false, message: 'Cadet name cannot be empty.' });
+      }
+      cadet.name = cleanName;
+    }
     if (rank) cadet.rank = rank;
-    if (department) cadet.department = department;
-    if (phone) cadet.phone = phone;
-    if (status) cadet.status = status;
+    if (department !== undefined) cadet.department = String(department || '').trim();
+    if (phone !== undefined) cadet.phone = String(phone || '').trim();
+    if (year !== undefined) {
+      const yr = String(year).trim();
+      if (yr === 'alumni') {
+        cadet.year = 'alumni';
+      } else {
+        const numYr = Number(yr);
+        if (![1, 2, 3].includes(numYr)) {
+          return res.status(400).json({ success: false, message: 'Year must be 1, 2, 3, or alumni.' });
+        }
+        cadet.year = numYr;
+      }
+    }
+    if (status) {
+      if (!['active', 'suspended', 'alumni'].includes(status)) {
+        return res.status(400).json({ success: false, message: 'Invalid status value.' });
+      }
+      cadet.status = status;
+      if (status === 'alumni' && !cadet.alumniAt) {
+        cadet.alumniAt = new Date();
+      }
+      if (status === 'alumni') {
+        cadet.year = 'alumni';
+      }
+    }
     if (emergencyContact) cadet.emergencyContact = emergencyContact;
 
     await cadet.save();
@@ -174,6 +223,20 @@ async function updateCadet(req, res) {
     res.json({ success: true, message: 'Cadet details updated.', data: cadet, emailNotification });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message || 'Failed to update cadet.' });
+  }
+}
+
+async function deleteCadet(req, res) {
+  try {
+    const targetUnit = getTargetUnit(req);
+    const { userId } = req.params;
+    const deleted = await Cadet.findOneAndDelete({ _id: userId, unit: targetUnit });
+    if (!deleted) {
+      return res.status(404).json({ success: false, message: 'Cadet not found in this unit.' });
+    }
+    res.json({ success: true, message: `Cadet "${deleted.name}" removed from directory.` });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message || 'Failed to delete cadet.' });
   }
 }
 
@@ -270,7 +333,7 @@ async function closeSession(req, res) {
   try {
     const targetUnit = getTargetUnit(req);
     const { id } = req.params;
-    const { declaredPresentCount, sessionCategory } = req.body;
+    const { declaredPresentCount, sessionCategory, nerUploaded } = req.body;
 
     const result = await attendanceService.closeAttendanceSession({
       sessionId: id,
@@ -278,11 +341,12 @@ async function closeSession(req, res) {
       user: req.user,
       declaredPresentCount,
       sessionCategory,
+      nerUploaded: Boolean(nerUploaded),
     });
 
     res.json({
       success: true,
-      message: 'Training session closed and locked.',
+      message: 'Session closed.',
       data: result,
     });
   } catch (err) {
@@ -361,7 +425,7 @@ async function downloadNERCSV(req, res) {
 async function getActiveSession(req, res) {
   try {
     const targetUnit = getTargetUnit(req);
-    const session = await attendanceService.getActiveSession(targetUnit);
+    const session = await attendanceService.getActiveSession(targetUnit, req.user?._id);
 
     res.json({
       success: true,
@@ -369,6 +433,23 @@ async function getActiveSession(req, res) {
     });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message || 'Failed to check active session.' });
+  }
+}
+
+async function getSessionLiveRoster(req, res) {
+  try {
+    const targetUnit = getTargetUnit(req);
+    const { id } = req.params;
+    const data = await attendanceService.getSessionLiveRoster({
+      sessionId: id,
+      unit: targetUnit,
+    });
+    res.json({ success: true, data });
+  } catch (err) {
+    res.status(err.statusCode || 500).json({
+      success: false,
+      message: err.message || 'Failed to load live roster.',
+    });
   }
 }
 
@@ -431,7 +512,7 @@ async function manualMark(req, res) {
 
     res.json({
       success: true,
-      message: 'Cadet attendance marked manually (logged in audit trail).',
+      message: 'Cadet attendance marked manually.',
       data: record,
     });
   } catch (err) {
@@ -442,10 +523,29 @@ async function manualMark(req, res) {
 // ── 4. Reports & History ────────────────────────────────────────────
 async function getMyAttendance(req, res) {
   try {
-    const result = await attendanceService.getCadetPersonalAttendance(req.user);
+    const showAll = req.query.showAll === 'true' || req.query.showAll === '1';
+    const result = await attendanceService.getCadetPersonalAttendance(req.user, { showAll });
     res.json({ success: true, data: result });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message || 'Failed to load attendance history.' });
+  }
+}
+
+async function clearMyAttendanceHistory(req, res) {
+  try {
+    const result = await attendanceService.clearMyAttendanceHistoryView(req.user._id);
+    res.json({ success: true, message: 'Parade history view cleared. Official records remain safe.', data: result });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message || 'Failed to clear history view.' });
+  }
+}
+
+async function restoreMyAttendanceHistory(req, res) {
+  try {
+    const result = await attendanceService.restoreMyAttendanceHistoryView(req.user._id);
+    res.json({ success: true, message: 'Full parade history restored.', data: result });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message || 'Failed to restore history view.' });
   }
 }
 
@@ -471,6 +571,24 @@ async function updateSessionStrength(req, res) {
     res.status(err.statusCode || 500).json({
       success: false,
       message: err.message || 'Failed to update session strength.',
+    });
+  }
+}
+
+async function deleteSession(req, res) {
+  try {
+    const targetUnit = getTargetUnit(req);
+    const { id } = req.params;
+    const data = await attendanceService.deleteAttendanceSession({
+      sessionId: id,
+      unit: targetUnit,
+      changedBy: req.user._id,
+    });
+    res.json({ success: true, message: 'Session removed.', data });
+  } catch (err) {
+    res.status(err.statusCode || 500).json({
+      success: false,
+      message: err.message || 'Failed to delete session.',
     });
   }
 }
@@ -671,7 +789,7 @@ async function executePromotion(req, res) {
   }
 }
 
-// ── 7. Settings & Audit ─────────────────────────────────────────────
+// ── 7. Settings ────────────────────────────────────────────────────
 async function getSettings(req, res) {
   try {
     const targetUnit = getTargetUnit(req);
@@ -697,26 +815,12 @@ async function updateSettings(req, res) {
   }
 }
 
-async function getAudit(req, res) {
-  try {
-    const targetUnit = getTargetUnit(req);
-    const result = await attendanceService.getUnitAuditLogs({ unit: targetUnit, limit: req.query.limit });
-    res.json({
-      success: true,
-      count: result.logs.length,
-      data: result.logs,
-      summary: result.summary,
-    });
-  } catch (err) {
-    res.status(500).json({ success: false, message: err.message || 'Failed to fetch audit log.' });
-  }
-}
-
 module.exports = {
   importRoster,
   getRoster,
   getAlumni,
   updateCadet,
+  deleteCadet,
   openSession,
   extendSession,
   uploadPhoto,
@@ -725,12 +829,16 @@ module.exports = {
   markNERDone,
   downloadNERCSV,
   getActiveSession,
+  getSessionLiveRoster,
   getLatestClosedSession,
   getSessionHistory,
   updateSessionStrength,
+  deleteSession,
   markAttendance,
   manualMark,
   getMyAttendance,
+  clearMyAttendanceHistory,
+  restoreMyAttendanceHistory,
   getUnitReports,
   adjustAttendanceCount,
   exportReports,
@@ -741,5 +849,4 @@ module.exports = {
   executePromotion,
   getSettings,
   updateSettings,
-  getAudit,
 };

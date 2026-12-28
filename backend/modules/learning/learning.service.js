@@ -1251,7 +1251,67 @@ async function getTestById(testId) {
     err.statusCode = 404;
     throw err;
   }
+
   return test;
+}
+
+// Shared helper to auto-pick questions respecting difficulty mix (used by createTest & Draft updateTest)
+async function autoPickQuestions({ selectedCodes = [], targetCert = 'B', count = 20, difficultyMix }) {
+  const safeCount = Math.max(1, Math.min(Number(count) || 20, 100));
+  const certFilter = { targetCert: { $in: [targetCert || 'B', 'both', 'all'] } };
+
+  const mix = difficultyMix || { easy: 40, medium: 40, hard: 20 };
+  const easyPct = Number(mix.easy ?? 40);
+  const medPct = Number(mix.medium ?? 40);
+  const easyTarget = Math.round((safeCount * easyPct) / 100);
+  const medTarget = Math.round((safeCount * medPct) / 100);
+  const hardTarget = Math.max(0, safeCount - easyTarget - medTarget);
+
+  const allMatchCodes = selectedCodes.flatMap((c) => getSubjectMatchCodes(c));
+  const baseFilter = {
+    ...(allMatchCodes.length > 0 ? { subjectCode: { $in: allMatchCodes } } : {}),
+    ...certFilter,
+  };
+
+  const fullPool = await LearningQuestion.find(baseFilter).lean();
+  const shuffled = [...fullPool].sort(() => 0.5 - Math.random());
+
+  const collected = [];
+  const usedIds = new Set();
+
+  const pickByDiff = (diff, target) => {
+    let picked = 0;
+    for (const q of shuffled) {
+      if (picked >= target || collected.length >= safeCount) break;
+      if (!usedIds.has(String(q._id)) && (q.difficulty || 'medium').toLowerCase() === diff) {
+        usedIds.add(String(q._id));
+        collected.push(q);
+        picked++;
+      }
+    }
+  };
+
+  pickByDiff('easy', easyTarget);
+  pickByDiff('medium', medTarget);
+  pickByDiff('hard', hardTarget);
+
+  for (const q of shuffled) {
+    if (collected.length >= safeCount) break;
+    if (!usedIds.has(String(q._id))) {
+      usedIds.add(String(q._id));
+      collected.push(q);
+    }
+  }
+
+  return collected.map((q) => ({
+    questionId: q._id,
+    questionText: q.questionText,
+    options: q.options,
+    correctOption: q.correctOption,
+    marks: q.marks || 1,
+    subjectCode: q.subjectCode,
+    subjectName: q.subjectName,
+  }));
 }
 
 async function createTest(payload, user) {
@@ -1323,64 +1383,12 @@ async function createTest(payload, user) {
       subjectName: q.subjectName,
     }));
   } else if (payload.autoPopulateCount || payload.autoCount) {
-    // Auto-Pick from Shared Question Bank respecting Difficulty Ratio (default 40/40/20)
-    const count = Math.max(1, Math.min(Number(payload.autoPopulateCount || payload.autoCount) || 20, 100));
-    const cert = payload.targetCert || 'B';
-    const certFilter = { targetCert: { $in: [cert, 'both', 'all'] } };
-
-    const mix = payload.difficultyMix || { easy: 40, medium: 40, hard: 20 };
-    const easyPct = Number(mix.easy ?? 40);
-    const medPct = Number(mix.medium ?? 40);
-    const easyTarget = Math.round((count * easyPct) / 100);
-    const medTarget = Math.round((count * medPct) / 100);
-    const hardTarget = Math.max(0, count - easyTarget - medTarget);
-
-    const allMatchCodes = selectedCodes.flatMap((c) => getSubjectMatchCodes(c));
-    const baseFilter = {
-      ...(allMatchCodes.length > 0 ? { subjectCode: { $in: allMatchCodes } } : {}),
-      ...certFilter,
-    };
-
-    const fullPool = await LearningQuestion.find(baseFilter).lean();
-    const shuffled = [...fullPool].sort(() => 0.5 - Math.random());
-
-    const collected = [];
-    const usedIds = new Set();
-
-    const pickByDiff = (diff, target) => {
-      let picked = 0;
-      for (const q of shuffled) {
-        if (picked >= target || collected.length >= count) break;
-        if (!usedIds.has(String(q._id)) && (q.difficulty || 'medium').toLowerCase() === diff) {
-          usedIds.add(String(q._id));
-          collected.push(q);
-          picked++;
-        }
-      }
-    };
-
-    pickByDiff('easy', easyTarget);
-    pickByDiff('medium', medTarget);
-    pickByDiff('hard', hardTarget);
-
-    // Fill any remaining count if one difficulty bucket had fewer questions in bank
-    for (const q of shuffled) {
-      if (collected.length >= count) break;
-      if (!usedIds.has(String(q._id))) {
-        usedIds.add(String(q._id));
-        collected.push(q);
-      }
-    }
-
-    questionsData = collected.map((q) => ({
-      questionId: q._id,
-      questionText: q.questionText,
-      options: q.options,
-      correctOption: q.correctOption,
-      marks: q.marks || 1,
-      subjectCode: q.subjectCode,
-      subjectName: q.subjectName,
-    }));
+    questionsData = await autoPickQuestions({
+      selectedCodes,
+      targetCert: payload.targetCert || 'B',
+      count: payload.autoPopulateCount || payload.autoCount,
+      difficultyMix: payload.difficultyMix,
+    });
   }
 
   const totalCalculatedMarks = questionsData.reduce((acc, q) => acc + (q.marks || 1), 0);
@@ -1455,17 +1463,60 @@ async function updateTest(testId, payload, user) {
     throw err;
   }
 
+  const wasDraft = test.status === 'draft';
+
   if (payload.title !== undefined) test.title = payload.title.trim();
   if (payload.description !== undefined) test.description = payload.description;
+  if (payload.type !== undefined) test.type = payload.type;
+  if (payload.targetYear !== undefined) test.targetYear = payload.targetYear;
+  if (payload.targetCert !== undefined) test.targetCert = payload.targetCert;
   if (payload.subjectCode !== undefined) test.subjectCode = payload.subjectCode;
+  if (payload.subjectCodes !== undefined) test.subjectCodes = payload.subjectCodes;
   if (payload.subjectName !== undefined) test.subjectName = payload.subjectName;
   if (payload.durationMinutes !== undefined) test.durationMinutes = Number(payload.durationMinutes);
   if (payload.passPercentage !== undefined) test.passPercentage = Number(payload.passPercentage);
   if (payload.status !== undefined) test.status = payload.status;
+  if (payload.antiCheat) {
+    test.antiCheat = { ...(test.antiCheat?.toObject ? test.antiCheat.toObject() : test.antiCheat), ...payload.antiCheat };
+  }
   if (payload.schedule) {
     if (payload.schedule.startDate) test.schedule.startDate = new Date(payload.schedule.startDate);
     if (payload.schedule.endDate) test.schedule.endDate = new Date(payload.schedule.endDate);
     if (payload.schedule.isActive !== undefined) test.schedule.isActive = Boolean(payload.schedule.isActive);
+  }
+
+  // Only allow rebuilding questions while the test is still a Draft (protect published scores)
+  if (wasDraft) {
+    const selectedCodes = Array.isArray(payload.subjectCodes)
+      ? payload.subjectCodes.filter(Boolean)
+      : (test.subjectCodes && test.subjectCodes.length > 0
+        ? test.subjectCodes
+        : (test.subjectCode && test.subjectCode !== 'all' && test.subjectCode !== 'cluster' ? [test.subjectCode] : []));
+
+    if (Array.isArray(payload.questions) && payload.questions.length > 0) {
+      test.questions = payload.questions;
+      test.totalMarks = payload.questions.reduce((acc, q) => acc + (q.marks || 1), 0);
+    } else if (Array.isArray(payload.questionIds) && payload.questionIds.length > 0) {
+      const qDocs = await LearningQuestion.find({ _id: { $in: payload.questionIds } });
+      test.questions = qDocs.map((q) => ({
+        questionId: q._id,
+        questionText: q.questionText,
+        options: q.options,
+        correctOption: q.correctOption,
+        marks: q.marks || 1,
+        subjectCode: q.subjectCode,
+        subjectName: q.subjectName,
+      }));
+      test.totalMarks = test.questions.reduce((acc, q) => acc + (q.marks || 1), 0);
+    } else if (payload.autoPopulateCount || payload.autoCount) {
+      test.questions = await autoPickQuestions({
+        selectedCodes,
+        targetCert: payload.targetCert || test.targetCert || 'B',
+        count: payload.autoPopulateCount || payload.autoCount,
+        difficultyMix: payload.difficultyMix,
+      });
+      test.totalMarks = test.questions.reduce((acc, q) => acc + (q.marks || 1), 0);
+    }
   }
 
   await test.save();
@@ -1517,7 +1568,7 @@ async function getCadetTests(user) {
       type: { $in: ['unit_test', 'cert_exam'] },
       ...yearMatch,
     })
-      .select('title description type targetYear targetCert subjectName durationMinutes totalMarks passPercentage schedule questions antiCheat status unit createdAt')
+      .select('title description type targetYear targetCert scopeMode subjectCode subjectCodes subjectName durationMinutes totalMarks passPercentage schedule questions antiCheat status unit createdAt')
       .sort({ createdAt: -1 })
       .lean(),
     LearningTest.find({
@@ -1525,7 +1576,7 @@ async function getCadetTests(user) {
       type: { $in: ['mock', 'mock_test'] },
       ...yearMatch,
     })
-      .select('title description type targetYear targetCert subjectName durationMinutes totalMarks passPercentage schedule questions antiCheat status unit createdAt')
+      .select('title description type targetYear targetCert scopeMode subjectCode subjectCodes subjectName durationMinutes totalMarks passPercentage schedule questions antiCheat status unit createdAt')
       .sort({ createdAt: -1 })
       .lean(),
     cadetId
@@ -1593,7 +1644,7 @@ async function getMyTestSubmissions(user) {
 
   const testIds = [...new Set(submissions.map((s) => String(s.testId)))];
   const tests = await LearningTest.find({ _id: { $in: testIds } })
-    .select('title type subjectName totalMarks passPercentage durationMinutes questions')
+    .select('title type scopeMode subjectCode subjectCodes subjectName totalMarks passPercentage durationMinutes questions createdAt')
     .lean();
   const testMap = new Map(tests.map((t) => [String(t._id), t]));
 
@@ -1604,6 +1655,9 @@ async function getMyTestSubmissions(user) {
       testId: s.testId,
       testTitle: test?.title || 'Deleted Test',
       testType: test?.type || 'unit_test',
+      scopeMode: test?.scopeMode || null,
+      subjectCode: test?.subjectCode || null,
+      subjectCodes: test?.subjectCodes || [],
       subjectName: test?.subjectName || 'Combined',
       totalScore: s.totalScore,
       maxScore: s.maxScore,
@@ -1752,7 +1806,7 @@ async function createPYQ(payload, user) {
     questionPaperUrl: payload.questionPaperUrl || payload.paperUrl,
     answerKeyUrl: payload.answerKeyUrl || '',
     totalMarks: Number(payload.totalMarks) || 350,
-    timeAllowedHours: Number(payload.timeAllowedHours) || Number(payload.timeAllowed) || 3,
+    timeAllowedHours: payload.timeAllowedHours ? Number(payload.timeAllowedHours) : (payload.timeAllowed ? Number(payload.timeAllowed) : null),
     uploadedBy: user?._id,
   });
 
@@ -1763,6 +1817,39 @@ async function createPYQ(payload, user) {
     entityId: pyq._id,
     changedBy: user?._id,
     reason: `Uploaded ${pyq.examType}-Cert PYQ paper: "${pyq.title}" (${pyq.year})`,
+  });
+
+  return pyq;
+}
+
+async function updatePYQ(id, payload, user) {
+  const pyq = await LearningPYQ.findById(id);
+  if (!pyq) {
+    const err = new Error('PYQ paper not found.');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  if (payload.title !== undefined) pyq.title = payload.title.trim();
+  if (payload.examType !== undefined) pyq.examType = payload.examType;
+  if (payload.year !== undefined) pyq.year = Number(payload.year);
+  if (payload.directorate !== undefined) pyq.directorate = payload.directorate;
+  if (payload.questionPaperUrl !== undefined) pyq.questionPaperUrl = payload.questionPaperUrl;
+  if (payload.answerKeyUrl !== undefined) pyq.answerKeyUrl = payload.answerKeyUrl;
+  if (payload.totalMarks !== undefined) pyq.totalMarks = Number(payload.totalMarks) || 350;
+  if (payload.timeAllowedHours !== undefined) {
+    pyq.timeAllowedHours = payload.timeAllowedHours ? Number(payload.timeAllowedHours) : null;
+  }
+
+  await pyq.save();
+
+  await logAudit({
+    unit: pyq.unit,
+    action: 'LEARNING_PYQ_UPDATED',
+    entity: 'LearningPYQ',
+    entityId: pyq._id,
+    changedBy: user?._id,
+    reason: `Updated PYQ paper: "${pyq.title}"`,
   });
 
   return pyq;
@@ -1796,6 +1883,27 @@ async function incrementPYQDownload(id) {
     { $inc: { downloadCount: 1 } },
     { new: true }
   );
+}
+
+async function clearMyMockSubmissions(user) {
+  const cadetId = user?._id;
+  if (!cadetId) return { deletedCount: 0 };
+
+  const mockTests = await LearningTest.find({
+    type: { $in: ['mock', 'mock_test'] },
+  })
+    .select('_id')
+    .lean();
+
+  if (mockTests.length === 0) return { deletedCount: 0 };
+
+  const mockIds = mockTests.map((t) => t._id);
+  const res = await LearningTestSubmission.deleteMany({
+    cadetId,
+    testId: { $in: mockIds },
+  });
+
+  return { deletedCount: res.deletedCount || 0 };
 }
 
 module.exports = {
@@ -1835,7 +1943,9 @@ module.exports = {
   // PYQs
   getPYQs,
   createPYQ,
+  updatePYQ,
   deletePYQ,
   incrementPYQDownload,
+  clearMyMockSubmissions,
 };
 

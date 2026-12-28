@@ -3,6 +3,9 @@ const {
   forgotPassword,
   verifyCadetIdentityForReset,
   resetCadetPasswordWithToken,
+  sendAdminForgotPasswordOtp,
+  verifyAdminForgotPasswordOtp,
+  resetAdminPasswordWithToken,
 } = require('./auth.forgot.service');
 const { logAudit } = require('../../shared/audit');
 
@@ -182,6 +185,58 @@ async function forgotPasswordHandler(req, res) {
   }
 }
 
+async function sendAdminForgotOtpHandler(req, res) {
+  try {
+    const result = await sendAdminForgotPasswordOtp({ email: req.body?.email });
+    return res.status(200).json({ success: true, message: result.message, data: result });
+  } catch (err) {
+    const status = err.statusCode || 500;
+    return res.status(status).json({
+      success: false,
+      field: err.field || null,
+      message: err.message,
+    });
+  }
+}
+
+async function verifyAdminForgotOtpHandler(req, res) {
+  try {
+    const result = await verifyAdminForgotPasswordOtp({
+      email: req.body?.email,
+      otp: req.body?.otp,
+    });
+    return res.status(200).json({ success: true, data: result });
+  } catch (err) {
+    const status = err.statusCode || 500;
+    return res.status(status).json({
+      success: false,
+      field: err.field || null,
+      message: err.message,
+    });
+  }
+}
+
+async function resetAdminForgotHandler(req, res) {
+  try {
+    const result = await resetAdminPasswordWithToken({
+      resetToken: req.body?.resetToken,
+      newPassword: req.body?.newPassword,
+    });
+    return res.status(200).json({
+      success: true,
+      message: result.message,
+      data: result.unit ? { unit: result.unit } : undefined,
+    });
+  } catch (err) {
+    const status = err.statusCode || 500;
+    return res.status(status).json({
+      success: false,
+      field: err.field || null,
+      message: err.message,
+    });
+  }
+}
+
 module.exports = {
   login,
   sendCadetRegisterOtp,
@@ -189,5 +244,8 @@ module.exports = {
   changePassword: changePasswordHandler,
   verifyForgotPassword: verifyForgotPasswordHandler,
   forgotPassword: forgotPasswordHandler,
+  sendAdminForgotOtp: sendAdminForgotOtpHandler,
+  verifyAdminForgotOtp: verifyAdminForgotOtpHandler,
+  resetAdminForgot: resetAdminForgotHandler,
   getMe,
 };

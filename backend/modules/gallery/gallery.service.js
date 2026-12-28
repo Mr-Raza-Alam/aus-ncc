@@ -1,8 +1,49 @@
 const crypto = require('crypto');
-const { GalleryGlimpse, GalleryCamp, GalleryReview } = require('./gallery.model');
+const {
+  GalleryGlimpse,
+  GalleryCamp,
+  GalleryReview,
+  TrainingVideo,
+  DressGuideItem,
+  TRAINING_VIDEO_CATEGORIES,
+  DRESS_GUIDE_WINGS,
+  DRESS_GUIDE_TYPES,
+} = require('./gallery.model');
 const { getPresignedUploadUrl, getPublicUrl, deleteFile } = require('../../shared/storage');
 
 const MAX_FEATURED_REVIEWS = 20;
+const MAX_VIDEOS_PER_CATEGORY = 8;
+
+function extractYouTubeId(input = '') {
+  const raw = String(input || '').trim();
+  if (!raw) return null;
+  if (/^[a-zA-Z0-9_-]{11}$/.test(raw)) return raw;
+
+  try {
+    const parsed = new URL(raw);
+    const host = parsed.hostname.replace(/^www\./, '').toLowerCase();
+
+    if (host === 'youtu.be') {
+      const seg = parsed.pathname.split('/').filter(Boolean)[0];
+      return seg && /^[a-zA-Z0-9_-]{11}$/.test(seg) ? seg : null;
+    }
+
+    if (host === 'youtube.com' || host === 'm.youtube.com' || host === 'youtube-nocookie.com') {
+      const v = parsed.searchParams.get('v');
+      if (v && /^[a-zA-Z0-9_-]{11}$/.test(v)) return v;
+
+      const parts = parsed.pathname.split('/').filter(Boolean);
+      const markerIdx = parts.findIndex((p) => ['embed', 'shorts', 'live', 'v'].includes(p));
+      if (markerIdx !== -1 && parts[markerIdx + 1] && /^[a-zA-Z0-9_-]{11}$/.test(parts[markerIdx + 1])) {
+        return parts[markerIdx + 1];
+      }
+    }
+  } catch {
+    return null;
+  }
+
+  return null;
+}
 
 function extFromMime(mimeType = 'image/jpeg', fileName = '') {
   if (mimeType === 'image/png') return 'png';
@@ -77,6 +118,8 @@ async function createGalleryUploadUrl({ folder = 'glimpses', campSlug = 'camp', 
   const r2Key =
     folder === 'camps'
       ? `site-assets/camps/${safeSlug}/${id}.${ext}`
+      : folder === 'dress'
+      ? `site-assets/dress/${safeSlug}-${id}.${ext}`
       : `site-assets/glimpses/${id}.${ext}`;
 
   return getPresignedUploadUrl(r2Key, mimeType, 120);
@@ -404,8 +447,189 @@ async function submitCadetReview(user, { comment = '', achievement = '' }) {
   });
 }
 
+// ── Training Videos (Cadet Field Guide, max 3 per category) ────────────────
+async function listTrainingVideos(category = 'All') {
+  const query = {};
+  if (category && category !== 'All') {
+    if (!TRAINING_VIDEO_CATEGORIES.includes(category)) {
+      const err = new Error('Invalid video category.');
+      err.statusCode = 400;
+      throw err;
+    }
+    query.category = category;
+  }
+
+  const videos = await TrainingVideo.find(query)
+    .sort({ order: 1, createdAt: 1 })
+    .lean();
+
+  const catRank = new Map(TRAINING_VIDEO_CATEGORIES.map((c, idx) => [c, idx]));
+  videos.sort((a, b) => {
+    const diff = (catRank.get(a.category) ?? 99) - (catRank.get(b.category) ?? 99);
+    if (diff !== 0) return diff;
+    if ((a.order ?? 0) !== (b.order ?? 0)) return (a.order ?? 0) - (b.order ?? 0);
+    return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+  });
+
+  return videos;
+}
+
+async function createTrainingVideo(payload = {}, user = null) {
+  const category = String(payload.category || '').trim();
+  const url = String(payload.url || '').trim();
+
+  if (!TRAINING_VIDEO_CATEGORIES.includes(category)) {
+    const err = new Error(`Category must be one of: ${TRAINING_VIDEO_CATEGORIES.join(', ')}.`);
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const videoId = extractYouTubeId(url);
+  if (!videoId) {
+    const err = new Error('Please paste a valid YouTube video URL (watch, youtu.be, shorts, or embed).');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const existingCount = await TrainingVideo.countDocuments({ category });
+  if (existingCount >= MAX_VIDEOS_PER_CATEGORY) {
+    const err = new Error(`${category} already has ${MAX_VIDEOS_PER_CATEGORY} videos (maximum limit). Replace or delete one first.`);
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const canonicalUrl = `https://www.youtube.com/watch?v=${videoId}`;
+  return TrainingVideo.create({
+    category,
+    url: canonicalUrl,
+    videoId,
+    order: existingCount,
+    addedBy: user?._id || null,
+  });
+}
+
+async function updateTrainingVideo(id, payload = {}) {
+  const doc = await TrainingVideo.findById(id);
+  if (!doc) {
+    const err = new Error('Training video not found.');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  if (payload.category !== undefined) {
+    const nextCat = String(payload.category || '').trim();
+    if (!TRAINING_VIDEO_CATEGORIES.includes(nextCat)) {
+      const err = new Error(`Category must be one of: ${TRAINING_VIDEO_CATEGORIES.join(', ')}.`);
+      err.statusCode = 400;
+      throw err;
+    }
+    if (nextCat !== doc.category) {
+      const count = await TrainingVideo.countDocuments({ category: nextCat });
+      if (count >= MAX_VIDEOS_PER_CATEGORY) {
+        const err = new Error(`${nextCat} already has ${MAX_VIDEOS_PER_CATEGORY} videos (maximum limit).`);
+        err.statusCode = 400;
+        throw err;
+      }
+      doc.category = nextCat;
+    }
+  }
+
+  if (payload.url !== undefined) {
+    const videoId = extractYouTubeId(payload.url);
+    if (!videoId) {
+      const err = new Error('Please paste a valid YouTube video URL.');
+      err.statusCode = 400;
+      throw err;
+    }
+    doc.videoId = videoId;
+    doc.url = `https://www.youtube.com/watch?v=${videoId}`;
+  }
+
+  await doc.save();
+  return doc;
+}
+
+async function deleteTrainingVideo(id) {
+  const deleted = await TrainingVideo.findByIdAndDelete(id);
+  if (!deleted) {
+    const err = new Error('Training video not found.');
+    err.statusCode = 404;
+    throw err;
+  }
+  return { success: true, message: 'Training video removed.' };
+}
+
+// ── Tab 5: Dress Guide (6 Fixed Slots: SD/SW x Tracksuit/Khaki/Ceremonial) ──
+async function listDressGuide({ wing } = {}) {
+  const query = {};
+  if (wing && DRESS_GUIDE_WINGS.includes(String(wing).toUpperCase())) {
+    query.wing = String(wing).toUpperCase();
+  }
+  return DressGuideItem.find(query).sort({ wing: 1, dressType: 1 }).lean();
+}
+
+async function upsertDressGuideItem({ wing, dressType, r2Key, fileUrl }, user) {
+  const normWing = String(wing || '').trim().toUpperCase();
+  const normType = String(dressType || '').trim().toLowerCase();
+
+  if (!DRESS_GUIDE_WINGS.includes(normWing)) {
+    const err = new Error('Wing must be SD or SW.');
+    err.statusCode = 400;
+    throw err;
+  }
+  if (!DRESS_GUIDE_TYPES.includes(normType)) {
+    const err = new Error(`Dress type must be one of: ${DRESS_GUIDE_TYPES.join(', ')}.`);
+    err.statusCode = 400;
+    throw err;
+  }
+  if (!r2Key || !fileUrl) {
+    const err = new Error('Uploaded image key and URL are required.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const existing = await DressGuideItem.findOne({ wing: normWing, dressType: normType });
+  if (existing && existing.r2Key && existing.r2Key !== r2Key) {
+    await safeDeleteR2(existing.r2Key);
+  }
+
+  const saved = await DressGuideItem.findOneAndUpdate(
+    { wing: normWing, dressType: normType },
+    {
+      $set: {
+        wing: normWing,
+        dressType: normType,
+        r2Key: String(r2Key).trim(),
+        fileUrl: String(fileUrl).trim(),
+        updatedBy: user?._id || null,
+      },
+    },
+    { upsert: true, new: true, runValidators: true }
+  ).lean();
+
+  return saved;
+}
+
+async function deleteDressGuideItem({ wing, dressType }) {
+  const normWing = String(wing || '').trim().toUpperCase();
+  const normType = String(dressType || '').trim().toLowerCase();
+
+  const deleted = await DressGuideItem.findOneAndDelete({ wing: normWing, dressType: normType });
+  if (!deleted) {
+    const err = new Error('Dress guide image not found.');
+    err.statusCode = 404;
+    throw err;
+  }
+  await safeDeleteR2(deleted.r2Key);
+  return { success: true, message: 'Dress guide image removed.' };
+}
+
 module.exports = {
   MAX_FEATURED_REVIEWS,
+  MAX_VIDEOS_PER_CATEGORY,
+  TRAINING_VIDEO_CATEGORIES,
+  DRESS_GUIDE_WINGS,
+  DRESS_GUIDE_TYPES,
   getPublicShowcase,
   createGalleryUploadUrl,
   // Glimpses
@@ -426,4 +650,13 @@ module.exports = {
   submitCadetReview,
   updateReviewStatus,
   deleteReview,
+  // Training Videos
+  listTrainingVideos,
+  createTrainingVideo,
+  updateTrainingVideo,
+  deleteTrainingVideo,
+  // Dress Guide
+  listDressGuide,
+  upsertDressGuideItem,
+  deleteDressGuideItem,
 };

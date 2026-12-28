@@ -48,7 +48,7 @@ const pyqSchema = new mongoose.Schema(
     },
     timeAllowedHours: {
       type: Number,
-      default: 3,
+      default: null,
     },
     downloadCount: {
       type: Number,

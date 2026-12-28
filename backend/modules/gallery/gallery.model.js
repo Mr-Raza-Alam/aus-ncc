@@ -60,8 +60,75 @@ const galleryReviewSchema = new mongoose.Schema(
   { collection: 'gallery_reviews', timestamps: true }
 );
 
+const TRAINING_VIDEO_CATEGORIES = [
+  'Dress',
+  'PT',
+  'Drill',
+  'Sports',
+  'Weapons',
+  'SSB',
+  'YEP',
+  'B-Cert',
+  'C-Cert',
+];
+
+const trainingVideoSchema = new mongoose.Schema(
+  {
+    category: {
+      type: String,
+      required: true,
+      enum: TRAINING_VIDEO_CATEGORIES,
+      index: true,
+    },
+    url: { type: String, required: true, trim: true, maxlength: 500 },
+    videoId: { type: String, required: true, trim: true, maxlength: 20 },
+    order: { type: Number, default: 0 },
+    addedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: null },
+  },
+  { collection: 'gallery_training_videos', timestamps: true }
+);
+
+trainingVideoSchema.index({ category: 1, order: 1, createdAt: 1 });
+
+const DRESS_GUIDE_WINGS = ['SD', 'SW'];
+const DRESS_GUIDE_TYPES = ['tracksuit', 'khaki', 'ceremonial'];
+
+const dressGuideItemSchema = new mongoose.Schema(
+  {
+    wing: {
+      type: String,
+      required: true,
+      enum: DRESS_GUIDE_WINGS,
+      index: true,
+    },
+    dressType: {
+      type: String,
+      required: true,
+      enum: DRESS_GUIDE_TYPES,
+      index: true,
+    },
+    r2Key: { type: String, required: true, trim: true },
+    fileUrl: { type: String, required: true, trim: true },
+    updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: null },
+  },
+  { collection: 'gallery_dress_guide', timestamps: true }
+);
+
+dressGuideItemSchema.index({ wing: 1, dressType: 1 }, { unique: true });
+
 const GalleryGlimpse = mongoose.model('GalleryGlimpse', galleryGlimpseSchema);
 const GalleryCamp = mongoose.model('GalleryCamp', galleryCampSchema);
 const GalleryReview = mongoose.model('GalleryReview', galleryReviewSchema);
+const TrainingVideo = mongoose.model('TrainingVideo', trainingVideoSchema);
+const DressGuideItem = mongoose.model('DressGuideItem', dressGuideItemSchema);
 
-module.exports = { GalleryGlimpse, GalleryCamp, GalleryReview };
+module.exports = {
+  GalleryGlimpse,
+  GalleryCamp,
+  GalleryReview,
+  TrainingVideo,
+  DressGuideItem,
+  TRAINING_VIDEO_CATEGORIES,
+  DRESS_GUIDE_WINGS,
+  DRESS_GUIDE_TYPES,
+};

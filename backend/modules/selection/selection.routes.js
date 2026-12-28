@@ -14,6 +14,7 @@ const {
   authenticate,
   requireSUOOrAbove,
   requireLeadOrCTO,
+  requireServiceAccess,
   scopeToUnit,
 } = require('../../shared/rbac');
 
@@ -83,6 +84,7 @@ router.get(
   '/overview',
   authenticate,
   requireSUOOrAbove,
+  requireServiceAccess('selection'),
   scopeToUnit,
   selectionController.getSelectionOverview
 );
@@ -92,6 +94,7 @@ router.get(
   '/applicants',
   authenticate,
   requireSUOOrAbove,
+  requireServiceAccess('selection'),
   scopeToUnit,
   selectionController.listApplicants
 );
@@ -101,6 +104,7 @@ router.post(
   '/applicants/:applicantId/score',
   authenticate,
   requireSUOOrAbove,
+  requireServiceAccess('selection'),
   selectionController.saveScore
 );
 
@@ -109,6 +113,7 @@ router.post(
   '/scores/batch',
   authenticate,
   requireSUOOrAbove,
+  requireServiceAccess('selection'),
   scopeToUnit,
   selectionController.batchSaveScores
 );
@@ -118,6 +123,7 @@ router.patch(
   '/applicants/:applicantId/status',
   authenticate,
   requireLeadOrCTO,
+  requireServiceAccess('selection'),
   selectionController.updateStatus
 );
 
@@ -126,6 +132,7 @@ router.post(
   '/applicants/notify-status',
   authenticate,
   requireLeadOrCTO,
+  requireServiceAccess('selection'),
   scopeToUnit,
   selectionController.notifyStatusEmails
 );
@@ -133,6 +140,7 @@ router.patch(
   '/applicants/bulk-physical-form',
   authenticate,
   requireSUOOrAbove,
+  requireServiceAccess('selection'),
   scopeToUnit,
   selectionController.bulkTogglePhysicalVerification
 );
@@ -140,6 +148,7 @@ router.patch(
   '/applicants/bulk-forward-unit',
   authenticate,
   requireLeadOrCTO,
+  requireServiceAccess('selection'),
   scopeToUnit,
   selectionController.bulkToggleUnitForwarded
 );
@@ -149,6 +158,7 @@ router.patch(
   '/applicants/:applicantId/physical-form',
   authenticate,
   requireSUOOrAbove,
+  requireServiceAccess('selection'),
   selectionController.togglePhysicalVerification
 );
 
@@ -157,6 +167,7 @@ router.patch(
   '/applicants/:applicantId/forward-unit',
   authenticate,
   requireLeadOrCTO,
+  requireServiceAccess('selection'),
   selectionController.toggleUnitForwarded
 );
 
@@ -165,6 +176,7 @@ router.get(
   '/settings',
   authenticate,
   requireSUOOrAbove,
+  requireServiceAccess('selection'),
   scopeToUnit,
   selectionController.getSettings
 );
@@ -172,6 +184,7 @@ router.put(
   '/settings',
   authenticate,
   requireLeadOrCTO,
+  requireServiceAccess('selection'),
   scopeToUnit,
   selectionController.updateSettings
 );
@@ -181,6 +194,7 @@ router.post(
   '/settings/upload-form',
   authenticate,
   requireLeadOrCTO,
+  requireServiceAccess('selection'),
   scopeToUnit,
   upload.single('formPdf'),
   selectionController.uploadEnrollmentPdf
@@ -191,6 +205,7 @@ router.get(
   '/export-csv',
   authenticate,
   requireLeadOrCTO,
+  requireServiceAccess('selection'),
   scopeToUnit,
   selectionController.exportMeritCsv
 );
@@ -202,6 +217,7 @@ router.get(
   '/rank-candidates',
   authenticate,
   requireSUOOrAbove,
+  requireServiceAccess('selection'),
   scopeToUnit,
   selectionController.listRankCandidates
 );
@@ -210,6 +226,7 @@ router.post(
   '/rank-candidates/sync',
   authenticate,
   requireLeadOrCTO,
+  requireServiceAccess('selection'),
   scopeToUnit,
   selectionController.syncRankCandidates
 );
@@ -218,6 +235,7 @@ router.post(
   '/rank-scores/batch',
   authenticate,
   requireSUOOrAbove,
+  requireServiceAccess('selection'),
   scopeToUnit,
   selectionController.batchSaveRankScores
 );
@@ -226,6 +244,7 @@ router.post(
   '/rank-allocations',
   authenticate,
   requireLeadOrCTO,
+  requireServiceAccess('selection'),
   scopeToUnit,
   selectionController.saveRankAllocations
 );
@@ -234,6 +253,7 @@ router.post(
   '/rank-promulgate',
   authenticate,
   requireLeadOrCTO,
+  requireServiceAccess('selection'),
   scopeToUnit,
   selectionController.promulgateRankDecisions
 );
@@ -243,6 +263,7 @@ router.get(
   '/third-year-ranks',
   authenticate,
   requireSUOOrAbove,
+  requireServiceAccess('selection'),
   scopeToUnit,
   selectionController.listThirdYearRankCadets
 );
@@ -251,6 +272,7 @@ router.post(
   '/third-year-ranks/promulgate',
   authenticate,
   requireLeadOrCTO,
+  requireServiceAccess('selection'),
   scopeToUnit,
   selectionController.promulgateThirdYearRanks
 );
@@ -259,6 +281,7 @@ router.put(
   '/pipeline2-settings',
   authenticate,
   requireLeadOrCTO,
+  requireServiceAccess('selection'),
   scopeToUnit,
   selectionController.updatePipeline2Settings
 );

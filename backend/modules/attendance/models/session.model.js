@@ -82,10 +82,6 @@ const attendanceSessionSchema = new mongoose.Schema(
       enum: ['casual', 'refreshment'],
       default: 'casual',
     },
-    entitlementAmount: {
-      type: Number,
-      default: 0,
-    },
     nerUploaded: {
       type: Boolean,
       default: false,

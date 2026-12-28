@@ -6,7 +6,7 @@ const AttendanceRecord = require('./models/record.model');
 const RefreshmentBill = require('./models/bill.model');
 const RefreshmentPayment = require('./models/payment.model');
 const AttendanceSettings = require('./models/settings.model');
-const { logAudit, AuditLog } = require('../../shared/audit');
+const { logAudit } = require('../../shared/audit');
 const { uploadFile } = require('../../shared/storage');
 const { sendPromotionBatchEmails } = require('../../shared/mailer');
 const {
@@ -33,6 +33,46 @@ function isSessionEligibleForCadet(session, cadetCreatedAt) {
   return sessionTime >= new Date(cadetCreatedAt).getTime();
 }
 
+async function finalizeClosedSession(
+  session,
+  { closedAt = new Date(), declaredPresentCount, sessionCategory, nerUploaded = false, changedBy = null, autoClosed = false } = {}
+) {
+  if (sessionCategory) {
+    session.sessionCategory = sessionCategory;
+  }
+  session.status = 'closed';
+  session.closedAt = closedAt;
+  if (session.sessionCategory === 'refreshment' && nerUploaded) {
+    session.nerUploaded = true;
+    if (!session.nerUploadedAt) session.nerUploadedAt = new Date();
+  }
+  const [totalStrength, actualPresentCount] = await Promise.all([
+    Cadet.countDocuments({ unit: session.unit, status: 'active' }),
+    AttendanceRecord.countDocuments({ sessionId: session._id, status: 'P' }),
+  ]);
+  session.totalStrength = totalStrength;
+
+  if (declaredPresentCount !== undefined && declaredPresentCount !== null) {
+    session.declaredPresentCount = Number(declaredPresentCount);
+  } else {
+    session.declaredPresentCount = actualPresentCount;
+  }
+
+  await session.save();
+
+  const typeLabel = session.sessionCategory === 'refreshment' ? 'R-day' : 'N-day';
+  await logAudit({
+    unit: session.unit,
+    action: 'ATTENDANCE_SESSION_CLOSE',
+    entity: 'AttendanceSession',
+    entityId: session._id,
+    changedBy: changedBy || session.openedBy,
+    reason: `${autoClosed ? 'Auto-closed' : 'Closed'} session (${typeLabel}). Present: ${actualPresentCount} / ${totalStrength}.`,
+  });
+
+  return { session, actualPresentCount, declaredPresentCount: session.declaredPresentCount };
+}
+
 async function getOrCreateSettings(unit) {
   let settings = await AttendanceSettings.findOne({ unit });
   if (!settings) {
@@ -42,7 +82,7 @@ async function getOrCreateSettings(unit) {
       geofenceRadiusMeters: 100,
       attendanceWindowMinutes: 30,
       classDays: ['Wednesday', 'Saturday'],
-      nerPortalUrl: 'https://ner.nccindia.nic.in',
+      nerPortalUrl: 'https://nerdashboard.com/',
     });
   }
   return settings;
@@ -285,11 +325,12 @@ async function openAttendanceSession({
   // Check if session is already open
   const existingOpen = await AttendanceSession.findOne({ unit, status: 'open' });
   if (existingOpen) {
-    // If expired, close it
+    // If expired, auto-close cleanly saving X & Y
     if (new Date() > existingOpen.endTime) {
-      existingOpen.status = 'closed';
-      existingOpen.closedAt = new Date();
-      await existingOpen.save();
+      await finalizeClosedSession(existingOpen, {
+        closedAt: existingOpen.endTime,
+        autoClosed: true,
+      });
     } else {
       return {
         alreadyOpen: true,
@@ -363,53 +404,20 @@ async function uploadSessionPhoto({ sessionId, unit, fileBuffer, coords, user })
   return session;
 }
 
-async function closeAttendanceSession({ sessionId, unit, user, declaredPresentCount, sessionCategory = 'casual' }) {
+async function closeAttendanceSession({ sessionId, unit, user, declaredPresentCount, sessionCategory = 'casual', nerUploaded = false }) {
   const session = await AttendanceSession.findOne({ _id: sessionId, unit });
   if (!session) {
     throw new Error('Attendance session not found.');
   }
 
-  if (declaredPresentCount !== undefined && declaredPresentCount !== null) {
-    session.declaredPresentCount = Number(declaredPresentCount);
-  }
-
-  session.sessionCategory = sessionCategory || 'casual';
-  session.status = 'closed';
-  session.closedAt = new Date();
-  session.totalStrength = await Cadet.countDocuments({ unit, status: 'active' });
-
-  // Compute present count from attendance_records
-  const actualPresentCount = await AttendanceRecord.countDocuments({
-    sessionId: session._id,
-    status: 'P',
-  });
-
-  if (session.sessionCategory === 'refreshment') {
-    session.entitlementAmount = actualPresentCount * 18;
-  } else {
-    session.entitlementAmount = 0;
-  }
-
-  await session.save();
-
-  const countMismatch = actualPresentCount !== session.declaredPresentCount;
-
-  await logAudit({
-    unit,
-    action: 'ATTENDANCE_SESSION_CLOSE',
-    entity: 'AttendanceSession',
-    entityId: session._id,
+  return finalizeClosedSession(session, {
+    closedAt: new Date(),
+    declaredPresentCount,
+    sessionCategory: sessionCategory || session.sessionCategory || 'casual',
+    nerUploaded: Boolean(nerUploaded),
     changedBy: user._id,
-    reason: `Closed session (${session.sessionCategory}). Verified Present: ${actualPresentCount}, Declared: ${session.declaredPresentCount}.${countMismatch ? ' MISMATCH FLAGGED.' : ''}`,
+    autoClosed: false,
   });
-
-  return {
-    session,
-    actualPresentCount,
-    declaredPresentCount: session.declaredPresentCount,
-    countMismatch,
-    entitlementAmount: session.entitlementAmount,
-  };
 }
 
 async function updateSessionCategory({ sessionId, unit, user, sessionCategory }) {
@@ -417,14 +425,7 @@ async function updateSessionCategory({ sessionId, unit, user, sessionCategory })
   if (!session) throw new Error('Session not found.');
 
   session.sessionCategory = sessionCategory;
-  if (sessionCategory === 'refreshment') {
-    const actualPresentCount = await AttendanceRecord.countDocuments({
-      sessionId: session._id,
-      status: 'P',
-    });
-    session.entitlementAmount = actualPresentCount * 18;
-  } else {
-    session.entitlementAmount = 0;
+  if (sessionCategory !== 'refreshment') {
     session.nerUploaded = false;
   }
   await session.save();
@@ -476,17 +477,35 @@ async function markNERUploaded({ sessionId, unit, user, nerRefNo = '' }) {
   return session;
 }
 
-async function getActiveSession(unit) {
+async function getActiveSession(unit, requestingUserId = null) {
   const session = await AttendanceSession.findOne({ unit, status: 'open' })
     .populate('openedBy', 'name designation');
 
   if (!session) return null;
 
-  const isExpired = new Date() > session.endTime;
+  // Auto-close cleanly when the configured timer expires
+  if (new Date() > session.endTime) {
+    await finalizeClosedSession(session, {
+      closedAt: session.endTime,
+      autoClosed: true,
+    });
+    return null;
+  }
 
-  const [presentCount, totalCadets] = await Promise.all([
+  const isExpired = false;
+
+  const [presentCount, totalCadets, myRecord] = await Promise.all([
     AttendanceRecord.countDocuments({ sessionId: session._id, status: 'P' }),
     Cadet.countDocuments({ unit, status: 'active' }),
+    requestingUserId
+      ? AttendanceRecord.findOne({
+          sessionId: session._id,
+          userId: requestingUserId,
+          status: 'P',
+        })
+          .select('markedAt markedVia')
+          .lean()
+      : null,
   ]);
 
   const recentRecords = await AttendanceRecord.find({ sessionId: session._id })
@@ -500,6 +519,53 @@ async function getActiveSession(unit) {
     totalCadets,
     recentRecords,
     isExpired,
+    alreadyMarked: Boolean(myRecord),
+    myMarkedAt: myRecord?.markedAt || null,
+  };
+}
+
+async function getSessionLiveRoster({ sessionId, unit }) {
+  const session = await AttendanceSession.findOne({ _id: sessionId, unit }).select('_id status').lean();
+  if (!session) {
+    const err = new Error('Session not found in this unit.');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const [cadets, records] = await Promise.all([
+    Cadet.find({ unit, status: 'active', roles: 'ncc-cdt' })
+      .select('regimentalNo name year')
+      .sort({ year: 1, regimentalNo: 1 })
+      .lean(),
+    AttendanceRecord.find({ sessionId: session._id, unit })
+      .select('userId status markedVia markedAt')
+      .lean(),
+  ]);
+
+  const recMap = new Map(records.map((r) => [String(r.userId), r]));
+  let presentCount = 0;
+
+  const roster = cadets.map((c) => {
+    const rec = recMap.get(String(c._id));
+    const status = rec?.status === 'P' ? 'P' : 'A';
+    if (status === 'P') presentCount += 1;
+    return {
+      userId: c._id,
+      regimentalNo: c.regimentalNo,
+      name: c.name,
+      year: c.year,
+      status,
+      markedVia: rec?.markedVia || null,
+      markedAt: rec?.markedAt || null,
+    };
+  });
+
+  return {
+    sessionId: session._id,
+    totalCadets: roster.length,
+    presentCount,
+    absentCount: Math.max(0, roster.length - presentCount),
+    roster,
   };
 }
 
@@ -520,8 +586,6 @@ async function getLatestClosedSession(unit) {
     session,
     actualPresentCount,
     declaredPresentCount: session.declaredPresentCount || actualPresentCount,
-    countMismatch: (session.declaredPresentCount || actualPresentCount) !== actualPresentCount,
-    entitlementAmount: session.entitlementAmount || (session.sessionCategory === 'refreshment' ? actualPresentCount * 18 : 0),
     totalCadets,
   };
 }
@@ -541,9 +605,10 @@ async function markCadetAttendanceGeo({ user, coords }) {
   // Rule 2: Current time is inside the window
   const now = new Date();
   if (now > session.endTime) {
-    session.status = 'closed';
-    session.closedAt = session.endTime;
-    await session.save();
+    await finalizeClosedSession(session, {
+      closedAt: session.endTime,
+      autoClosed: true,
+    });
     const error = new Error('Attendance session window has closed.');
     error.status = 409;
     throw error;
@@ -640,11 +705,11 @@ async function manualMarkAttendance({ sessionId, userId, status = 'P', reason = 
 }
 
 // ── 5. Analytics & Reports ──────────────────────────────────────────
-async function getCadetPersonalAttendance(user) {
+async function getCadetPersonalAttendance(user, { showAll = false } = {}) {
   const { _id: userId, unit } = user;
   const [settings, cadetDoc] = await Promise.all([
     getOrCreateSettings(unit),
-    Cadet.findById(userId).select('createdAt status year alumniAt').lean(),
+    Cadet.findById(userId).select('createdAt status year alumniAt attendanceHistoryClearedAt').lean(),
   ]);
 
   const isAlumni =
@@ -688,7 +753,12 @@ async function getCadetPersonalAttendance(user) {
   const recordMap = new Map();
   records.forEach((r) => recordMap.set(String(r.sessionId), r));
 
-  const history = sessions.slice(0, 30).map((s) => {
+  const clearedAt = cadetDoc?.attendanceHistoryClearedAt
+    ? new Date(cadetDoc.attendanceHistoryClearedAt)
+    : null;
+  const clearedAtMs = clearedAt ? clearedAt.getTime() : null;
+
+  const fullHistory = sessions.map((s) => {
     const rec = recordMap.get(String(s._id));
     return {
       sessionId: s._id,
@@ -700,6 +770,21 @@ async function getCadetPersonalAttendance(user) {
       venueName: s.venue.name,
     };
   });
+
+  const visibleHistory =
+    !showAll && clearedAtMs
+      ? fullHistory.filter((item) => {
+          const t = new Date(item.markedAt || item.startTime || item.date).getTime();
+          return !Number.isNaN(t) && t > clearedAtMs;
+        })
+      : fullHistory;
+
+  const hiddenHistoryCount = clearedAtMs
+    ? fullHistory.filter((item) => {
+        const t = new Date(item.markedAt || item.startTime || item.date).getTime();
+        return Number.isNaN(t) || t <= clearedAtMs;
+      }).length
+    : 0;
 
   return {
     cadet: {
@@ -714,8 +799,21 @@ async function getCadetPersonalAttendance(user) {
     tenurePercentage,
     minAttendancePercent: settings.minAttendancePercent,
     isEligible: tenurePercentage === null ? true : tenurePercentage >= settings.minAttendancePercent,
-    history,
+    attendanceHistoryClearedAt: clearedAt,
+    hiddenHistoryCount,
+    history: visibleHistory,
   };
+}
+
+async function clearMyAttendanceHistoryView(userId) {
+  const now = new Date();
+  await Cadet.findByIdAndUpdate(userId, { $set: { attendanceHistoryClearedAt: now } });
+  return { attendanceHistoryClearedAt: now };
+}
+
+async function restoreMyAttendanceHistoryView(userId) {
+  await Cadet.findByIdAndUpdate(userId, { $set: { attendanceHistoryClearedAt: null } });
+  return { attendanceHistoryClearedAt: null };
 }
 
 async function getUnitAttendanceReports({ unit, year, search }) {
@@ -961,7 +1059,6 @@ async function getRefreshmentLedger(unit) {
   const totalPaid = payments
     .filter((p) => p.direction === 'out')
     .reduce((sum, p) => sum + (p.amount || 0), 0);
-  const totalEntitled = sessions.reduce((sum, s) => sum + (s.entitlementAmount || 0), 0);
 
   const outstandingToVendor = Math.max(0, totalBilled - totalPaid);
   const balanceInHand = totalReceived - totalPaid;
@@ -972,7 +1069,6 @@ async function getRefreshmentLedger(unit) {
       totalBilled,
       totalReceived,
       totalPaid,
-      totalEntitled,
       outstandingToVendor,
       balanceInHand,
     },
@@ -1124,7 +1220,7 @@ async function executeYearlyPromotion({ unit, changedBy, excludedIds = [], notif
   };
 }
 
-// ── 8. Settings & Audit ─────────────────────────────────────────────
+// ── 8. Settings ────────────────────────────────────────────────────
 async function updateSettings({ unit, updateData, changedBy }) {
   const settings = await getOrCreateSettings(unit);
 
@@ -1132,10 +1228,39 @@ async function updateSettings({ unit, updateData, changedBy }) {
     settings.minAttendancePercent = Number(updateData.minAttendancePercent);
   }
   if (updateData.geofenceRadiusMeters !== undefined) {
-    settings.geofenceRadiusMeters = Number(updateData.geofenceRadiusMeters);
+    const rad = Number(updateData.geofenceRadiusMeters);
+    if (Number.isNaN(rad) || rad < 20 || rad > 500) {
+      throw new Error('Geofence range must be between 20 and 500 meters.');
+    }
+    settings.geofenceRadiusMeters = rad;
+  }
+  if (updateData.defaultVenueName !== undefined) {
+    const vName = String(updateData.defaultVenueName || '').trim();
+    if (!vName) {
+      throw new Error('Training Venue name cannot be empty.');
+    }
+    settings.defaultVenueName = vName;
+  }
+  if (updateData.defaultVenueLat !== undefined) {
+    const lat = Number(updateData.defaultVenueLat);
+    if (Number.isNaN(lat) || lat < -90 || lat > 90) {
+      throw new Error('Valid latitude is required.');
+    }
+    settings.defaultVenueLat = lat;
+  }
+  if (updateData.defaultVenueLng !== undefined) {
+    const lng = Number(updateData.defaultVenueLng);
+    if (Number.isNaN(lng) || lng < -180 || lng > 180) {
+      throw new Error('Valid longitude is required.');
+    }
+    settings.defaultVenueLng = lng;
   }
   if (updateData.attendanceWindowMinutes !== undefined) {
-    settings.attendanceWindowMinutes = Number(updateData.attendanceWindowMinutes);
+    const mins = Number(updateData.attendanceWindowMinutes);
+    if (Number.isNaN(mins) || mins < 5 || mins > 240) {
+      throw new Error('Auto-close timer must be between 5 and 240 minutes.');
+    }
+    settings.attendanceWindowMinutes = mins;
   }
   if (updateData.classDays) {
     settings.classDays = Array.isArray(updateData.classDays) ? updateData.classDays : [updateData.classDays];
@@ -1156,60 +1281,6 @@ async function updateSettings({ unit, updateData, changedBy }) {
   });
 
   return settings;
-}
-
-async function getUnitAuditLogs({ unit, limit = 150 }) {
-  const ATTENDANCE_ACTIONS = [
-    'ATTENDANCE_SESSION_OPEN',
-    'ATTENDANCE_SESSION_CLOSE',
-    'ATTENDANCE_SESSION_EXTEND',
-    'ATTENDANCE_MANUAL_OVERRIDE',
-    'ATTENDANCE_PHOTO_CAPTURE',
-    'NER_UPLOAD_CONFIRMED',
-  ];
-
-  const logs = await AuditLog.find({
-    unit,
-    action: { $in: ATTENDANCE_ACTIONS },
-  })
-    .sort({ changedAt: -1 })
-    .limit(Number(limit))
-    .lean();
-
-  const userIds = logs.map((l) => l.changedBy).filter(Boolean);
-  const [admins, cadets] = await Promise.all([
-    Admin.find({ _id: { $in: userIds } }, 'name designation roles').lean(),
-    Cadet.find({ _id: { $in: userIds } }, 'name rank department year').lean(),
-  ]);
-
-  const userMap = new Map();
-  admins.forEach((a) => {
-    const roleTitle = a.roles?.includes('lead_admin') ? 'Lead Admin' : (a.designation || 'CTO');
-    userMap.set(String(a._id), { name: a.name, rank: roleTitle });
-  });
-  cadets.forEach((c) => {
-    userMap.set(String(c._id), { name: c.name, rank: c.rank || 'SUO' });
-  });
-
-  const enrichedLogs = logs.map((l) => ({
-    ...l,
-    changedBy: userMap.get(String(l.changedBy)) || { name: 'Officer / Admin', rank: 'SUO / CTO' },
-  }));
-
-  const totalSessionsOpened = enrichedLogs.filter((l) => l.action === 'ATTENDANCE_SESSION_OPEN').length;
-  const manualOverridesCount = enrichedLogs.filter((l) => l.action === 'ATTENDANCE_MANUAL_OVERRIDE').length;
-  const windowExtensionsCount = enrichedLogs.filter((l) => l.action === 'ATTENDANCE_SESSION_EXTEND').length;
-  const headcountMismatchesCount = enrichedLogs.filter((l) => l.reason?.includes('MISMATCH')).length;
-
-  return {
-    logs: enrichedLogs,
-    summary: {
-      totalSessionsOpened,
-      manualOverridesCount,
-      windowExtensionsCount,
-      headcountMismatchesCount,
-    },
-  };
 }
 
 async function getSessionHistory(unit) {
@@ -1278,9 +1349,6 @@ async function updateSessionStrength({ sessionId, unit, presentCount, changedBy 
   if (!session.totalStrength || session.totalStrength <= 0) {
     session.totalStrength = maxStrength;
   }
-  if (session.sessionCategory === 'refreshment') {
-    session.entitlementAmount = target * 18;
-  }
   await session.save();
 
   await logAudit({
@@ -1299,6 +1367,29 @@ async function updateSessionStrength({ sessionId, unit, presentCount, changedBy 
   };
 }
 
+async function deleteAttendanceSession({ sessionId, unit, changedBy }) {
+  const session = await AttendanceSession.findOne({ _id: sessionId, unit });
+  if (!session) {
+    const err = new Error('Session not found in this unit.');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  await AttendanceRecord.deleteMany({ sessionId: session._id, unit });
+  await AttendanceSession.deleteOne({ _id: session._id, unit });
+
+  await logAudit({
+    unit,
+    action: 'ATTENDANCE_SESSION_DELETE',
+    entity: 'AttendanceSession',
+    entityId: session._id,
+    changedBy,
+    reason: `Deleted session (${session.date}, ${session.sessionCategory === 'refreshment' ? 'R-day' : 'N-day'}).`,
+  });
+
+  return { deletedId: session._id, date: session.date };
+}
+
 module.exports = {
   getOrCreateSettings,
   validateAndImportRosterCSV,
@@ -1310,12 +1401,16 @@ module.exports = {
   markNERUploaded,
   generateSessionNERCSV,
   getActiveSession,
+  getSessionLiveRoster,
   getLatestClosedSession,
   getSessionHistory,
   updateSessionStrength,
+  deleteAttendanceSession,
   markCadetAttendanceGeo,
   manualMarkAttendance,
   getCadetPersonalAttendance,
+  clearMyAttendanceHistoryView,
+  restoreMyAttendanceHistoryView,
   getUnitAttendanceReports,
   adjustCadetAttendanceCount,
   uploadRefreshmentBill,
@@ -1324,5 +1419,4 @@ module.exports = {
   previewYearlyPromotion,
   executeYearlyPromotion,
   updateSettings,
-  getUnitAuditLogs,
 };

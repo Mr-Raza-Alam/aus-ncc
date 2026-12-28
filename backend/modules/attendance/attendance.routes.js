@@ -4,6 +4,7 @@ const {
   authenticate,
   requireLeadOrCTO,
   requireSUOOrAbove,
+  requireServiceAccess,
   scopeToUnit,
 } = require('../../shared/rbac');
 const attendanceCtrl = require('./attendance.controller');
@@ -25,6 +26,7 @@ router.use(scopeToUnit);
 router.post(
   '/roster/import',
   requireLeadOrCTO,
+  requireServiceAccess('cadets', 'attendance'),
   upload.single('file'),
   attendanceCtrl.importRoster
 );
@@ -33,6 +35,7 @@ router.post(
 router.get(
   '/roster',
   requireSUOOrAbove,
+  requireServiceAccess('cadets', 'attendance'),
   attendanceCtrl.getRoster
 );
 
@@ -40,6 +43,7 @@ router.get(
 router.get(
   '/alumni',
   requireSUOOrAbove,
+  requireServiceAccess('cadets', 'attendance'),
   attendanceCtrl.getAlumni
 );
 
@@ -47,7 +51,16 @@ router.get(
 router.patch(
   '/roster/:userId',
   requireLeadOrCTO,
+  requireServiceAccess('cadets', 'attendance'),
   attendanceCtrl.updateCadet
+);
+
+// DELETE /api/attendance/roster/:userId [Lead/CTO]
+router.delete(
+  '/roster/:userId',
+  requireLeadOrCTO,
+  requireServiceAccess('cadets', 'attendance'),
+  attendanceCtrl.deleteCadet
 );
 
 // ── 2. Session Routes ───────────────────────────────────────────────
@@ -55,6 +68,7 @@ router.patch(
 router.post(
   '/session/open',
   requireSUOOrAbove,
+  requireServiceAccess('attendance'),
   attendanceCtrl.openSession
 );
 
@@ -62,6 +76,7 @@ router.post(
 router.post(
   '/session/:id/photo',
   requireSUOOrAbove,
+  requireServiceAccess('attendance'),
   upload.single('photo'),
   attendanceCtrl.uploadPhoto
 );
@@ -70,6 +85,7 @@ router.post(
 router.post(
   '/session/:id/extend',
   requireSUOOrAbove,
+  requireServiceAccess('attendance'),
   attendanceCtrl.extendSession
 );
 
@@ -77,6 +93,7 @@ router.post(
 router.post(
   '/session/:id/close',
   requireSUOOrAbove,
+  requireServiceAccess('attendance'),
   attendanceCtrl.closeSession
 );
 
@@ -84,6 +101,7 @@ router.post(
 router.patch(
   '/session/:id/category',
   requireSUOOrAbove,
+  requireServiceAccess('attendance'),
   attendanceCtrl.updateSessionCategory
 );
 
@@ -91,6 +109,7 @@ router.patch(
 router.get(
   '/session/:id/ner-csv',
   requireSUOOrAbove,
+  requireServiceAccess('attendance'),
   attendanceCtrl.downloadNERCSV
 );
 
@@ -98,7 +117,16 @@ router.get(
 router.post(
   '/session/:id/ner-done',
   requireSUOOrAbove,
+  requireServiceAccess('attendance'),
   attendanceCtrl.markNERDone
+);
+
+// GET /api/attendance/session/:id/live-roster [SUO/CTO]
+router.get(
+  '/session/:id/live-roster',
+  requireSUOOrAbove,
+  requireServiceAccess('attendance'),
+  attendanceCtrl.getSessionLiveRoster
 );
 
 // GET /api/attendance/session/active [any logged-in user]
@@ -111,6 +139,7 @@ router.get(
 router.get(
   '/session/latest-closed',
   requireSUOOrAbove,
+  requireServiceAccess('attendance'),
   attendanceCtrl.getLatestClosedSession
 );
 
@@ -118,6 +147,7 @@ router.get(
 router.get(
   '/session/history',
   requireSUOOrAbove,
+  requireServiceAccess('attendance'),
   attendanceCtrl.getSessionHistory
 );
 
@@ -125,7 +155,16 @@ router.get(
 router.patch(
   '/session/:id/strength',
   requireLeadOrCTO,
+  requireServiceAccess('attendance'),
   attendanceCtrl.updateSessionStrength
+);
+
+// DELETE /api/attendance/session/:id [Lead/CTO]
+router.delete(
+  '/session/:id',
+  requireLeadOrCTO,
+  requireServiceAccess('attendance'),
+  attendanceCtrl.deleteSession
 );
 
 // ── 3. Marking Routes ───────────────────────────────────────────────
@@ -139,6 +178,7 @@ router.post(
 router.post(
   '/manual-mark',
   requireSUOOrAbove,
+  requireServiceAccess('attendance'),
   attendanceCtrl.manualMark
 );
 
@@ -149,10 +189,23 @@ router.get(
   attendanceCtrl.getMyAttendance
 );
 
+// POST /api/attendance/me/clear-history [cadet — display-only clear]
+router.post(
+  '/me/clear-history',
+  attendanceCtrl.clearMyAttendanceHistory
+);
+
+// POST /api/attendance/me/restore-history [cadet — restore display]
+router.post(
+  '/me/restore-history',
+  attendanceCtrl.restoreMyAttendanceHistory
+);
+
 // GET /api/attendance/reports [SUO/CTO]
 router.get(
   '/reports',
   requireSUOOrAbove,
+  requireServiceAccess('attendance'),
   attendanceCtrl.getUnitReports
 );
 
@@ -160,6 +213,7 @@ router.get(
 router.patch(
   '/reports/:userId/parades',
   requireLeadOrCTO,
+  requireServiceAccess('attendance'),
   attendanceCtrl.adjustAttendanceCount
 );
 
@@ -167,6 +221,7 @@ router.patch(
 router.get(
   '/reports/export',
   requireSUOOrAbove,
+  requireServiceAccess('attendance'),
   attendanceCtrl.exportReports
 );
 
@@ -175,6 +230,7 @@ router.get(
 router.post(
   '/refreshment/bill',
   requireSUOOrAbove,
+  requireServiceAccess('attendance'),
   upload.single('billImage'),
   attendanceCtrl.uploadBill
 );
@@ -183,6 +239,7 @@ router.post(
 router.post(
   '/refreshment/payment',
   requireLeadOrCTO,
+  requireServiceAccess('attendance'),
   attendanceCtrl.recordPayment
 );
 
@@ -190,6 +247,7 @@ router.post(
 router.get(
   '/refreshment/ledger',
   requireSUOOrAbove,
+  requireServiceAccess('attendance'),
   attendanceCtrl.getLedger
 );
 
@@ -198,6 +256,7 @@ router.get(
 router.get(
   '/promote/preview',
   requireLeadOrCTO,
+  requireServiceAccess('cadets', 'attendance'),
   attendanceCtrl.previewPromotion
 );
 
@@ -205,14 +264,16 @@ router.get(
 router.post(
   '/promote',
   requireLeadOrCTO,
+  requireServiceAccess('cadets', 'attendance'),
   attendanceCtrl.executePromotion
 );
 
-// ── 7. Settings & Audit Routes ──────────────────────────────────────
-// GET /api/attendance/settings [CTO]
+// ── 7. Settings Routes ─────────────────────────────────────────────
+// GET /api/attendance/settings [SUO/CTO/Lead]
 router.get(
   '/settings',
-  requireLeadOrCTO,
+  requireSUOOrAbove,
+  requireServiceAccess('attendance'),
   attendanceCtrl.getSettings
 );
 
@@ -220,14 +281,8 @@ router.get(
 router.put(
   '/settings',
   requireLeadOrCTO,
+  requireServiceAccess('attendance'),
   attendanceCtrl.updateSettings
-);
-
-// GET /api/attendance/audit [Lead/CTO]
-router.get(
-  '/audit',
-  requireLeadOrCTO,
-  attendanceCtrl.getAudit
 );
 
 module.exports = router;

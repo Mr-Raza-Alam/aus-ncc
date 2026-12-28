@@ -19,6 +19,19 @@ const attendanceSettingsSchema = new mongoose.Schema(
       default: 100,
       min: 10,
     },
+    defaultVenueName: {
+      type: String,
+      trim: true,
+      default: 'Assam University Parade Ground',
+    },
+    defaultVenueLat: {
+      type: Number,
+      default: 24.6865,
+    },
+    defaultVenueLng: {
+      type: Number,
+      default: 92.7483,
+    },
     attendanceWindowMinutes: {
       type: Number,
       default: 30,
@@ -30,7 +43,7 @@ const attendanceSettingsSchema = new mongoose.Schema(
     },
     nerPortalUrl: {
       type: String,
-      default: 'https://ner.nccindia.nic.in',
+      default: 'https://nerdashboard.com/',
     },
     lastPromotionAt: {
       type: Date,

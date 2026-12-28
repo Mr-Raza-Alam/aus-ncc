@@ -111,6 +111,56 @@ async function updateNotice(req, res, next) {
   }
 }
 
+async function updateCampVoting(req, res, next) {
+  try {
+    const { id } = req.params;
+    const unit = req.body.unit || req.effectiveUnit || req.user.unit || '3AB';
+    const { votingOpen, votingDeadline, notifyByEmail = false } = req.body || {};
+
+    const data = await eventsService.updateCampVoting(id, unit, { votingOpen, votingDeadline });
+
+    let emailNotification = null;
+    if (notifyByEmail && data.votingOpen) {
+      try {
+        const cadets = await Cadet.find({
+          unit,
+          status: 'active',
+          year: { $in: [2, 3, '2', '3'] },
+        })
+          .select('email')
+          .lean();
+        const dateLabel = [formatNoticeDate(data.startDate), formatNoticeDate(data.endDate)]
+          .filter(Boolean)
+          .join(' to ');
+        const closeNote = data.votingDeadline
+          ? ` Voting closes on ${new Date(data.votingDeadline).toLocaleString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true })}.`
+          : '';
+        emailNotification = await sendCampOrEventNoticeEmail({
+          kind: 'camp',
+          unit,
+          title: `Voting Open: ${data.title}`,
+          dateLabel,
+          venue: data.location || '',
+          summary: `Interest voting is now open on the portal.${closeNote}`.trim(),
+          emails: cadets.map((c) => c.email),
+        });
+      } catch (mailErr) {
+        console.error('[MAIL][CAMP-VOTING] Failed sending voting open email:', mailErr.message);
+        emailNotification = { sent: 0, skipped: 0, error: mailErr.message };
+      }
+    }
+
+    res.json({
+      success: true,
+      data,
+      emailNotification,
+      message: data.votingOpen ? 'Voting opened.' : 'Voting closed.',
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
 async function deleteNotice(req, res, next) {
   try {
     const unit = req.query.unit || req.effectiveUnit || '3AB';
@@ -479,7 +529,7 @@ async function saveEventDossier(req, res, next) {
     const data = await eventsService.saveEventDossier(id, req.body, req.user);
     res.json({
       success: true,
-      message: 'Event dossier and NAAC archive saved successfully!',
+      message: 'Past event highlights saved successfully.',
       data,
     });
   } catch (err) {
@@ -497,11 +547,90 @@ async function deleteInstitutionalEvent(req, res, next) {
   }
 }
 
+async function updateEventVoting(req, res, next) {
+  try {
+    const data = await eventsService.updateEventVoting(req.params.id, req.body);
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function uploadEventMomentPhoto(req, res, next) {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ success: false, message: 'No image file provided.' });
+    }
+    const data = await eventsService.uploadEventMomentPhoto(
+      req.params.id,
+      req.file.buffer,
+      req.file.mimetype || 'image/jpeg'
+    );
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function deleteCompletedEventsByYear(req, res, next) {
+  try {
+    const data = await eventsService.deleteCompletedEventsByYear(req.params.year);
+    res.json({
+      success: true,
+      data,
+      message: `Removed ${data.deletedCount} completed event(s) from ${data.year}.`,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
 async function generateAIEventPlan(req, res, next) {
   try {
     const { eventKey, eventName, promptType, customPrompt, currentPlan } = req.body;
     const data = await eventsService.generateAIEventPlan({ eventKey, eventName, promptType, customPrompt, currentPlan });
     res.json(data);
+  } catch (err) {
+    next(err);
+  }
+}
+
+// ── Event Settings / Annual Calendar Catalog ─────────────────────────────────
+async function listEventCatalog(req, res, next) {
+  try {
+    const unit = req.effectiveUnit || req.user.unit || '3AB';
+    const data = await eventsService.listEventCatalog(unit);
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function createEventCatalogItem(req, res, next) {
+  try {
+    const unit = req.effectiveUnit || req.user.unit || '3AB';
+    const data = await eventsService.createEventCatalogItem(unit, req.body, req.user);
+    res.status(201).json({ success: true, data, message: 'Event added to calendar settings.' });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function updateEventCatalogItem(req, res, next) {
+  try {
+    const unit = req.effectiveUnit || req.user.unit || '3AB';
+    const data = await eventsService.updateEventCatalogItem(req.params.id, unit, req.body);
+    res.json({ success: true, data, message: 'Event updated.' });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function deleteEventCatalogItem(req, res, next) {
+  try {
+    const unit = req.effectiveUnit || req.user.unit || '3AB';
+    const data = await eventsService.deleteEventCatalogItem(req.params.id, unit);
+    res.json({ success: true, data, message: 'Event removed from calendar settings.' });
   } catch (err) {
     next(err);
   }
@@ -513,6 +642,7 @@ module.exports = {
   getNoticeDetails,
   createNotice,
   updateNotice,
+  updateCampVoting,
   deleteNotice,
   applyForCamp,
   nominateCadets,
@@ -536,8 +666,15 @@ module.exports = {
   updateEventRoles,
   setReportingTime,
   markEventAttendance,
+  updateEventVoting,
+  uploadEventMomentPhoto,
   saveEventDossier,
+  deleteCompletedEventsByYear,
   deleteInstitutionalEvent,
   generateAIEventPlan,
+  listEventCatalog,
+  createEventCatalogItem,
+  updateEventCatalogItem,
+  deleteEventCatalogItem,
 };
 

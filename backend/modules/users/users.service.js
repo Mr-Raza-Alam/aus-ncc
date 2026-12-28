@@ -1,5 +1,7 @@
 const Cadet = require('./cadet.model');
 const Admin = require('./admin.model');
+const CadetNote = require('./cadetNote.model');
+const mongoose = require('mongoose');
 const { parse } = require('csv-parse/sync');
 const { sendCadetWelcomeEmail } = require('../../shared/mailer');
 const { uploadFile } = require('../../shared/storage');
@@ -376,6 +378,93 @@ async function updateMyPhoto(userId, file) {
   return user;
 }
 
+function getTodayISTString() {
+  return new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+async function getMyNotes(userId) {
+  return CadetNote.find({ userId })
+    .sort({ pinned: -1, date: -1, createdAt: -1 })
+    .limit(60)
+    .lean();
+}
+
+async function createMyNote(user, payload = {}) {
+  const learned = String(payload.learned || '').trim();
+  const reflection = String(payload.reflection || '').trim();
+  const rawDate = String(payload.date || '').trim();
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : getTodayISTString();
+
+  if (!learned) {
+    const error = new Error('Please write what you learned today.');
+    error.statusCode = 400;
+    throw error;
+  }
+  if (learned.length > 500) {
+    const error = new Error('Class learning note must be 500 characters or less.');
+    error.statusCode = 400;
+    throw error;
+  }
+  if (reflection.length > 500) {
+    const error = new Error('Personal reflection must be 500 characters or less.');
+    error.statusCode = 400;
+    throw error;
+  }
+
+  return CadetNote.create({
+    userId: user._id,
+    unit: user.unit === '62AB' ? '62AB' : '3AB',
+    date,
+    learned,
+    reflection,
+  });
+}
+
+async function togglePinMyNote(userId, noteId) {
+  if (!mongoose.Types.ObjectId.isValid(noteId)) {
+    const error = new Error('Invalid note ID.');
+    error.statusCode = 400;
+    throw error;
+  }
+  const note = await CadetNote.findOne({ _id: noteId, userId });
+  if (!note) {
+    const error = new Error('Note not found.');
+    error.statusCode = 404;
+    throw error;
+  }
+
+  note.pinned = !note.pinned;
+  await note.save();
+
+  // Keep at most 2 pinned notes so the Home left column stays neat
+  if (note.pinned) {
+    const pinnedNotes = await CadetNote.find({ userId, pinned: true })
+      .sort({ date: -1, createdAt: -1 })
+      .select('_id');
+    if (pinnedNotes.length > 2) {
+      const toUnpin = pinnedNotes.slice(2).map((n) => n._id);
+      await CadetNote.updateMany({ _id: { $in: toUnpin } }, { $set: { pinned: false } });
+    }
+  }
+
+  return getMyNotes(userId);
+}
+
+async function deleteMyNote(userId, noteId) {
+  if (!mongoose.Types.ObjectId.isValid(noteId)) {
+    const error = new Error('Invalid note ID.');
+    error.statusCode = 400;
+    throw error;
+  }
+  const deleted = await CadetNote.findOneAndDelete({ _id: noteId, userId });
+  if (!deleted) {
+    const error = new Error('Note not found.');
+    error.statusCode = 404;
+    throw error;
+  }
+  return deleted;
+}
+
 module.exports = {
   createUser,
   getUsers,
@@ -383,6 +472,10 @@ module.exports = {
   updateUser,
   updateMyProfile,
   updateMyPhoto,
+  getMyNotes,
+  createMyNote,
+  togglePinMyNote,
+  deleteMyNote,
   deactivateUser,
   importCadetsFromCSV,
   promoteAll,

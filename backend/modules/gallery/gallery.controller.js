@@ -160,6 +160,93 @@ async function deleteReview(req, res, next) {
   }
 }
 
+// ── Training Videos ─────────────────────────────────────────────────────────
+async function listTrainingVideos(req, res, next) {
+  try {
+    const data = await galleryService.listTrainingVideos(req.query.category || 'All');
+    res.json({
+      success: true,
+      data,
+      count: data.length,
+      categories: galleryService.TRAINING_VIDEO_CATEGORIES,
+      maxPerCategory: galleryService.MAX_VIDEOS_PER_CATEGORY,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function createTrainingVideo(req, res, next) {
+  try {
+    const data = await galleryService.createTrainingVideo(req.body, req.user);
+    res.status(201).json({ success: true, message: 'Training video added.', data });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function updateTrainingVideo(req, res, next) {
+  try {
+    const data = await galleryService.updateTrainingVideo(req.params.id, req.body);
+    res.json({ success: true, message: 'Training video updated.', data });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function deleteTrainingVideo(req, res, next) {
+  try {
+    const result = await galleryService.deleteTrainingVideo(req.params.id);
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function listDressGuide(req, res, next) {
+  try {
+    const isAdmin = req.userType === 'admin' || req.user?.roles?.some((r) => ['lead_admin', 'cto', 'suo', 'assistant'].includes(r));
+    const wing = isAdmin
+      ? req.query.wing
+      : req.user?.gender === 'SW' || req.user?.unit === '62AB'
+      ? 'SW'
+      : 'SD';
+    const data = await galleryService.listDressGuide({ wing });
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function saveDressGuideItem(req, res, next) {
+  try {
+    const data = await galleryService.upsertDressGuideItem(
+      {
+        wing: req.params.wing,
+        dressType: req.params.dressType,
+        r2Key: req.body?.r2Key,
+        fileUrl: req.body?.fileUrl,
+      },
+      req.user
+    );
+    res.json({ success: true, message: 'Dress guide image saved.', data });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function deleteDressGuideItem(req, res, next) {
+  try {
+    const result = await galleryService.deleteDressGuideItem({
+      wing: req.params.wing,
+      dressType: req.params.dressType,
+    });
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   getPublicShowcase,
   getUploadUrl,
@@ -178,4 +265,11 @@ module.exports = {
   submitCadetReview,
   updateReviewStatus,
   deleteReview,
+  listTrainingVideos,
+  createTrainingVideo,
+  updateTrainingVideo,
+  deleteTrainingVideo,
+  listDressGuide,
+  saveDressGuideItem,
+  deleteDressGuideItem,
 };

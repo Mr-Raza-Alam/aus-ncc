@@ -1,10 +1,41 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const Vendor = require('./vendor.model');
+const VendorContact = require('./vendorContact.model');
+const VendorRefreshmentReport = require('./vendorRefreshmentReport.model');
 const { issueOtp, verifyOtp } = require('../../shared/otp');
 const { sendOtpEmail, sendVendorWelcomeEmail } = require('../../shared/mailer');
+const { uploadFile } = require('../../shared/storage');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'aus-ncc-jwt-secret-key-2026';
+
+// Vendor JWT Auth Middleware (prevents spoofing vendorId in body/query)
+exports.authenticateVendor = async (req, res, next) => {
+  try {
+    const authHeader = req.headers.authorization || '';
+    if (!authHeader.startsWith('Bearer ')) {
+      return res.status(401).json({ success: false, message: 'Vendor login required.' });
+    }
+    const token = authHeader.slice(7).trim();
+    let decoded;
+    try {
+      decoded = jwt.verify(token, JWT_SECRET);
+    } catch {
+      return res.status(401).json({ success: false, message: 'Invalid or expired vendor session.' });
+    }
+    if (decoded.role !== 'vendor' || !decoded.id) {
+      return res.status(403).json({ success: false, message: 'Vendor access required.' });
+    }
+    const vendor = await Vendor.findById(decoded.id);
+    if (!vendor) {
+      return res.status(401).json({ success: false, message: 'Vendor account not found.' });
+    }
+    req.vendor = { id: String(vendor._id), unit: vendor.unit, doc: vendor };
+    return next();
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Vendor authentication error.' });
+  }
+};
 
 // Step 0: Send 4-digit Email OTP for Vendor Registration
 exports.sendVendorRegisterOtp = async (req, res) => {
@@ -194,10 +225,10 @@ exports.loginVendor = async (req, res) => {
   }
 };
 
-// Onboard Vendor
+// Onboard Vendor (JWT-protected)
 exports.onboardVendor = async (req, res) => {
   try {
-    const vendorId = req.vendor?.id || req.body.vendorId;
+    const vendorId = req.vendor?.id;
     const { canteen, registration, address, aadhaarProofUrl, account, ifsc, bank } = req.body;
 
     if (!vendorId) {
@@ -255,10 +286,10 @@ exports.onboardVendor = async (req, res) => {
   }
 };
 
-// Get Vendor Profile & Dashboard Data
+// Get Vendor Profile & Dashboard Data (JWT-protected + live Admin refreshment reports)
 exports.getVendorDashboard = async (req, res) => {
   try {
-    const vendorId = req.vendor?.id || req.query.vendorId;
+    const vendorId = req.vendor?.id;
     if (!vendorId) {
       return res.status(401).json({ success: false, message: 'Unauthorized vendor session.' });
     }
@@ -268,9 +299,14 @@ exports.getVendorDashboard = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Vendor not found.' });
     }
 
+    const refreshmentReports = await VendorRefreshmentReport.find({ unit: vendor.unit })
+      .sort({ date: -1, createdAt: -1 })
+      .lean();
+
     return res.json({
       success: true,
       vendor,
+      refreshmentReports,
     });
   } catch (err) {
     console.error('getVendorDashboard error:', err);
@@ -278,14 +314,19 @@ exports.getVendorDashboard = async (req, res) => {
   }
 };
 
-// Record Payment from Unit
+// Record Payment from Unit (JWT-protected — vendorId strictly from token)
 exports.recordPayment = async (req, res) => {
   try {
-    const vendorId = req.vendor?.id || req.body.vendorId;
+    const vendorId = req.vendor?.id;
     const { date, time, amount, reference } = req.body;
 
     if (!vendorId || !date || !amount || !reference) {
       return res.status(400).json({ success: false, message: 'All payment fields are required.' });
+    }
+
+    const numericAmount = Number(amount);
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+      return res.status(400).json({ success: false, message: 'Amount must be greater than 0.' });
     }
 
     const vendor = await Vendor.findById(vendorId);
@@ -296,20 +337,210 @@ exports.recordPayment = async (req, res) => {
     vendor.payments.unshift({
       date,
       time: time || '10:00 AM',
-      amount: Number(amount),
-      reference,
+      amount: numericAmount,
+      reference: String(reference).trim(),
+      verified: false,
+      verifiedBy: null,
+      verifiedAt: null,
     });
 
     await vendor.save();
 
     return res.json({
       success: true,
-      message: 'Payment recorded successfully.',
+      message: 'Payment submitted for admin verification.',
       payments: vendor.payments,
     });
   } catch (err) {
     console.error('recordPayment error:', err);
     return res.status(500).json({ success: false, message: err.message || 'Server error.' });
+  }
+};
+
+// ══════════════════════════════════════════════════════════════════════════════
+// Admin Vendor Management Endpoints
+// ══════════════════════════════════════════════════════════════════════════════
+
+exports.adminListContacts = async (req, res) => {
+  try {
+    const unit = req.query.unit || req.effectiveUnit || '3AB';
+    const data = await VendorContact.find({ unit }).sort({ vendorStatus: 1, createdAt: -1 }).lean();
+    return res.json({ success: true, data });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message || 'Failed to load vendor directory.' });
+  }
+};
+
+exports.adminCreateContact = async (req, res) => {
+  try {
+    const unit = req.body.unit || req.effectiveUnit || '3AB';
+    const { shopName, venue, ownerName, mobile, vendorStatus } = req.body || {};
+    if (!shopName || !shopName.trim()) {
+      return res.status(400).json({ success: false, message: 'Shop name is required.' });
+    }
+    const created = await VendorContact.create({
+      unit,
+      shopName: shopName.trim(),
+      venue: String(venue || '').trim(),
+      ownerName: String(ownerName || '').trim(),
+      mobile: String(mobile || '').trim(),
+      vendorStatus: vendorStatus === 'active' ? 'active' : 'backup',
+      createdBy: req.user?._id || null,
+    });
+    return res.status(201).json({ success: true, data: created, message: 'Vendor added to directory.' });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message || 'Failed to add vendor.' });
+  }
+};
+
+exports.adminUpdateContact = async (req, res) => {
+  try {
+    const unit = req.body.unit || req.effectiveUnit || '3AB';
+    const doc = await VendorContact.findOne({ _id: req.params.id, unit });
+    if (!doc) return res.status(404).json({ success: false, message: 'Vendor record not found.' });
+
+    const { shopName, venue, ownerName, mobile, vendorStatus } = req.body || {};
+    if (shopName !== undefined && !String(shopName).trim()) {
+      return res.status(400).json({ success: false, message: 'Shop name cannot be empty.' });
+    }
+    if (shopName !== undefined) doc.shopName = String(shopName).trim();
+    if (venue !== undefined) doc.venue = String(venue).trim();
+    if (ownerName !== undefined) doc.ownerName = String(ownerName).trim();
+    if (mobile !== undefined) doc.mobile = String(mobile).trim();
+    if (vendorStatus === 'active' || vendorStatus === 'backup') doc.vendorStatus = vendorStatus;
+
+    await doc.save();
+    return res.json({ success: true, data: doc, message: 'Vendor updated.' });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message || 'Failed to update vendor.' });
+  }
+};
+
+exports.adminDeleteContact = async (req, res) => {
+  try {
+    const unit = req.query.unit || req.effectiveUnit || '3AB';
+    const deleted = await VendorContact.findOneAndDelete({ _id: req.params.id, unit });
+    if (!deleted) return res.status(404).json({ success: false, message: 'Vendor record not found.' });
+    return res.json({ success: true, message: 'Vendor removed from directory.' });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message || 'Failed to delete vendor.' });
+  }
+};
+
+exports.adminListReports = async (req, res) => {
+  try {
+    const unit = req.query.unit || req.effectiveUnit || '3AB';
+    const data = await VendorRefreshmentReport.find({ unit })
+      .sort({ date: -1, createdAt: -1 })
+      .lean();
+    return res.json({ success: true, data });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message || 'Failed to load refreshment reports.' });
+  }
+};
+
+exports.adminCreateReport = async (req, res) => {
+  try {
+    const unit = req.body.unit || req.effectiveUnit || '3AB';
+    const { date, time, billAmount, suppliedItems } = req.body || {};
+    if (!date || !billAmount || !suppliedItems) {
+      return res.status(400).json({ success: false, message: 'Date, bill amount, and supplied items are required.' });
+    }
+    const parsedDate = new Date(date);
+    if (Number.isNaN(parsedDate.getTime())) {
+      return res.status(400).json({ success: false, message: 'Invalid date.' });
+    }
+    const numericAmount = Number(billAmount);
+    if (!Number.isFinite(numericAmount) || numericAmount < 0) {
+      return res.status(400).json({ success: false, message: 'Invalid bill amount.' });
+    }
+
+    let billProofUrl = '';
+    if (req.file && req.file.buffer) {
+      const ext = (req.file.mimetype || 'image/jpeg').includes('png') ? 'png' : 'jpg';
+      const key = `vendor-bills/${unit}/${Date.now()}.${ext}`;
+      billProofUrl = await uploadFile(req.file.buffer, key, req.file.mimetype || 'image/jpeg');
+    }
+
+    const created = await VendorRefreshmentReport.create({
+      unit,
+      date: parsedDate,
+      time: String(time || '09:15 AM').trim(),
+      billAmount: numericAmount,
+      suppliedItems: String(suppliedItems).trim(),
+      billProofUrl,
+      uploadedBy: req.user?._id || null,
+    });
+    return res.status(201).json({ success: true, data: created, message: 'Refreshment report saved.' });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message || 'Failed to save refreshment report.' });
+  }
+};
+
+exports.adminDeleteReport = async (req, res) => {
+  try {
+    const unit = req.query.unit || req.effectiveUnit || '3AB';
+    const deleted = await VendorRefreshmentReport.findOneAndDelete({ _id: req.params.id, unit });
+    if (!deleted) return res.status(404).json({ success: false, message: 'Report not found.' });
+    return res.json({ success: true, message: 'Refreshment report deleted.' });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message || 'Failed to delete report.' });
+  }
+};
+
+exports.adminListPayments = async (req, res) => {
+  try {
+    const unit = req.query.unit || req.effectiveUnit || '3AB';
+    const vendors = await Vendor.find({ unit }).select('name canteen payments').lean();
+    const rows = [];
+    vendors.forEach((v) => {
+      (v.payments || []).forEach((p) => {
+        rows.push({
+          _id: p._id,
+          vendorId: v._id,
+          vendorName: v.name || 'Vendor',
+          canteen: v.canteen || '',
+          date: p.date,
+          time: p.time || '',
+          amount: Number(p.amount) || 0,
+          reference: p.reference || '—',
+          verified: Boolean(p.verified),
+          verifiedAt: p.verifiedAt || null,
+          createdAt: p.createdAt || p.date,
+        });
+      });
+    });
+    rows.sort((a, b) => new Date(b.createdAt || b.date).getTime() - new Date(a.createdAt || a.date).getTime());
+    return res.json({ success: true, data: rows });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message || 'Failed to load billing reports.' });
+  }
+};
+
+exports.adminVerifyPayment = async (req, res) => {
+  try {
+    const unit = req.body.unit || req.effectiveUnit || '3AB';
+    const { vendorId, paymentId } = req.params;
+    const verified = req.body?.verified !== undefined ? Boolean(req.body.verified) : true;
+
+    const vendor = await Vendor.findOne({ _id: vendorId, unit });
+    if (!vendor) return res.status(404).json({ success: false, message: 'Vendor account not found.' });
+
+    const payment = vendor.payments.id(paymentId);
+    if (!payment) return res.status(404).json({ success: false, message: 'Payment entry not found.' });
+
+    payment.verified = verified;
+    payment.verifiedBy = verified ? (req.user?._id || null) : null;
+    payment.verifiedAt = verified ? new Date() : null;
+
+    await vendor.save();
+    return res.json({
+      success: true,
+      data: payment,
+      message: verified ? 'Payment marked as verified.' : 'Payment reset to pending.',
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message || 'Failed to update verification status.' });
   }
 };
 

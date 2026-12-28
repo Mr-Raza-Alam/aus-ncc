@@ -69,6 +69,7 @@ const cadetSchema = new mongoose.Schema(
     mustChangePassword: { type: Boolean, default: true },
     profileCompleted: { type: Boolean, default: false },
     photoUrl: { type: String, trim: true, default: '' },
+    attendanceHistoryClearedAt: { type: Date, default: null },
   },
   {
     collection: 'cadets',

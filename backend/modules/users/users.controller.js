@@ -240,6 +240,54 @@ async function uploadMyPhoto(req, res) {
   }
 }
 
+async function getMyNotes(req, res) {
+  try {
+    const notes = await usersService.getMyNotes(req.user._id);
+    return res.status(200).json({ success: true, data: notes });
+  } catch (err) {
+    const status = err.statusCode || 500;
+    return res.status(status).json({ success: false, message: err.message });
+  }
+}
+
+async function createMyNote(req, res) {
+  try {
+    const note = await usersService.createMyNote(req.user, req.body);
+    return res.status(201).json({
+      success: true,
+      message: 'Note saved to your notebook.',
+      data: note,
+    });
+  } catch (err) {
+    const status = err.statusCode || 500;
+    return res.status(status).json({ success: false, message: err.message });
+  }
+}
+
+async function togglePinMyNote(req, res) {
+  try {
+    const notes = await usersService.togglePinMyNote(req.user._id, req.params.noteId);
+    return res.status(200).json({
+      success: true,
+      message: 'Pin status updated.',
+      data: notes,
+    });
+  } catch (err) {
+    const status = err.statusCode || 500;
+    return res.status(status).json({ success: false, message: err.message });
+  }
+}
+
+async function deleteMyNote(req, res) {
+  try {
+    await usersService.deleteMyNote(req.user._id, req.params.noteId);
+    return res.status(200).json({ success: true, message: 'Note deleted.' });
+  } catch (err) {
+    const status = err.statusCode || 500;
+    return res.status(status).json({ success: false, message: err.message });
+  }
+}
+
 module.exports = {
   getUsers,
   createUser,
@@ -247,6 +295,10 @@ module.exports = {
   updateUser,
   updateMyProfile,
   uploadMyPhoto,
+  getMyNotes,
+  createMyNote,
+  togglePinMyNote,
+  deleteMyNote,
   deactivateUser,
   promotePreview,
   promoteAll,

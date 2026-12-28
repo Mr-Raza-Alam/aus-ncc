@@ -194,7 +194,7 @@ async function sendCadetWelcomeEmail({ to, name, regimentalNo, unit, department 
   const unitName = unit === '62AB' ? '62 Assam Bn NCC' : '3 Assam Bn NCC';
   const loginUrl = `${frontendUrl}/login/cadet?unit=${unit}&mode=login`;
 
-  const subject = `Welcome to AUS-NCC Portal — ${regimentalNo} (${unitName})`;
+  const subject = `Welcome to AUS-NCC Portal: ${regimentalNo} (${unitName})`;
 
   const text = [
     `Jai Hind ${name},`,
@@ -261,7 +261,7 @@ async function sendVendorWelcomeEmail({ to, name, canteen, registration, unit })
   const unitName = unit === '62AB' ? '62 Assam Bn NCC' : '3 Assam Bn NCC';
   const loginUrl = `${frontendUrl}/vendor/login?unit=${unit}`;
 
-  const subject = `Welcome to AUS-NCC Vendor Portal — ${canteen || name} (${unitName})`;
+  const subject = `Welcome to AUS-NCC Vendor Portal: ${canteen || name} (${unitName})`;
 
   const text = [
     `Jai Hind ${name},`,
@@ -338,7 +338,7 @@ async function sendCadetStatusOrRankEmail({ to, name, regimentalNo, unit, change
   const isRankOnly = changeLines.length === 1 && /rank/i.test(changeLines[0].label);
   const subject = isRankOnly
     ? `AUS-NCC Rank Update: ${changeLines[0].to} (${unitName})`
-    : `AUS-NCC Record Update — ${regimentalNo || name} (${unitName})`;
+    : `AUS-NCC Record Update: ${regimentalNo || name} (${unitName})`;
 
   const text = [
     `Jai Hind ${name || 'Cadet'},`,
@@ -495,21 +495,21 @@ async function sendIntakeStatusBatchEmails({ unit, cycleYear = '2026-2027', stat
 
   const copyMap = {
     selected: {
-      subject: `AUS-NCC Enrollment Result (${cycleYear}): SELECTED — ${unitName}`,
+      subject: `AUS-NCC Enrollment Result (${cycleYear}): SELECTED (${unitName})`,
       heading: 'Congratulations — You Are Selected!',
       badgeColor: '#15803d',
       badgeText: 'SELECTED IN MERIT LIST',
       body: 'Congratulations! You have been selected in the final NCC enrollment merit list. Please log in to your Candidate Dashboard to download the official enrollment form, submit the physical copy to your SUO, and later enter your DG NCC Regimental Number once issued.',
     },
     waiting_list: {
-      subject: `AUS-NCC Enrollment Result (${cycleYear}): Waiting List — ${unitName}`,
+      subject: `AUS-NCC Enrollment Result (${cycleYear}): Waiting List (${unitName})`,
       heading: 'Enrollment Status: Waiting List',
       badgeColor: '#b45309',
       badgeText: 'WAITING LIST',
       body: 'You have been placed on the Waiting List for the current NCC enrollment cycle. Please keep checking your Candidate Dashboard and email for further updates if a seat opens up.',
     },
     disqualified: {
-      subject: `AUS-NCC Enrollment Result (${cycleYear}): Not Selected — ${unitName}`,
+      subject: `AUS-NCC Enrollment Result (${cycleYear}): Not Selected (${unitName})`,
       heading: 'Enrollment Status: Not Selected',
       badgeColor: '#475569',
       badgeText: 'NOT SELECTED',
@@ -592,7 +592,7 @@ async function sendSuoMilestoneEmail({
   };
   const milestoneTitle = milestoneTitleMap[milestoneType] || 'Progress Update';
 
-  const subject = `AUS-NCC Intake Alert [${milestoneTitle}]: ${stageLabel} (${submittedCount}/${totalCount}) — ${unit}`;
+  const subject = `AUS-NCC Intake Alert [${milestoneTitle}]: ${stageLabel} (${submittedCount}/${totalCount}) (${unit})`;
 
   const text = [
     `Jai Hind SUO / Admin (${unitName}),`,
@@ -809,6 +809,190 @@ async function sendCampNominationEmail({
   return { sent: validEmails.length, skipped };
 }
 
+async function getLeadAdminEmails() {
+  try {
+    const Admin = require('../modules/users/admin.model');
+    const docs = await Admin.find({ roles: 'lead_admin', status: { $ne: 'suspended' } })
+      .select('email')
+      .lean();
+    const list = normalizeEmailList(docs.map((d) => d.email));
+    if (list.length > 0) return list;
+  } catch {
+    // Fallback to env sender below
+  }
+  const { user } = getEmailConfig();
+  return user ? [user.toLowerCase()] : [];
+}
+
+function getLeadSignatureText() {
+  return [
+    'Regards,',
+    'Raza Alam',
+    'Lead Admin, AUS-NCC Portal',
+    'Assam University, Silchar',
+  ].join('\n');
+}
+
+function getLeadSignatureHtml() {
+  return `
+    <div style="margin-top: 20px; font-size: 13px; color: #334155; line-height: 1.5;">
+      Regards,<br/>
+      <strong>Raza Alam</strong><br/>
+      Lead Admin, AUS-NCC Portal<br/>
+      Assam University, Silchar
+    </div>
+  `;
+}
+
+/**
+ * Officer Invitation Email (does NOT list assigned services; services appear on login).
+ */
+async function sendAdminInviteEmail({ to, name, tempPassword, unit, role }) {
+  const { frontendUrl } = getEmailConfig();
+  const unitName = unit === '62AB' ? '62 Assam Bn NCC' : '3 Assam Bn NCC';
+  const roleLabel = role === 'suo' ? 'SUO' : 'CTO';
+  const loginUrl = `${frontendUrl}/login?unit=${unit}`;
+
+  const subject = `AUS-NCC Portal: Your Officer Account Credentials (${unitName})`;
+
+  const text = [
+    `Jai Hind ${name},`,
+    '',
+    `Your officer account has been created for ${unitName} (${roleLabel}) on the AUS-NCC Portal.`,
+    'Use the credentials below to sign in for the first time:',
+    '',
+    `Portal URL: ${loginUrl}`,
+    `Username (Email): ${to}`,
+    `Temporary Password: ${tempPassword}`,
+    '',
+    'For security, you will be asked to set your own password immediately on your first login.',
+    'Your allotted dashboard services will appear automatically once you sign in.',
+    '',
+    getLeadSignatureText(),
+  ].join('\n');
+
+  const html = `
+    <div style="font-family: Arial, sans-serif; max-width: 580px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden;">
+      <div style="background: #1a237e; color: #ffffff; padding: 18px 24px;">
+        <h2 style="margin: 0; font-size: 18px;">AUS-NCC Portal: Officer Account</h2>
+        <p style="margin: 4px 0 0; font-size: 12px; color: #fcd34d;">${unitName} • ${roleLabel}</p>
+      </div>
+      <div style="padding: 24px; color: #1e293b; line-height: 1.6;">
+        <p style="margin-top: 0;">Jai Hind <strong>${name}</strong>,</p>
+        <p>Your officer account has been created for <strong>${unitName} (${roleLabel})</strong> on the AUS-NCC Portal. Use the credentials below to sign in for the first time:</p>
+        <div style="border-top: 1px solid #e2e8f0; border-bottom: 1px solid #e2e8f0; padding: 14px 0; margin: 18px 0; font-size: 14px;">
+          <div style="margin-bottom: 6px;"><strong>Portal URL:</strong> <a href="${loginUrl}" style="color: #1a237e;">${loginUrl}</a></div>
+          <div style="margin-bottom: 6px;"><strong>Username (Email):</strong> <span style="font-family: monospace; font-weight: 700;">${to}</span></div>
+          <div><strong>Temporary Password:</strong> <span style="font-family: monospace; font-weight: 700;">${tempPassword}</span></div>
+        </div>
+        <p style="font-size: 13px; color: #475569;">
+          For security, you will be asked to set your own password immediately on your first login. Your allotted dashboard services will appear automatically once you sign in.
+        </p>
+        ${getLeadSignatureHtml()}
+      </div>
+    </div>
+  `;
+
+  return sendMail({ to, subject, text, html });
+}
+
+/**
+ * Confirmation receipt sent to Lead Admin whenever an authorized handover is submitted.
+ */
+async function sendHandoverReceiptEmail({
+  unit,
+  role,
+  outgoingName,
+  outgoingEmail,
+  incomingName,
+  incomingEmail,
+  submittedAtLabel,
+}) {
+  const recipients = await getLeadAdminEmails();
+  if (recipients.length === 0) return { skipped: true };
+
+  const unitName = unit === '62AB' ? '62 Assam Bn NCC' : '3 Assam Bn NCC';
+  const roleLabel = role === 'suo' ? 'SUO' : 'CTO';
+  const subject = `AUS-NCC Handover Submitted: ${unit} ${roleLabel} Transition`;
+
+  const text = [
+    'A role handover authorized by you has just been submitted:',
+    '',
+    `Unit / Role: ${unitName} (${roleLabel})`,
+    `Outgoing Officer: ${outgoingName} (${outgoingEmail})`,
+    `Incoming Officer: ${incomingName} (${incomingEmail})`,
+    `Submitted On: ${submittedAtLabel}`,
+    'Account Cutoff: Outgoing suspends after incoming officer completes first login.',
+    '',
+    'Allow Handover permission has been reset to off automatically.',
+    '',
+    getLeadSignatureText(),
+  ].join('\n');
+
+  const html = `
+    <div style="font-family: Arial, sans-serif; max-width: 580px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden;">
+      <div style="background: #1a237e; color: #ffffff; padding: 18px 24px;">
+        <h2 style="margin: 0; font-size: 18px;">AUS-NCC Role Handover Submitted</h2>
+        <p style="margin: 4px 0 0; font-size: 12px; color: #fcd34d;">${unitName} • ${roleLabel}</p>
+      </div>
+      <div style="padding: 24px; color: #1e293b; line-height: 1.6;">
+        <p style="margin-top: 0;">A role handover authorized by you has just been submitted:</p>
+        <div style="border-top: 1px solid #e2e8f0; border-bottom: 1px solid #e2e8f0; padding: 14px 0; margin: 16px 0; font-size: 14px;">
+          <div style="margin-bottom: 6px;"><strong>Unit / Role:</strong> ${unitName} (${roleLabel})</div>
+          <div style="margin-bottom: 6px;"><strong>Outgoing Officer:</strong> ${outgoingName} (<span style="font-family: monospace; font-size: 12px;">${outgoingEmail}</span>)</div>
+          <div style="margin-bottom: 6px;"><strong>Incoming Officer:</strong> ${incomingName} (<span style="font-family: monospace; font-size: 12px;">${incomingEmail}</span>)</div>
+          <div style="margin-bottom: 6px;"><strong>Submitted On:</strong> ${submittedAtLabel}</div>
+          <div><strong>Account Cutoff:</strong> Outgoing suspends after incoming officer completes first login.</div>
+        </div>
+        <p style="font-size: 13px; color: #475569;">
+          Allow Handover permission has been reset to off automatically. You can review or cancel the pending handover inside System Administration → Role Management.
+        </p>
+      </div>
+    </div>
+  `;
+
+  return sendMail({ to: recipients.join(','), subject, text, html });
+}
+
+/**
+ * 4-digit OTP email specifically for Admin/Officer Forgot Password.
+ */
+async function sendAdminPasswordResetOtpEmail({ to, name, otp }) {
+  const recipientName = name ? name.trim() : 'Officer';
+  const subject = 'AUS-NCC Portal: Password Reset OTP';
+
+  const text = [
+    `Jai Hind ${recipientName},`,
+    '',
+    `Use the 4-digit code below to reset your officer account password: ${otp}`,
+    '',
+    'This code expires in 5 minutes (maximum 4 attempts).',
+    'If you did not request a password reset, please ignore this email or contact Lead Admin.',
+    '',
+    getLeadSignatureText(),
+  ].join('\n');
+
+  const html = `
+    <div style="font-family: Arial, sans-serif; max-width: 540px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden;">
+      <div style="background: #1a237e; color: #ffffff; padding: 18px 24px;">
+        <h2 style="margin: 0; font-size: 18px;">AUS-NCC Portal: Password Reset OTP</h2>
+        <p style="margin: 4px 0 0; font-size: 12px; color: #cbd5e1;">Assam University, Silchar</p>
+      </div>
+      <div style="padding: 24px; color: #1e293b; line-height: 1.6;">
+        <p style="margin-top: 0;">Jai Hind <strong>${recipientName}</strong>,</p>
+        <p>Use the 4-digit code below to reset your officer account password. This code expires in <strong>5 minutes</strong> (maximum 4 attempts).</p>
+        <div style="border-top: 1px solid #e2e8f0; border-bottom: 1px solid #e2e8f0; text-align: center; padding: 18px 0; margin: 18px 0;">
+          <span style="font-size: 32px; font-weight: 800; letter-spacing: 10px; font-family: monospace; color: #1a237e;">${otp}</span>
+        </div>
+        <p style="font-size: 13px; color: #475569;">If you did not request a password reset, please ignore this email or contact Lead Admin.</p>
+        ${getLeadSignatureHtml()}
+      </div>
+    </div>
+  `;
+
+  return sendMail({ to, subject, text, html });
+}
+
 module.exports = {
   getAdminNotifyEmail,
   sendMail,
@@ -822,4 +1006,7 @@ module.exports = {
   sendSuoMilestoneEmail,
   sendCampOrEventNoticeEmail,
   sendCampNominationEmail,
+  sendAdminInviteEmail,
+  sendHandoverReceiptEmail,
+  sendAdminPasswordResetOtpEmail,
 };

@@ -353,6 +353,22 @@ async function listMySubmissions(req, res, next) {
   }
 }
 
+async function clearMyMockSubmissions(req, res, next) {
+  try {
+    const data = await learningService.clearMyMockSubmissions(req.user);
+    res.json({
+      success: true,
+      data,
+      message:
+        data.deletedCount > 0
+          ? `Cleared ${data.deletedCount} mock attempt(s). Assessment results remain untouched.`
+          : 'No mock test attempts to clear.',
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
 async function explainQuestion(req, res, next) {
   try {
     const data = await learningService.explainQuestionViaSarthiAi(req.body || {});
@@ -478,7 +494,21 @@ async function createPYQ(req, res, next) {
     const data = await learningService.createPYQ({ ...req.body, unit }, req.user);
     res.status(201).json({
       success: true,
-      message: 'PYQ board paper uploaded successfully.',
+      message: 'PYQ paper uploaded successfully.',
+      data,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function updatePYQ(req, res, next) {
+  try {
+    const { id } = req.params;
+    const data = await learningService.updatePYQ(id, req.body, req.user);
+    res.json({
+      success: true,
+      message: 'PYQ paper updated successfully.',
       data,
     });
   } catch (err) {
@@ -533,6 +563,7 @@ module.exports = {
   // Tests
   listCadetTests,
   listMySubmissions,
+  clearMyMockSubmissions,
   explainQuestion,
   listTests,
   getTestDetails,
@@ -544,6 +575,7 @@ module.exports = {
   // PYQs
   listPYQs,
   createPYQ,
+  updatePYQ,
   deletePYQ,
   recordPYQDownload,
 };

@@ -99,6 +99,14 @@ const eventNoticeSchema = new mongoose.Schema(
       },
     ],
     volunteers: [volunteerSchema],
+    votingOpen: {
+      type: Boolean,
+      default: false,
+    },
+    votingDeadline: {
+      type: Date,
+      default: null,
+    },
     status: {
       type: String,
       enum: ['draft', 'approved_published', 'completed', 'cancelled'],
@@ -116,6 +124,7 @@ const eventNoticeSchema = new mongoose.Schema(
       dignitaries: [{ type: String }],
       impactMetrics: [{ type: String }],
       photos: [{ type: String }],
+      momentsLink: { type: String, default: '' },
       summary: { type: String, default: '' },
       completedAt: { type: Date },
       completedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },

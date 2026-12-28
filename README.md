@@ -132,18 +132,22 @@ aus-ncc/
 │   │   ├── attendance/                 # Sessions, geo-checkins, refreshment ledger
 │   │   ├── selection/                  # Candidate registration, 5-stage trials, rank board
 │   │   ├── events/                     # Camp notices, merit nominations, AI event studio
+│   │   ├── gallery/                    # Glimpses, camps, reviews, training videos & dress guide
 │   │   └── learning/                   # Syllabi, question banks, mock exams, PYQ hub
 │   ├── shared/
 │   │   ├── db.js                       # Cached MongoDB connection
-│   │   ├── rbac.js                     # RBAC middleware & permission enforcement
+│   │   ├── rbac.js                     # RBAC middleware & service access enforcement
 │   │   ├── audit.js                    # Audit logging helper
 │   │   ├── storage.js                  # Cloudflare R2 bucket interface
 │   │   ├── mailer.js                   # Nodemailer Gmail SMTP transactional templates
 │   │   ├── otp.js                      # 4-digit crypto OTP generator & verifier
 │   │   └── otpToken.model.js           # MongoDB TTL schema for hashed OTP tokens
 │   ├── seeds/
-│   │   └── seed-units.js               # Unit and initial admin seeding
+│   │   ├── seed-units.js               # Units, default settings & bootstrap admin seeding
+│   │   ├── seed-syllabus.js            # 19 DG NCC syllabus subjects (auto-called at runtime)
+│   │   └── seedCadets.js               # Clean 12-cadet no-slash pilot seed (run once)
 │   ├── app.js                          # Express application entry
+│   ├── vercel.json                     # Vercel serverless route config
 │   └── package.json
 ├── frontend/
 │   ├── public/
@@ -161,12 +165,16 @@ aus-ncc/
 │   │   │   └── DashboardPage/          # Administrative & Cadet dashboard home
 │   │   ├── modules/
 │   │   │   ├── attendance/             # Service 02: Attendance Board
+│   │   │   ├── cadet/                  # Cadet Portal (Home, Classroom, Field Guide, Mobile Nav)
 │   │   │   ├── selection/              # Service 03: Cadet Intake & Selection
 │   │   │   ├── events/                 # Service 04: Camp & Event
-│   │   │   └── learning/               # Service 05: Learning & Training Management
+│   │   │   ├── gallery/                # Gallery CMS & Dress Guide uploader
+│   │   │   ├── learning/               # Service 05: Learning & Training Management
+│   │   │   └── vendor/                 # Vendor Refreshment & Billing Station
 │   │   ├── shared/                     # Auth context, route guards, API client
 │   │   ├── App.jsx
 │   │   └── main.jsx
+│   ├── vercel.json                     # SPA rewrite config
 │   └── package.json
 └── README.md
 ```
@@ -206,8 +214,12 @@ cp frontend/.env.example frontend/.env
 
 ```bash
 cd backend
-node seeds/seed-units.js
+npm run seed                # Seeds 3AB/62AB units, default settings & bootstrap admin accounts
+# Optional (run once BEFORE real cadets register — clears existing cadets):
+node seeds/seedCadets.js    # Seeds 12 clean unclaimed pilot cadets (no-slash format)
 ```
+
+> `seeds/seed-syllabus.js` is invoked automatically at runtime by the Learning service when the `syllabus_subjects` collection is empty. Keep it in place.
 
 ### 4. Run Development Servers
 
@@ -241,14 +253,17 @@ Open `http://localhost:5173` in your browser.
 | `R2_PUBLIC_URL` | Public base URL for R2 bucket |
 | `EMAIL_USER` | Gmail address for Nodemailer SMTP authentication & `From` header |
 | `EMAIL_PASS` | 16-character Gmail App Password for SMTP |
-| `FRONTEND_URL` | Frontend portal base URL for email links (e.g. `http://localhost:5173`) |
+| `EMAIL_ADMIN_COMMON` | Optional common admin notification email |
+| `GEMINI_API_KEY` | Optional Google Gemini API key (Sarthi AI features) |
+| `SARVAM_API_KEY` | Optional Sarvam AI API key |
+| `FRONTEND_URL` | Frontend portal base URL for email links (e.g. `http://localhost:5173` or live Vercel URL) |
 | `PORT` | Local dev port (`5000`) |
 
 ### Frontend (`frontend/.env`)
 
 | Variable | Description | Default |
 |---|---|---|
-| `VITE_API_URL` | Base API URL | `http://localhost:5000/api` |
+| `VITE_API_URL` | Base API URL (**must end in `/api`** in production, e.g. `https://<backend>.vercel.app/api`) | `/api` |
 | `VITE_VAC_PORTAL_URL` | Live NCC-VAC Portal Link | `https://vac-ncc-portal.vercel.app/` |
 | `VITE_APP_NAME` | Portal Title | `AUS-NCC Portal` |
 
@@ -258,10 +273,13 @@ Open `http://localhost:5173` in your browser.
 
 | Role | Scope | Purpose |
 |---|---|---|
-| `lead_admin` | Global (All Units & Modules) | Technical custodian & system configuration |
+| `lead_admin` | Global (All Units & Modules) | Technical custodian, officer RBAC & handover approvals |
 | `cto` | Battalion-Scoped (`3AB` or `62AB`) | Care Taker Officer commanding the unit |
+| `suo` | Battalion-Scoped (`3AB` or `62AB`) | Senior Under Officer (annual handover enabled by Lead Admin) |
 | `assistant` | Battalion-Scoped | Assigned administrative helpers |
 | `ncc-cdt` | Self / Cadet-Scoped | Registered Senior Division / Senior Wing cadets |
+
+> Officer accounts support Lead-Admin-managed **service access permissions**, **approved unit handover** (activates incoming officer & suspends outgoing officer on first login), and **4-digit Email OTP password reset** (`/forgot-password/admin`).
 
 ---
 
@@ -421,6 +439,18 @@ Base URL: `/api`
 
 ---
 
+## Deployment
+
+### MongoDB Atlas + Vercel (Frontend & Backend)
+
+1. **MongoDB Atlas:** Create an M0+ cluster, add a DB user, and allow Network Access `0.0.0.0/0` (required for Vercel serverless IPs). `backend/shared/db.js` automatically connects to `dbName: 'aus-ncc'` with serverless connection caching.
+2. **One-Time Atlas Bootstrap:** Run `npm run seed` inside `backend/` against your Atlas `MONGODB_URI` (and optionally `node seeds/seedCadets.js` **once before** real cadets register). Change default bootstrap admin passwords immediately after first login.
+3. **Vercel Backend Project:** Set Root Directory to `backend` (`vercel.json` routes to `api/index.js`). Configure all backend env vars above and confirm `/api/health` returns `{ "success": true }`.
+4. **Vercel Frontend Project:** Set Root Directory to `frontend` (`vercel.json` handles SPA rewrites). Set `VITE_API_URL=https://<your-backend>.vercel.app/api` (must end in `/api`) and `VITE_VAC_PORTAL_URL`.
+5. **Post-Deploy Hookup:** Update `FRONTEND_URL` on Vercel Backend to your live frontend URL (+ redeploy), and add the live frontend origin to **Cloudflare R2 CORS** (`GET`, `PUT`, `HEAD`, allowed header `*`) so browser presigned uploads work in production.
+
+---
+
 ## Build Roadmap
 
 | Phase | Scope | Status |
@@ -430,8 +460,9 @@ Base URL: `/api`
 | **Phase 2** | Service 03: Cadet Intake & Selection Console (1st-Yr Trials & 2nd-Yr Rank Board) | ✅ Completed & Verified |
 | **Phase 3** | Service 04: Camp & Event (Camp Notices, Merit Engine, AI Studio, Squads) | ✅ Completed & Verified |
 | **Phase 4** | Service 05: Learning & Training Management (Syllabus, Question Bank, Tests, PYQ) | ✅ Completed & Verified |
-| **Phase 5** | Production Hardening — Vendor Station, R2, Sarthi AI, Email Alerts (S01 & S03), Gallery CMS | ✅ Completed & Verified |
-| **Phase 6** | Cadet Dashboard Renovation — `Tests` Tab Completed; `Notice Board`, `Nominations`, `Classroom` & `Home` next | 🚧 In Progress |
+| **Phase 5** | Production Hardening — Vendor Station, Officer Role Management & Handover, Gallery CMS, Dress Guide | ✅ Completed & Verified |
+| **Phase 6** | Cadet Dashboard & Mobile Navigation — Home sticky notes, Classroom, Tests, Dress Guide, WhatsApp-style bottom nav & Landing mobile menu | ✅ Pilot Ready |
+| **Post-Pilot** | Remaining Field Guide tabs (`PT`, `Drill`, `Sports`, `Weapons`) & real-device mobile polish | ⏳ Planned |
 | **Handover** | Dockerization, Assam University on-prem/cloud migration, admin transfer | ⏳ Planned |
 
 ---
