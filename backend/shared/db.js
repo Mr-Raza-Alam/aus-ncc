@@ -12,7 +12,7 @@ if (!cached) {
 }
 
 async function connectDB() {
-  if (cached.conn) {
+  if (cached.conn && mongoose.connection.readyState === 1) {
     return cached.conn;
   }
 
@@ -26,16 +26,28 @@ async function connectDB() {
       .connect(uri, {
         dbName: 'aus-ncc',
         bufferCommands: false,
-        family: 4, // Force IPv4 to prevent Windows dual-stack IPv6 DNS resolution lag
+        family: 4, // Force IPv4 to prevent DNS resolution stalls
+        serverSelectionTimeoutMS: 10000,
       })
       .then((m) => {
         console.log('MongoDB connected successfully');
         return m.connection;
+      })
+      .catch((err) => {
+        cached.promise = null;
+        cached.conn = null;
+        throw err;
       });
   }
 
-  cached.conn = await cached.promise;
-  return cached.conn;
+  try {
+    cached.conn = await cached.promise;
+    return cached.conn;
+  } catch (err) {
+    cached.promise = null;
+    cached.conn = null;
+    throw err;
+  }
 }
 
 module.exports = { connectDB };

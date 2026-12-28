@@ -1,4 +1,26 @@
-const pdfParse = require('pdf-parse');
+/**
+ * Lazily loads pdf-parse only when a PDF extraction is actually requested,
+ * avoiding native @napi-rs/canvas warnings/failures on serverless cold starts.
+ */
+async function parsePdfBuffer(buffer) {
+  const mod = require('pdf-parse');
+  if (typeof mod === 'function') {
+    const parsed = await mod(buffer);
+    return parsed?.text || '';
+  }
+  if (typeof mod?.PDFParse === 'function') {
+    const parser = new mod.PDFParse({ data: buffer });
+    try {
+      const parsed = await parser.getText();
+      return parsed?.text || '';
+    } finally {
+      if (typeof parser.destroy === 'function') {
+        await parser.destroy().catch(() => {});
+      }
+    }
+  }
+  return '';
+}
 
 /**
  * Strips repeated page numbers, TOC dot leaders, and excessive whitespace
@@ -31,8 +53,8 @@ async function extractTextFromPdfUrl(url, maxChars = 6000) {
     if (!res.ok) return '';
     const arrayBuffer = await res.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
-    const parsed = await pdfParse(buffer);
-    const cleaned = cleanExtractedPdfText(parsed?.text || '');
+    const rawText = await parsePdfBuffer(buffer);
+    const cleaned = cleanExtractedPdfText(rawText);
     return cleaned.slice(0, maxChars);
   } catch {
     return '';
