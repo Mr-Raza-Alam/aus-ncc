@@ -94,10 +94,30 @@
 }
 
 .ca-alert {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
   padding: 9px 14px;
   border-radius: 8px;
   font-size: 0.86rem;
   font-weight: 500;
+}
+
+.ca-alert-close {
+  flex-shrink: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: 1.15rem;
+  line-height: 1;
+  padding: 0 2px;
+  cursor: pointer;
+  opacity: 0.7;
+}
+
+.ca-alert-close:hover {
+  opacity: 1;
 }
 
 .ca-alert.ok {

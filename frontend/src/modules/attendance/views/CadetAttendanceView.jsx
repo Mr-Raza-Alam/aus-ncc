@@ -51,6 +51,14 @@ export default function CadetAttendanceView() {
     return () => stopGpsWatch();
   }, [stopGpsWatch]);
 
+  useEffect(() => {
+    if (!markResult) return undefined;
+    const timer = setTimeout(() => {
+      setMarkResult(null);
+    }, 6000);
+    return () => clearTimeout(timer);
+  }, [markResult]);
+
   const fetchAttendanceData = useCallback(async (includeAll = showAllHistory) => {
     try {
       try {
@@ -314,13 +322,35 @@ export default function CadetAttendanceView() {
       {gpsStatus && <div className="ca-alert info">{gpsStatus}</div>}
 
       {markResult && (
-        <div className="ca-alert ok">
-          Attendance marked present ({markResult.distanceMeters ?? markResult.data?.distanceMeters ?? 0} m from ground
-          {markResult.data?.accuracyMeters ? `, GPS ±${markResult.data.accuracyMeters} m` : ''}).
+        <div className="ca-alert ok" role="status">
+          <span>
+            Attendance marked present ({markResult.distanceMeters ?? markResult.data?.distanceMeters ?? 0} m from ground
+            {markResult.data?.accuracyMeters ? `, GPS ±${markResult.data.accuracyMeters} m` : ''}).
+          </span>
+          <button
+            type="button"
+            className="ca-alert-close"
+            aria-label="Dismiss message"
+            onClick={() => setMarkResult(null)}
+          >
+            ×
+          </button>
         </div>
       )}
 
-      {markError && <div className="ca-alert err">{markError}</div>}
+      {markError && (
+        <div className="ca-alert err" role="alert">
+          <span>{markError}</span>
+          <button
+            type="button"
+            className="ca-alert-close"
+            aria-label="Dismiss error"
+            onClick={() => setMarkError(null)}
+          >
+            ×
+          </button>
+        </div>
+      )}
 
       {/* 2. Single Compact Summary Strip */}
       <div className="ca-summary-card">
