@@ -24,6 +24,10 @@
   transition: all 0.15s ease;
 }
 
+.ct-tab-short {
+  display: none;
+}
+
 .ct-subtab-btn:hover {
   border-color: #1a237e;
   color: #1a237e;
@@ -956,9 +960,16 @@
   .ct-mock-filter-bar-multi {
     flex-direction: column;
     align-items: stretch;
+    gap: 8px;
   }
   .ct-mock-search {
+    flex: none;
+    width: 100%;
+    height: 40px;
     max-width: none;
+  }
+  .ct-mock-search-optional {
+    display: none;
   }
   .ct-mock-filter-selects {
     display: grid;
@@ -970,24 +981,34 @@
     min-width: 0;
     width: 100%;
   }
+
+  /* Clean mobile card layout for Mock Test list */
+  .ct-mock-table-wrap {
+    background: transparent;
+    border: none;
+  }
   .ct-mock-table thead {
     display: none;
   }
   .ct-mock-table,
-  .ct-mock-table tbody,
-  .ct-mock-table tr,
-  .ct-mock-table td {
-    display: block;
+  .ct-mock-table tbody {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
     width: 100%;
   }
   .ct-mock-table tr {
-    padding: 12px 14px;
-    border-bottom: 1px solid #e2e8f0;
-  }
-  .ct-mock-table tbody tr:last-child {
-    border-bottom: none;
+    display: block;
+    width: 100%;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 13px 14px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
   }
   .ct-mock-table td {
+    display: block;
+    width: 100%;
     border-bottom: none;
     padding: 2px 0;
   }
@@ -1002,6 +1023,7 @@
     display: inline-block !important;
     font-size: 0.8rem;
     color: #475569;
+    margin-top: 4px;
     margin-right: 12px;
   }
   .ct-mock-attempts-cell::before {
@@ -1010,17 +1032,133 @@
     font-weight: 500;
   }
   .ct-mock-action-cell {
-    margin-top: 8px;
+    margin-top: 10px;
   }
   .ct-mock-actions {
     display: flex;
-    justify-content: flex-start;
+    gap: 8px;
+  }
+  .ct-mock-actions .ct-btn {
+    flex: 1 1 0;
+    text-align: center;
+    justify-content: center;
+  }
+
+  /* Matching mobile card layout for My Results */
+  .ct-results-wrap {
+    background: transparent;
+    border: none;
+    overflow-x: visible;
+  }
+  .ct-results-table thead {
+    display: none;
+  }
+  .ct-results-table,
+  .ct-results-table tbody {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+  }
+  .ct-results-table tr {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-template-areas:
+      'title status'
+      'score type'
+      'action action';
+    align-items: center;
+    gap: 6px 10px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 13px 14px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  }
+  .ct-results-table td {
+    display: block;
+    padding: 0;
+    border-bottom: none;
+    text-align: left !important;
+  }
+  .ct-res-title-cell {
+    grid-area: title;
+    min-width: 0;
+  }
+  .ct-res-status-cell {
+    grid-area: status;
+    justify-self: end;
+    align-self: start;
+  }
+  .ct-res-score-cell {
+    grid-area: score;
+    font-size: 0.84rem;
+    color: #334155;
+  }
+  .ct-res-type-cell {
+    grid-area: type;
+    justify-self: end;
+  }
+  .ct-res-action-cell {
+    grid-area: action;
+    margin-top: 6px;
+  }
+  .ct-res-action-cell .ct-btn {
+    width: 100%;
+    text-align: center;
   }
 }
 
 @media (max-width: 640px) {
+  .ct-subtabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+    background: #f1f5f9;
+    padding: 4px;
+    border-radius: 10px;
+    border-bottom: none;
+  }
+  .ct-subtab-btn {
+    padding: 8px 4px;
+    font-size: 0.78rem;
+    border: none;
+    background: transparent;
+    border-radius: 7px;
+    text-align: center;
+    white-space: nowrap;
+  }
+  .ct-subtab-btn.active {
+    background: #1a237e;
+    color: #ffc107;
+  }
+  .ct-tab-full {
+    display: none;
+  }
+  .ct-tab-short {
+    display: inline;
+  }
   .ct-instr-summary { grid-template-columns: 1fr; }
+  .ct-live-wrap { padding-bottom: 200px; }
   .ct-live-subj { display: none; }
   .ct-live-timer-bar { justify-content: center; }
   .ct-live-qcount { display: none; }
+  .ct-bottom-palette {
+    padding: 10px 10px calc(10px + env(safe-area-inset-bottom, 0px));
+  }
+  .ct-palette-circles {
+    max-height: 92px;
+    overflow-y: auto;
+    gap: 8px;
+    padding: 2px;
+  }
+  .ct-circle-btn {
+    width: 36px;
+    height: 36px;
+    font-size: 0.82rem;
+  }
+  .ct-circle-legend {
+    gap: 8px 12px;
+    font-size: 0.7rem;
+  }
 }

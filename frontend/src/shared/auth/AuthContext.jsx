@@ -73,7 +73,13 @@ export function AuthProvider({ children }) {
         }
       } catch (err) {
         if (!err?.isSessionMismatch) {
-          clearAuth();
+          const status = err?.response?.status;
+          // Only force signout on explicit auth rejection (401/403).
+          // Keep the session on transient reloads (e.g., mobile Desktop Site toggle),
+          // timeouts, offline blips, or temporary 5xx cold-start errors.
+          if (status === 401 || status === 403) {
+            clearAuth();
+          }
         }
       } finally {
         setLoading(false);

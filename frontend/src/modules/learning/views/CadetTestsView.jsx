@@ -396,6 +396,9 @@ export default function CadetTestsView({ onExamActiveChange = null } = {}) {
     });
     setCurrentIdx(idx);
     setSlideKey((k) => k + 1);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   };
 
   const handleSkipQuestion = () => {
@@ -625,8 +628,9 @@ export default function CadetTestsView({ onExamActiveChange = null } = {}) {
           <p className="ct-live-qtext">{currentQ.questionText}</p>
 
           <div className="ct-live-options">
-            {(currentQ.options || []).map((opt) => {
+            {(currentQ.options || []).map((opt, idx) => {
               const selected = chosenOpt === opt.id;
+              const displayLetter = String.fromCharCode(65 + idx);
               return (
                 <button
                   key={opt.id}
@@ -634,7 +638,7 @@ export default function CadetTestsView({ onExamActiveChange = null } = {}) {
                   className={`ct-live-option ${selected ? 'selected' : ''}`}
                   onClick={() => handleSelectOption(qKey, opt.id)}
                 >
-                  <span className="ct-live-opt-badge">{opt.id}</span>
+                  <span className="ct-live-opt-badge">{displayLetter}</span>
                   <span className="ct-live-opt-text">{opt.text}</span>
                 </button>
               );
@@ -948,21 +952,27 @@ export default function CadetTestsView({ onExamActiveChange = null } = {}) {
           className={`ct-subtab-btn ${subTab === 'assessment' ? 'active' : ''}`}
           onClick={() => setSubTab('assessment')}
         >
-          Assessment Test ({assessments.length})
+          <span className="ct-tab-full">Assessment Test</span>
+          <span className="ct-tab-short">Assess</span>{' '}
+          ({assessments.length})
         </button>
         <button
           type="button"
           className={`ct-subtab-btn ${subTab === 'mock' ? 'active' : ''}`}
           onClick={() => setSubTab('mock')}
         >
-          Mock Test ({mocks.length})
+          <span className="ct-tab-full">Mock Test</span>
+          <span className="ct-tab-short">Mocks</span>{' '}
+          ({mocks.length})
         </button>
         <button
           type="button"
           className={`ct-subtab-btn ${subTab === 'results' ? 'active' : ''}`}
           onClick={() => setSubTab('results')}
         >
-          My Results ({submissions.length})
+          <span className="ct-tab-full">My Results</span>
+          <span className="ct-tab-short">Results</span>{' '}
+          ({submissions.length})
         </button>
       </div>
 
@@ -1056,7 +1066,7 @@ export default function CadetTestsView({ onExamActiveChange = null } = {}) {
           <div className="ct-mock-filter-bar ct-mock-filter-bar-multi">
             <input
               type="search"
-              className="ct-mock-search"
+              className={`ct-mock-search${mocks.length < 5 ? ' ct-mock-search-optional' : ''}`}
               placeholder="Search mock test or subject…"
               value={mockSearch}
               onChange={(e) => setMockSearch(e.target.value)}
@@ -1212,24 +1222,24 @@ export default function CadetTestsView({ onExamActiveChange = null } = {}) {
                   <tbody>
                     {pagedSubmissions.map((s) => (
                       <tr key={s._id}>
-                        <td>
+                        <td className="ct-res-title-cell">
                           {renderTestCell(s, 'res')}
                           <div className="ct-res-date">{formatDateTime(s.submittedAt)}</div>
                         </td>
-                        <td>
+                        <td className="ct-res-type-cell">
                           <span className={`ct-type-badge ${isMockType(s.testType) ? 'mock' : 'unit'}`}>
                             {isMockType(s.testType) ? 'Mock' : 'Assessment'}
                           </span>
                         </td>
-                        <td>
+                        <td className="ct-res-score-cell">
                           <strong>{s.totalScore} / {s.maxScore}</strong> ({s.percentage}%)
                         </td>
-                        <td>
+                        <td className="ct-res-status-cell">
                           <span className={`ct-mini-badge ${s.isPassed ? 'ok' : 'bad'}`}>
                             {s.isPassed ? 'Passed' : 'Completed'}
                           </span>
                         </td>
-                        <td style={{ textAlign: 'right' }}>
+                        <td className="ct-res-action-cell" style={{ textAlign: 'right' }}>
                           <button
                             type="button"
                             className="ct-btn ct-btn-outline ct-btn-sm"
