@@ -69,7 +69,13 @@
 @media (max-width: 480px) {
   .cdt-card-scene {
     width: 330px;
-    height: 210px;
+    height: 228px;
+  }
+  .cdt-back-body {
+    padding: 8px 12px;
+  }
+  .back-data-grid {
+    gap: 5px 10px;
   }
 }
 
@@ -339,15 +345,23 @@
   font-weight: 700;
 }
 
-.cdt-back-signature-area {
+.cdt-back-bottom-row {
   display: flex;
-  justify-content: flex-end;
-  margin-top: 4px;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 6px;
+}
+
+.cdt-back-status-box {
+  min-width: 0;
+  padding-bottom: 2px;
 }
 
 .signature-box {
   text-align: center;
   width: 146px;
+  flex-shrink: 0;
 }
 
 .sig-image-slot {

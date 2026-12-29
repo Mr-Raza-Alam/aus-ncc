@@ -143,13 +143,14 @@ export default function CadetIdCardModal({ user, onClose }) {
                     <span className="back-lbl">EMERGENCY CONTACT</span>
                     <span className="back-val">{phone}</span>
                   </div>
-                  <div className="back-item full-width">
+                </div>
+
+                <div className="cdt-back-bottom-row">
+                  <div className="back-item cdt-back-status-box">
                     <span className="back-lbl">CADET STATUS</span>
                     <span className="back-val status-val">{statusLabel}</span>
                   </div>
-                </div>
 
-                <div className="cdt-back-signature-area">
                   <div className="signature-box">
                     <div className="sig-image-slot" aria-label="CTO Signature Space" />
                     <div className="sig-rule">
