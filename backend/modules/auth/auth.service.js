@@ -183,29 +183,33 @@ async function sendCadetRegistrationOtp({ regimentalNo, name, email, unit }) {
   const cleanEmail = email.trim().toLowerCase();
   const targetUnit = unit === '62AB' ? '62AB' : '3AB';
 
-  // Check if pre-enrolled or already registered in this unit
-  const cadet = await Cadet.findOne({
-    unit: targetUnit,
-    regimentalNo: { $regex: new RegExp(`^${escapeRegex(rawRegt)}$`, 'i') },
-  });
+  // Check if pre-enrolled in this unit (strict: prevents duplicate ghost accounts on typos)
+  const cadet = await findUnitCadetByRegNo(targetUnit, rawRegt, false);
 
-  if (cadet) {
-    if (cadet.emailVerified || cadet.profileCompleted) {
-      const err = new Error(
-        `Regimental No. ${rawRegt} is already activated. Please sign in via Registered Cadet Login.`
-      );
-      err.statusCode = 409;
-      throw err;
-    }
+  if (!cadet) {
+    const unitLabel = targetUnit === '62AB' ? '62 Assam Bn NCC' : '3 Assam Bn NCC';
+    const err = new Error(
+      `Regimental No. "${rawRegt}" was not found in ${unitLabel} records. Please check for typos (e.g., enrollment year) or contact your CTO / SUO.`
+    );
+    err.statusCode = 404;
+    throw err;
+  }
 
-    // Verify pre-record name matches (if pre-enrolled by CTO)
-    if (cadet.name && cadet.name.trim().toLowerCase() !== name.trim().toLowerCase()) {
-      const err = new Error(
-        'Cadet Name does not match our unit pre-record for this Regimental No. Please verify or contact your CTO.'
-      );
-      err.statusCode = 403;
-      throw err;
-    }
+  if (cadet.emailVerified || cadet.profileCompleted) {
+    const err = new Error(
+      `Regimental No. ${cadet.regimentalNo} is already activated. Please sign in via Registered Cadet Login.`
+    );
+    err.statusCode = 409;
+    throw err;
+  }
+
+  // Verify pre-record name matches
+  if (cadet.name && cadet.name.trim().toLowerCase() !== name.trim().toLowerCase()) {
+    const err = new Error(
+      'Cadet Name does not match our unit pre-record for this Regimental No. Please verify or contact your CTO.'
+    );
+    err.statusCode = 403;
+    throw err;
   }
 
   // Ensure email isn't already taken by a different cadet
@@ -254,33 +258,37 @@ async function registerCadet({ regimentalNo, name, department, email, password, 
   const rawEmail = email.trim().toLowerCase();
   const targetUnit = unit === '62AB' ? '62AB' : '3AB';
 
-  // Find if already exists in Cadet database (e.g. pre-recorded in nominal roll)
-  let cadet = await Cadet.findOne({
-    unit: targetUnit,
-    regimentalNo: { $regex: new RegExp(`^${escapeRegex(rawRegt)}$`, 'i') },
-  }).select('+password');
+  // Must match an existing pre-enrolled cadet in this unit (never auto-create a duplicate year-1 record)
+  const cadet = await findUnitCadetByRegNo(targetUnit, rawRegt, true);
 
-  if (cadet) {
-    if (cadet.emailVerified || cadet.profileCompleted) {
-      const err = new Error(
-        `Regimental No. ${rawRegt} is already activated. Please sign in via Registered Cadet Login.`
-      );
-      err.statusCode = 409;
-      throw err;
-    }
+  if (!cadet) {
+    const unitLabel = targetUnit === '62AB' ? '62 Assam Bn NCC' : '3 Assam Bn NCC';
+    const err = new Error(
+      `Regimental No. "${rawRegt}" was not found in ${unitLabel} records. Please check for typos (e.g., enrollment year) or contact your CTO / SUO.`
+    );
+    err.statusCode = 404;
+    throw err;
+  }
 
-    if (cadet.name && cadet.name.trim().toLowerCase() !== name.trim().toLowerCase()) {
-      const err = new Error(
-        'Cadet Name does not match our unit pre-record for this Regimental No. Please verify or contact your CTO.'
-      );
-      err.statusCode = 403;
-      throw err;
-    }
+  if (cadet.emailVerified || cadet.profileCompleted) {
+    const err = new Error(
+      `Regimental No. ${cadet.regimentalNo} is already activated. Please sign in via Registered Cadet Login.`
+    );
+    err.statusCode = 409;
+    throw err;
+  }
+
+  if (cadet.name && cadet.name.trim().toLowerCase() !== name.trim().toLowerCase()) {
+    const err = new Error(
+      'Cadet Name does not match our unit pre-record for this Regimental No. Please verify or contact your CTO.'
+    );
+    err.statusCode = 403;
+    throw err;
   }
 
   // Ensure email isn't already taken by a different cadet
   const existingEmailCadet = await Cadet.findOne({ email: rawEmail });
-  if (existingEmailCadet && (!cadet || existingEmailCadet._id.toString() !== cadet._id.toString())) {
+  if (existingEmailCadet && existingEmailCadet._id.toString() !== cadet._id.toString()) {
     const err = new Error('This Email-ID is already linked to another cadet account.');
     err.statusCode = 409;
     throw err;
@@ -293,34 +301,14 @@ async function registerCadet({ regimentalNo, name, department, email, password, 
     otp,
   });
 
-  if (cadet) {
-    cadet.name = name.trim();
-    if (department) cadet.department = department.trim();
-    cadet.email = rawEmail;
-    cadet.emailVerified = true;
-    cadet.password = password; // pre-save hook will hash
-    cadet.mustChangePassword = false;
-    cadet.status = 'active';
-    await cadet.save();
-  } else {
-    // Register as new cadet record
-    cadet = new Cadet({
-      name: name.trim(),
-      regimentalNo: rawRegt,
-      department: department ? department.trim() : '',
-      email: rawEmail,
-      emailVerified: true,
-      password,
-      unit: targetUnit,
-      gender: targetUnit === '62AB' ? 'SW' : 'SD',
-      roles: ['ncc-cdt'],
-      rank: 'Cadet',
-      status: 'active',
-      mustChangePassword: false,
-      profileCompleted: false,
-    });
-    await cadet.save();
-  }
+  cadet.name = name.trim();
+  if (department) cadet.department = department.trim();
+  cadet.email = rawEmail;
+  cadet.emailVerified = true;
+  cadet.password = password; // pre-save hook will hash
+  cadet.mustChangePassword = false;
+  cadet.status = 'active';
+  await cadet.save();
 
   const token = generateToken(cadet, 'cadet');
   const userObj = cadet.toObject();
@@ -328,6 +316,26 @@ async function registerCadet({ regimentalNo, name, department, email, password, 
   userObj.userType = 'cadet';
 
   return { user: userObj, token };
+}
+
+/**
+ * Finds a cadet in the given unit by Regimental No., ignoring case, spaces, slashes, and hyphens.
+ */
+async function findUnitCadetByRegNo(unit, rawRegt, includePassword = false) {
+  const compact = String(rawRegt || '').replace(/[\s/-]+/g, '').toUpperCase();
+  if (!compact) return null;
+
+  const pattern = compact
+    .split('')
+    .map((ch) => escapeRegex(ch))
+    .join('[\\s/-]*');
+
+  let query = Cadet.findOne({
+    unit,
+    regimentalNo: { $regex: new RegExp(`^${pattern}$`, 'i') },
+  });
+  if (includePassword) query = query.select('+password');
+  return query;
 }
 
 /**
