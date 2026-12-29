@@ -457,7 +457,19 @@ export default function CentralCadetDirectory() {
                         <tr key={c._id}>
                           <td className="reg-no-cell">{c.regimentalNo}</td>
                           <td><strong>{c.name}</strong></td>
-                          {showYearCol && <td>Year {c.year}</td>}
+                          {showYearCol && (
+                            <td>
+                              {String(c.year) === '1'
+                                ? '1st'
+                                : String(c.year) === '2'
+                                  ? '2nd'
+                                  : String(c.year) === '3'
+                                    ? '3rd'
+                                    : String(c.year).toLowerCase() === 'alumni'
+                                      ? 'Alumni'
+                                      : c.year}
+                            </td>
+                          )}
                           <td>{c.department || '—'}</td>
                           <td>
                             <div className="cdt-contact-cell">
@@ -752,9 +764,9 @@ export default function CentralCadetDirectory() {
                 disabled={editStatus === 'alumni'}
                 onChange={(e) => setEditYear(e.target.value)}
               >
-                <option value="1">Year 1</option>
-                <option value="2">Year 2</option>
-                <option value="3">Year 3</option>
+                <option value="1">1st</option>
+                <option value="2">2nd</option>
+                <option value="3">3rd</option>
                 {editStatus === 'alumni' && <option value="alumni">Alumni</option>}
               </select>
             </div>

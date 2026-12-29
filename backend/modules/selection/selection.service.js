@@ -464,7 +464,7 @@ async function resetCandidatePassword({ identifier, dob, newPassword, unit = '3A
 /**
  * Step 2: Complete Candidate Onboarding & Assign Sequential Chest Number
  * Ground reality: Gender M -> SD (Senior Division), F -> SW (Senior Wing)
- * Sequential Chest No: SD-001, SD-002... SW-001, SW-002...
+ * Sequential Chest No: C-001, C-002... C-300 (across unit & cycle)
  */
 async function completeOnboarding(applicantId, { gender, dob, bloodGroup, guardianPhone }) {
   const applicant = await Applicant.findById(applicantId);
@@ -1319,7 +1319,7 @@ async function togglePhysicalFormForwarded(applicantId, { forwarded }, user) {
       physicalFormForwardedToUnit: applicant.physicalFormForwardedToUnit,
       physicalFormForwardedAt: applicant.physicalFormForwardedAt,
     },
-    reason: `Dossier forward to Bn HQ marked as ${forwarded ? 'FORWARDED' : 'PENDING'} for ${applicant.chestNo || applicant.name}`,
+    reason: `Physical form forward to Bn HQ marked as ${forwarded ? 'FORWARDED' : 'PENDING'} for ${applicant.chestNo || applicant.name}`,
   });
 
   return applicant;

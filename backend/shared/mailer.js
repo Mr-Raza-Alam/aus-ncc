@@ -662,7 +662,7 @@ async function sendCampOrEventNoticeEmail({
     : 'Assam University Silchar (3AB & 62AB)';
   const portalUrl = `${frontendUrl}/dashboard`;
   const kindLabel = isCamp ? 'Camp Notice' : 'Institutional Event';
-  const ctaLabel = isCamp ? 'View Notice & Nominate →' : 'View Event & Participate →';
+  const ctaLabel = isCamp ? 'View Notice →' : 'View Event Notice →';
   const subject = `AUS-NCC ${kindLabel}: ${title}`;
 
   const text = [

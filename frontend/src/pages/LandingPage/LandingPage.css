@@ -1877,17 +1877,27 @@
   .subnav-mobile-drawer {
     display: flex;
     flex-direction: column;
+    position: absolute;
+    top: calc(100% + 2px);
+    left: 16px;
+    width: max-content;
+    max-width: calc(100vw - 32px);
     background: #141c63;
-    border-top: 1px solid rgba(255, 255, 255, 0.12);
-    padding: 6px 16px 12px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-top: none;
+    border-radius: 0 0 10px 10px;
+    box-shadow: 0 12px 24px rgba(13, 22, 66, 0.35);
+    padding: 4px 0;
+    z-index: 120;
   }
 
   .subnav-mobile-drawer a {
     color: #e8eaf6;
     text-decoration: none;
-    font-size: 0.9rem;
+    font-size: 0.88rem;
     font-weight: 600;
-    padding: 11px 6px;
+    padding: 10px 16px;
+    white-space: nowrap;
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   }
 
@@ -1901,5 +1911,65 @@
 
   .portal-access-menu {
     width: min(245px, calc(100vw - 24px));
+  }
+}
+
+@media (max-width: 640px) {
+  .timetable-meta-bar {
+    gap: 8px 14px;
+    font-size: 0.8rem;
+    padding: 12px 14px;
+  }
+
+  .timetable-turnout-strip {
+    padding: 9px 14px;
+    font-size: 0.8rem;
+  }
+
+  .timetable-container .table-responsive {
+    overflow-x: hidden;
+  }
+
+  .timetable-table {
+    table-layout: fixed;
+    font-size: 0.75rem;
+  }
+
+  .timetable-table th {
+    padding: 9px 7px;
+    font-size: 0.75rem;
+    white-space: normal;
+    line-height: 1.25;
+  }
+
+  .timetable-table td {
+    padding: 9px 7px;
+    line-height: 1.38;
+    overflow-wrap: break-word;
+  }
+
+  .timetable-table th:nth-child(1),
+  .timetable-table td:nth-child(1) {
+    width: 24%;
+  }
+
+  .timetable-table th:nth-child(2),
+  .timetable-table td:nth-child(2) {
+    width: 31%;
+  }
+
+  .timetable-table th:nth-child(3),
+  .timetable-table td:nth-child(3) {
+    width: 45%;
+  }
+
+  .timetable-time-cell {
+    white-space: normal;
+    font-size: 0.72rem;
+  }
+
+  .timetable-focus-cell {
+    font-size: 0.73rem;
+    line-height: 1.38;
   }
 }
