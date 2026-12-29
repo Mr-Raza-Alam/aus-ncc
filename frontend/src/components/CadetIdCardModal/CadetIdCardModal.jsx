@@ -6,14 +6,26 @@ export default function CadetIdCardModal({ user, onClose }) {
 
   const name = user?.name || 'Cadet';
   const rank = user?.rank || 'Cadet';
-  const regimentalNo = (user?.regimentalNo || 'AS2024SDA100201').replace(/\//g, '');
-  const department = user?.department || 'Undergraduate Department';
+  const regimentalNo = (user?.regimentalNo || '—').replace(/\//g, '');
+  const department = user?.department || '—';
   const gender = user?.gender || (user?.unit === '62AB' ? 'SW' : 'SD');
   const wingLabel = gender === 'SW' ? 'Senior Wing (SW)' : 'Senior Division (SD)';
-  const bloodGroup = user?.bloodGroup || 'B+';
+  const bloodGroup = user?.bloodGroup || '—';
   const unit = user?.unit === '62AB' ? '62 Assam Bn NCC' : '3 Assam Bn NCC';
-  const batch = user?.tenureBatch || '2024–2027';
-  const phone = user?.phone || '+91 98765 43210';
+  const batch = user?.tenureBatch || '—';
+  const phone = user?.emergencyContact?.phone || user?.phone || '—';
+  const isAlumni = user?.status === 'alumni' || String(user?.year ?? '').toLowerCase() === 'alumni';
+  const yearLabel =
+    String(user?.year ?? '') === '1'
+      ? '1st Year'
+      : String(user?.year ?? '') === '2'
+        ? '2nd Year'
+        : String(user?.year ?? '') === '3'
+          ? '3rd Year'
+          : isAlumni
+            ? 'Alumni'
+            : '—';
+  const statusLabel = isAlumni ? 'NCC Alumni' : 'Active Enrolled Cadet';
 
   const getInitials = (n) => {
     if (!n) return 'CD';
@@ -75,8 +87,8 @@ export default function CadetIdCardModal({ user, onClose }) {
                     <span className="cdt-val bold-name">{name.toUpperCase()}</span>
                   </div>
                   <div className="cdt-detail-row">
-                    <span className="cdt-lbl">RANK:</span>
-                    <span className="cdt-val gold-accent">{rank}</span>
+                    <span className="cdt-lbl">YEAR:</span>
+                    <span className="cdt-val gold-accent">{yearLabel}</span>
                   </div>
                   <div className="cdt-detail-row">
                     <span className="cdt-lbl">WING:</span>
@@ -110,7 +122,7 @@ export default function CadetIdCardModal({ user, onClose }) {
               </div>
 
               <div className="cdt-back-header">
-                <span className="cdt-back-watermark-title">CADRE VALIDATION &amp; DIRECTORY METADATA</span>
+                <span className="cdt-back-watermark-title">OFFICIAL ENROLLMENT &amp; UNIT DETAILS</span>
               </div>
 
               <div className="cdt-back-body">
@@ -133,14 +145,17 @@ export default function CadetIdCardModal({ user, onClose }) {
                   </div>
                   <div className="back-item full-width">
                     <span className="back-lbl">CADET STATUS</span>
-                    <span className="back-val status-val">Active Enrolled Cadre &bull; Verified Central Directory</span>
+                    <span className="back-val status-val">{statusLabel}</span>
                   </div>
                 </div>
 
                 <div className="cdt-back-signature-area">
                   <div className="signature-box">
-                    <span className="sig-line">Care Taker Officer</span>
-                    <span className="sig-title">AUS-NCC Department</span>
+                    <div className="sig-image-slot" aria-label="CTO Signature Space" />
+                    <div className="sig-rule">
+                      <span className="sig-line">Care Taker Officer</span>
+                      <span className="sig-title">{unit}</span>
+                    </div>
                   </div>
                 </div>
               </div>
