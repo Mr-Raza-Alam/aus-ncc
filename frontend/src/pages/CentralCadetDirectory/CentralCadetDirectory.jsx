@@ -414,7 +414,9 @@ export default function CentralCadetDirectory() {
                 <option value="JUO">JUO</option>
                 <option value="CSM">CSM</option>
                 <option value="CQMS">CQMS</option>
-                <option value="Sergeant">Sergeant</option>
+                <option value="SGT">SGT</option>
+                <option value="CPL">CPL</option>
+                <option value="LCPL">LCPL</option>
                 <option value="Cadet">Cadet</option>
               </select>
 

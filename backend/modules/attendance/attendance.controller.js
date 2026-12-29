@@ -54,7 +54,14 @@ async function getRoster(req, res) {
     const query = { unit: targetUnit };
     if (status && status !== 'all') query.status = status;
     if (year && year !== 'all') query.year = isNaN(Number(year)) ? year : Number(year);
-    if (rank && rank !== 'all') query.rank = rank;
+    if (rank && rank !== 'all') {
+      const rankAliases = {
+        SGT: ['SGT', 'Sergeant'],
+        CPL: ['CPL', 'Corporal'],
+        LCPL: ['LCPL', 'Lance Corporal'],
+      };
+      query.rank = rankAliases[rank] ? { $in: rankAliases[rank] } : rank;
+    }
     if (search) {
       query.$or = [
         { name: new RegExp(search, 'i') },

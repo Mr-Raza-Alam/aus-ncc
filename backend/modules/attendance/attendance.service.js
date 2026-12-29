@@ -89,7 +89,28 @@ async function getOrCreateSettings(unit) {
 }
 
 // ── 2. Roster Batch CSV Import (Slot-Enforced) ───────────────────────
-const ALLOWED_RANKS = ['SUO', 'JUO', 'CSM', 'CQMS', 'Sergeant', 'Cadet'];
+const ALLOWED_RANKS = ['SUO', 'JUO', 'CSM', 'CQMS', 'SGT', 'CPL', 'LCPL', 'Cadet'];
+
+function normalizeRank(rawRank) {
+  const cleaned = String(rawRank || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const map = {
+    suo: 'SUO',
+    juo: 'JUO',
+    csm: 'CSM',
+    cqms: 'CQMS',
+    sgt: 'SGT',
+    sergeant: 'SGT',
+    cpl: 'CPL',
+    corporal: 'CPL',
+    lcpl: 'LCPL',
+    'l/cpl': 'LCPL',
+    'lance corporal': 'LCPL',
+    lancecorporal: 'LCPL',
+    cadet: 'Cadet',
+    cdt: 'Cadet',
+  };
+  return map[cleaned] || 'Cadet';
+}
 
 function parseDOB(raw) {
   if (!raw) return null;
@@ -209,11 +230,8 @@ async function validateAndImportRosterCSV({
       }
     }
 
-    // 4. Rank Validation
-    let rank = (row.rank || 'Cadet').trim();
-    if (!ALLOWED_RANKS.includes(rank)) {
-      rank = 'Cadet'; // Normalise invalid rank to Cadet as per spec
-    }
+    // 4. Rank Validation & Normalization (aligns with Rank Selection codes)
+    const rank = normalizeRank(row.rank);
 
     // 5. DOB Parseability
     const dobRaw = row.dob || row.date_of_birth || row.DOB || '2005-08-15';
