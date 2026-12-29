@@ -488,6 +488,7 @@ async function markAttendance(req, res) {
       message: err.message,
       distance: err.distance,
       allowedRadius: err.allowedRadius,
+      accuracy: err.accuracy,
     });
   }
 }

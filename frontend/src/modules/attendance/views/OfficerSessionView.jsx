@@ -261,7 +261,7 @@ export default function OfficerSessionView() {
         setOpenError(`Could not fetch device GPS: ${err.message}`);
         setLocating(false);
       },
-      { enableHighAccuracy: true, timeout: 10000 }
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
     );
   };
 
@@ -329,7 +329,7 @@ export default function OfficerSessionView() {
         setConfigError(`GPS Error: ${err.message}. You can enter coordinates manually.`);
         setLocating(false);
       },
-      { enableHighAccuracy: true, timeout: 10000 }
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
     );
   };
 
@@ -622,7 +622,7 @@ export default function OfficerSessionView() {
             lat={previewLat}
             lng={previewLng}
             radiusMeters={previewRadius}
-            height={190}
+            height={260}
             readOnly
           />
         </div>
@@ -1028,7 +1028,7 @@ export default function OfficerSessionView() {
             lat={configDraft.defaultVenueLat}
             lng={configDraft.defaultVenueLng}
             radiusMeters={configDraft.geofenceRadiusMeters}
-            height={230}
+            height={360}
             onChange={(nextLat, nextLng) => {
               setGpsAccuracyMeters(null);
               setConfigDraft((prev) => ({
@@ -1037,12 +1037,18 @@ export default function OfficerSessionView() {
                 defaultVenueLng: String(nextLng),
               }));
             }}
+            onPlaceSelect={(placeName) => {
+              setConfigDraft((prev) => ({
+                ...prev,
+                defaultVenueName: placeName,
+              }));
+            }}
           />
           {gpsAccuracyMeters !== null && (
-            <p className={`live-gps-acc ${gpsAccuracyMeters > 60 ? 'warn' : 'ok'}`}>
+            <p className={`live-gps-acc ${gpsAccuracyMeters > 40 ? 'warn' : 'ok'}`}>
               GPS accuracy: ±{gpsAccuracyMeters} m
-              {gpsAccuracyMeters > 60
-                ? ' (Weak indoor/Wi-Fi fix — step outside or use a 100–150 m range.)'
+              {gpsAccuracyMeters > 40
+                ? ' (Weak indoor/Wi-Fi fix — step outside toward open sky or drag the pin onto the exact ground.)'
                 : ' (Good outdoor lock.)'}
             </p>
           )}

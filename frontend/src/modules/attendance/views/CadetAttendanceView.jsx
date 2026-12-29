@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import api from '../../../shared/api/axios';
 import Loader from '../../../components/Loader/Loader';
 import Pagination from '../../../components/Pagination/Pagination';
@@ -6,18 +6,50 @@ import { formatDateIST, formatTimeIST } from '../../../shared/utils/dateTime';
 import './CadetAttendanceView.css';
 
 const HISTORY_PAGE_SIZE = 10;
+const GPS_LOCK_MS = 8000;
+const GPS_EARLY_LOCK_ACCURACY_M = 25;
+const GPS_MAX_ACCEPTED_ACCURACY_M = 200;
+
+function calcDistanceMeters(lat1, lng1, lat2, lng2) {
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const R = 6371000;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
 
 export default function CadetAttendanceView() {
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState(null);
   const [activeSession, setActiveSession] = useState(null);
   const [marking, setMarking] = useState(false);
+  const [gpsStatus, setGpsStatus] = useState(null);
   const [markResult, setMarkResult] = useState(null);
   const [markError, setMarkError] = useState(null);
   const [historyPage, setHistoryPage] = useState(1);
   const [showAllHistory, setShowAllHistory] = useState(false);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [clearingHistory, setClearingHistory] = useState(false);
+  const watchIdRef = useRef(null);
+  const lockTimerRef = useRef(null);
+
+  const stopGpsWatch = useCallback(() => {
+    if (watchIdRef.current !== null && navigator.geolocation) {
+      navigator.geolocation.clearWatch(watchIdRef.current);
+      watchIdRef.current = null;
+    }
+    if (lockTimerRef.current) {
+      clearTimeout(lockTimerRef.current);
+      lockTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => stopGpsWatch();
+  }, [stopGpsWatch]);
 
   const fetchAttendanceData = useCallback(async (includeAll = showAllHistory) => {
     try {
@@ -81,40 +113,126 @@ export default function CadetAttendanceView() {
   const hiddenCount = data?.hiddenHistoryCount || 0;
 
   const handleMarkAttendance = () => {
+    stopGpsWatch();
     setMarking(true);
+    setGpsStatus('Locking GPS signal…');
     setMarkResult(null);
     setMarkError(null);
 
     if (!navigator.geolocation) {
       setMarkError('Geolocation is not supported by your browser.');
+      setGpsStatus(null);
       setMarking(false);
       return;
     }
 
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        try {
-          const res = await api.post('/api/attendance/mark', {
-            coords: {
-              lat: pos.coords.latitude,
-              lng: pos.coords.longitude,
-              accuracy: pos.coords.accuracy,
-            },
-          });
-          setMarkResult(res.data);
-          fetchAttendanceData();
-        } catch (err) {
-          setMarkError(err.response?.data?.message || err.message || 'Attendance verification failed.');
-        } finally {
-          setMarking(false);
+    const venueLat = Number(activeSession?.venue?.lat);
+    const venueLng = Number(activeSession?.venue?.lng);
+    const hasVenueCoords = Number.isFinite(venueLat) && Number.isFinite(venueLng);
+
+    let bestPos = null;
+    let submitted = false;
+
+    const getLiveDistanceText = (coords) => {
+      if (!hasVenueCoords) return '';
+      const dist = Math.round(
+        calcDistanceMeters(coords.latitude, coords.longitude, venueLat, venueLng)
+      );
+      return ` • ${dist} m from ground`;
+    };
+
+    const finalizeWithBest = async () => {
+      if (submitted) return;
+      submitted = true;
+      stopGpsWatch();
+
+      if (!bestPos) {
+        setGpsStatus(null);
+        setMarkError('Could not get a GPS fix. Step into open sky, enable High Accuracy location, and try again.');
+        setMarking(false);
+        return;
+      }
+
+      const acc = Math.round(bestPos.coords.accuracy || 0);
+      if (acc > GPS_MAX_ACCEPTED_ACCURACY_M) {
+        setGpsStatus(null);
+        setMarkError(
+          `GPS signal is too weak (±${acc} m). Please step toward open sky and retry, or ask your Admin to mark you manually.`
+        );
+        setMarking(false);
+        return;
+      }
+
+      setGpsStatus(`Submitting (±${acc} m${getLiveDistanceText(bestPos.coords)})…`);
+      try {
+        const res = await api.post('/api/attendance/mark', {
+          coords: {
+            lat: bestPos.coords.latitude,
+            lng: bestPos.coords.longitude,
+            accuracy: bestPos.coords.accuracy,
+          },
+        });
+        setMarkResult(res.data);
+        setGpsStatus(null);
+        fetchAttendanceData();
+      } catch (err) {
+        const baseMsg = err.response?.data?.message || err.message || 'Attendance verification failed.';
+        const guide =
+          acc > 100 && !baseMsg.toLowerCase().includes('open sky')
+            ? ` (GPS ±${acc} m — step toward open sky and retry.)`
+            : '';
+        setGpsStatus(null);
+        setMarkError(`${baseMsg}${guide}`);
+      } finally {
+        setMarking(false);
+      }
+    };
+
+    lockTimerRef.current = setTimeout(() => {
+      finalizeWithBest();
+    }, GPS_LOCK_MS);
+
+    watchIdRef.current = navigator.geolocation.watchPosition(
+      (pos) => {
+        if (submitted) return;
+        const acc = Math.round(pos.coords.accuracy || 0);
+        if (!bestPos || (pos.coords.accuracy || Infinity) < (bestPos.coords.accuracy || Infinity)) {
+          bestPos = pos;
+        }
+        const bestAcc = Math.round(bestPos.coords.accuracy || 0);
+        setGpsStatus(
+          `Refining GPS… ±${bestAcc} m${getLiveDistanceText(bestPos.coords)}` +
+            (bestAcc > 100 ? ' (step toward open sky for a sharper fix)' : '')
+        );
+
+        if (acc > 0 && acc <= GPS_EARLY_LOCK_ACCURACY_M) {
+          finalizeWithBest();
         }
       },
       (err) => {
-        let msg = 'Failed to acquire GPS location.';
-        if (err.code === 1) msg = 'Location permission denied. Please allow GPS access.';
-        else if (err.code === 2) msg = 'Location unavailable. Ensure GPS is turned on.';
-        else if (err.code === 3) msg = 'Location request timed out. Please try again.';
-        setMarkError(msg);
+        if (submitted) return;
+        if (err.code === 1) {
+          submitted = true;
+          stopGpsWatch();
+          setGpsStatus(null);
+          setMarkError('Location permission denied. Please allow GPS access and try again.');
+          setMarking(false);
+          return;
+        }
+        if (bestPos) {
+          finalizeWithBest();
+          return;
+        }
+        submitted = true;
+        stopGpsWatch();
+        setGpsStatus(null);
+        if (err.code === 2) {
+          setMarkError('Location unavailable. Ensure device GPS is turned on and try again.');
+        } else if (err.code === 3) {
+          setMarkError('Location request timed out. Step toward open sky and try again.');
+        } else {
+          setMarkError('Failed to acquire GPS location. Please try again.');
+        }
         setMarking(false);
       },
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
@@ -193,9 +311,12 @@ export default function CadetAttendanceView() {
         </div>
       </div>
 
+      {gpsStatus && <div className="ca-alert info">{gpsStatus}</div>}
+
       {markResult && (
         <div className="ca-alert ok">
-          Attendance marked present ({markResult.distanceMeters ?? markResult.data?.distanceMeters ?? 0} m from ground).
+          Attendance marked present ({markResult.distanceMeters ?? markResult.data?.distanceMeters ?? 0} m from ground
+          {markResult.data?.accuracyMeters ? `, GPS ±${markResult.data.accuracyMeters} m` : ''}).
         </div>
       )}
 

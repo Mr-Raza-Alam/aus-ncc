@@ -615,13 +615,26 @@ async function markCadetAttendanceGeo({ user, coords }) {
   }
 
   // Validate GPS coordinates present
-  if (!coords || typeof coords.lat !== 'number' || typeof coords.lng !== 'number') {
+  if (!coords || !Number.isFinite(coords.lat) || !Number.isFinite(coords.lng)) {
     const error = new Error('GPS location unavailable. Please enable device location.');
     error.status = 400;
     throw error;
   }
 
-  // Rule 3: Distance from venue <= radiusMeters (Haversine)
+  // Reject very weak/coarse GPS readings (> 200m accuracy) so hostel/cell-tower fixes cannot mark attendance
+  const rawAccuracy = Number(coords.accuracy);
+  const hasAccuracy = Number.isFinite(rawAccuracy) && rawAccuracy > 0;
+  if (hasAccuracy && rawAccuracy > 200) {
+    const roundedAcc = Math.round(rawAccuracy);
+    const error = new Error(
+      `GPS signal is too weak (±${roundedAcc}m accuracy). Please step toward open sky, enable High Accuracy location, and retry — or ask your Admin for manual marking.`
+    );
+    error.status = 400;
+    error.accuracy = roundedAcc;
+    throw error;
+  }
+
+  // Rule 3: Distance from venue <= radiusMeters + bounded GPS drift grace (Haversine)
   const distance = calculateHaversineDistance(
     coords.lat,
     coords.lng,
@@ -630,13 +643,21 @@ async function markCadetAttendanceGeo({ user, coords }) {
   );
 
   const allowedRadius = session.venue.radiusMeters || 100;
-  if (distance > allowedRadius) {
+  // Allow up to 35m drift grace ONLY when the device reports a reasonably sharp fix (<= 80m)
+  const driftGrace = hasAccuracy && rawAccuracy <= 80 ? Math.min(rawAccuracy, 35) : 0;
+  if (distance > allowedRadius + driftGrace) {
+    const accNote = hasAccuracy ? ` (GPS ±${Math.round(rawAccuracy)}m)` : '';
+    const guidance =
+      hasAccuracy && rawAccuracy > 80
+        ? ' Weak GPS fix — step toward open sky and retry, or ask your Admin for manual marking.'
+        : '';
     const error = new Error(
-      `Outside class area. You are ${Math.round(distance)}m away from parade venue (allowed radius: ${allowedRadius}m).`
+      `Outside class area. You are ${Math.round(distance)}m away from parade venue${accNote} (allowed radius: ${allowedRadius}m).${guidance}`
     );
     error.status = 400;
     error.distance = Math.round(distance);
     error.allowedRadius = allowedRadius;
+    error.accuracy = hasAccuracy ? Math.round(rawAccuracy) : null;
     throw error;
   }
 
@@ -653,7 +674,7 @@ async function markCadetAttendanceGeo({ user, coords }) {
       gpsCoords: {
         lat: coords.lat,
         lng: coords.lng,
-        accuracy: coords.accuracy || null,
+        accuracy: hasAccuracy ? Math.round(rawAccuracy) : null,
         distanceMeters: Math.round(distance),
       },
     },
@@ -664,6 +685,8 @@ async function markCadetAttendanceGeo({ user, coords }) {
     record,
     session,
     distanceMeters: Math.round(distance),
+    accuracyMeters: hasAccuracy ? Math.round(rawAccuracy) : null,
+    driftGraceMeters: Math.round(driftGrace),
   };
 }
 
