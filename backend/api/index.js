@@ -12,15 +12,13 @@ module.exports = async (req, res) => {
     if (isHealthCheck) {
       return res.status(200).json({
         success: false,
-        message: 'AUS-NCC API reached, but MongoDB connection failed.',
-        error: err?.message || 'Database connection error',
+        message: 'AUS-NCC API reached, but database is temporarily unavailable.',
         timestamp: new Date().toISOString(),
       });
     }
     return res.status(500).json({
       success: false,
-      message: 'Database connection failed.',
-      error: err?.message || 'Unable to connect to MongoDB',
+      message: 'Service temporarily unavailable. Please try again shortly.',
     });
   }
 

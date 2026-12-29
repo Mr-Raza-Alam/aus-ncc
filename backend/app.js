@@ -22,7 +22,29 @@ const app = express();
 app.set('etag', false);
 
 // Core middleware
-app.use(cors());
+const normalizeOrigin = (url) => String(url || '').trim().replace(/\/+$/, '');
+const allowedOrigins = new Set(
+  [
+    'https://aus-ncc-ijqq.vercel.app',
+    'http://localhost:5173',
+    'http://127.0.0.1:5173',
+    ...(process.env.FRONTEND_URL ? process.env.FRONTEND_URL.split(',') : []),
+  ]
+    .map(normalizeOrigin)
+    .filter(Boolean)
+);
+
+app.use(
+  cors({
+    origin(origin, callback) {
+      // Allow non-browser clients (health checks, mobile apps, CLI) with no Origin header
+      if (!origin || allowedOrigins.has(normalizeOrigin(origin))) {
+        return callback(null, true);
+      }
+      return callback(null, false);
+    },
+  })
+);
 app.use(helmet());
 // app.use(morgan('dev'));
 app.use(express.json({ limit: '10mb' }));

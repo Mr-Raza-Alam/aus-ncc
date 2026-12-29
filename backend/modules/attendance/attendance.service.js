@@ -156,10 +156,19 @@ async function validateAndImportRosterCSV({
     const row = records[idx];
     const rowNum = idx + 2; // Accounting for 1-based header
 
-    // 1. Regimental Number Check
-    const regimentalNo = (row.regimentalNo || row.regimental_no || row.regt_no || '').trim().toUpperCase();
+    // 1. Regimental Number Check & Normalization (strict no-slash/no-space format, e.g. AS2023SDA010586)
+    const rawRegNo = String(row.regimentalNo || row.regimental_no || row.regt_no || '').trim();
+    const regimentalNo = rawRegNo.toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (!regimentalNo) {
       rejectedRows.push({ row: rowNum, regimentalNo: '', reason: 'Regimental number is missing.' });
+      continue;
+    }
+    if (!/^[A-Z]{2}\d{4}[A-Z]{2,4}\d+$/.test(regimentalNo)) {
+      rejectedRows.push({
+        row: rowNum,
+        regimentalNo: rawRegNo,
+        reason: `Invalid regimental number format '${rawRegNo}'. Expected format like AS2023SDA010586.`,
+      });
       continue;
     }
 
@@ -177,10 +186,20 @@ async function validateAndImportRosterCSV({
     }
     const finalUnit = targetUnit || rowUnit;
 
-    // 3. Year Column vs Slot Enforce Rule
-    if (row.year !== undefined && row.year !== '') {
-      const rowYearNum = parseInt(row.year, 10);
-      if (!isNaN(rowYearNum) && rowYearNum !== slotYear) {
+    // 3. Year Column vs Slot Enforce Rule (strict 1/2/3 or 1st/2nd/3rd)
+    if (row.year !== undefined && String(row.year).trim() !== '') {
+      const rawYearStr = String(row.year).trim().toLowerCase();
+      const yearMatch = rawYearStr.match(/^(1|2|3)(st|nd|rd)?$/);
+      if (!yearMatch) {
+        rejectedRows.push({
+          row: rowNum,
+          regimentalNo,
+          reason: `Invalid year value '${row.year}'. Use 1, 2, or 3 (or 1st, 2nd, 3rd).`,
+        });
+        continue;
+      }
+      const rowYearNum = parseInt(yearMatch[1], 10);
+      if (rowYearNum !== slotYear) {
         rejectedRows.push({
           row: rowNum,
           regimentalNo,
