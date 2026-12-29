@@ -423,9 +423,6 @@ export default function CadetFieldGuideView() {
                     >
                       ← Prev
                     </button>
-                    <span className="cfg-player-count">
-                      {activeIndex + 1} / {categoryVideos.length}
-                    </span>
                     <button
                       type="button"
                       className="cfg-nav-btn"
@@ -439,14 +436,16 @@ export default function CadetFieldGuideView() {
                   </div>
                 )}
 
-                <a
-                  href={`https://www.youtube.com/watch?v=${activeVideo.videoId}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="cfg-yt-fallback"
-                >
-                  Open on YouTube →
-                </a>
+                {activeIndex === categoryVideos.length - 1 && (
+                  <a
+                    href={`https://www.youtube.com/watch?v=${activeVideo.videoId}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="cfg-yt-fallback"
+                  >
+                    Open on YouTube →
+                  </a>
+                )}
               </div>
             </div>
           )}

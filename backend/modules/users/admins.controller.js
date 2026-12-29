@@ -728,11 +728,153 @@ async function updateMyAdminProfile(req, res) {
   }
 }
 
+/**
+ * PATCH /api/users/admins/:id
+ * Lead Admin only — edits officer name, email, and (for non-Lead officers) unit & role.
+ */
+async function updateAdmin(req, res) {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ success: false, message: 'Invalid officer ID.' });
+    }
+    const officer = await Admin.findById(req.params.id);
+    if (!officer) {
+      return res.status(404).json({ success: false, message: 'Officer account not found.' });
+    }
+
+    const isLeadTarget = officer.roles?.includes('lead_admin');
+    const before = {
+      name: officer.name,
+      email: officer.email,
+      unit: officer.unit,
+      roles: officer.roles,
+    };
+
+    if (req.body?.name !== undefined) {
+      const cleanName = String(req.body.name).trim();
+      if (!cleanName) {
+        return res.status(400).json({ success: false, message: 'Officer name cannot be empty.' });
+      }
+      officer.name = cleanName;
+    }
+
+    if (req.body?.email !== undefined) {
+      const cleanEmail = String(req.body.email).trim().toLowerCase();
+      if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        return res.status(400).json({ success: false, message: 'Please enter a valid email address.' });
+      }
+      const existing = await Admin.findOne({ email: cleanEmail, _id: { $ne: officer._id } });
+      if (existing) {
+        return res.status(409).json({ success: false, message: `Email ${cleanEmail} is already assigned to another officer.` });
+      }
+      officer.email = cleanEmail;
+    }
+
+    if (!isLeadTarget) {
+      if (req.body?.unit !== undefined) {
+        if (!['3AB', '62AB'].includes(req.body.unit)) {
+          return res.status(400).json({ success: false, message: 'Unit must be 3AB or 62AB.' });
+        }
+        officer.unit = req.body.unit;
+      }
+      if (req.body?.role !== undefined) {
+        if (!['cto', 'suo'].includes(req.body.role)) {
+          return res.status(400).json({ success: false, message: 'Role must be cto or suo.' });
+        }
+        officer.roles = [req.body.role];
+        officer.designation = req.body.role === 'suo' ? 'Senior Under Officer' : 'Care Taker Officer';
+      }
+    }
+
+    await officer.save();
+
+    await logAudit({
+      action: 'UPDATE_OFFICER',
+      entity: 'Admin',
+      entityId: officer._id,
+      changedBy: req.user._id,
+      unit: officer.unit,
+      before,
+      after: {
+        name: officer.name,
+        email: officer.email,
+        unit: officer.unit,
+        roles: officer.roles,
+      },
+      ip: req.ip,
+    });
+
+    return res.status(200).json({
+      success: true,
+      data: formatOfficerDoc(officer),
+      message: `Updated officer details for ${officer.name}.`,
+    });
+  } catch (err) {
+    return res.status(err.statusCode || 500).json({ success: false, message: err.message });
+  }
+}
+
+/**
+ * DELETE /api/users/admins/:id
+ * Lead Admin only — permanently removes a non-Lead officer account (active, pending, or suspended).
+ */
+async function deleteAdmin(req, res) {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ success: false, message: 'Invalid officer ID.' });
+    }
+    const officer = await Admin.findById(req.params.id);
+    if (!officer) {
+      return res.status(404).json({ success: false, message: 'Officer account not found.' });
+    }
+    if (String(officer._id) === String(req.user._id)) {
+      return res.status(400).json({ success: false, message: 'You cannot delete your own account.' });
+    }
+    if (officer.roles?.includes('lead_admin')) {
+      return res.status(400).json({ success: false, message: 'Lead Admin accounts cannot be deleted.' });
+    }
+
+    // Clear dangling handover links on paired officer accounts
+    if (officer.handedOverFrom) {
+      await Admin.updateOne({ _id: officer.handedOverFrom }, { $set: { handedOverTo: null } });
+    }
+    if (officer.handedOverTo) {
+      await Admin.updateOne({ _id: officer.handedOverTo }, { $set: { handedOverFrom: null } });
+    }
+
+    await Admin.deleteOne({ _id: officer._id });
+
+    await logAudit({
+      action: 'DELETE_OFFICER',
+      entity: 'Admin',
+      entityId: officer._id,
+      changedBy: req.user._id,
+      unit: officer.unit,
+      metadata: {
+        deletedName: officer.name,
+        deletedEmail: officer.email,
+        deletedRole: officer.roles?.[0] || 'cto',
+        deletedStatus: officer.status,
+      },
+      ip: req.ip,
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: `Removed officer account ${officer.name} (${officer.email}).`,
+    });
+  } catch (err) {
+    return res.status(err.statusCode || 500).json({ success: false, message: err.message });
+  }
+}
+
 module.exports = {
   listAdmins,
   getMyAdminRecord,
   updateMyAdminProfile,
   createAdmin,
+  updateAdmin,
+  deleteAdmin,
   updateAdminAccess,
   updateAdminStatus,
   setHandoverPermission,

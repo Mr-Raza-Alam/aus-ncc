@@ -30,6 +30,16 @@ const adminsApi = {
     return res.data;
   },
 
+  async updateAdmin(id, payload) {
+    const res = await api.patch(`/users/admins/${id}`, payload);
+    return res.data;
+  },
+
+  async deleteAdmin(id) {
+    const res = await api.delete(`/users/admins/${id}`);
+    return res.data;
+  },
+
   async updateAccess(id, permissions) {
     const res = await api.patch(`/users/admins/${id}/access`, { permissions });
     return res.data;

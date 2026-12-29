@@ -15,6 +15,8 @@ router.patch('/admins/me/profile', authenticate, authorize('lead_admin', 'cto', 
 router.get('/admins/audit-logs', authenticate, authorize('lead_admin'), adminsCtrl.listAuditLogs);
 router.get('/admins', authenticate, authorize('lead_admin'), adminsCtrl.listAdmins);
 router.post('/admins', authenticate, authorize('lead_admin'), adminsCtrl.createAdmin);
+router.patch('/admins/:id', authenticate, authorize('lead_admin'), adminsCtrl.updateAdmin);
+router.delete('/admins/:id', authenticate, authorize('lead_admin'), adminsCtrl.deleteAdmin);
 router.patch('/admins/:id/access', authenticate, authorize('lead_admin'), adminsCtrl.updateAdminAccess);
 router.patch('/admins/:id/status', authenticate, authorize('lead_admin'), adminsCtrl.updateAdminStatus);
 router.patch('/admins/:id/handover-permission', authenticate, authorize('lead_admin'), adminsCtrl.setHandoverPermission);

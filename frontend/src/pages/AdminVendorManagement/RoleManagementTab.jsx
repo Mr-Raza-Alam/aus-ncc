@@ -19,9 +19,10 @@ export default function RoleManagementTab({ onNotice }) {
   const [unitFilter, setUnitFilter] = useState('ALL');
   const [roleFilter, setRoleFilter] = useState('ALL');
 
-  // Shared Add Officer / Handover Modal
-  const [modalMode, setModalMode] = useState(null); // null | 'add' | 'handover'
+  // Shared Add / Edit Officer / Handover Modal
+  const [modalMode, setModalMode] = useState(null); // null | 'add' | 'edit' | 'handover'
   const [handoverSource, setHandoverSource] = useState(null);
+  const [editTarget, setEditTarget] = useState(null);
   const [savingOfficer, setSavingOfficer] = useState(false);
   const [officerForm, setOfficerForm] = useState({
     name: '',
@@ -29,6 +30,10 @@ export default function RoleManagementTab({ onNotice }) {
     unit: '3AB',
     role: 'cto',
   });
+
+  // Delete Officer confirm modal
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   // Service Access Modal
   const [accessTarget, setAccessTarget] = useState(null);
@@ -78,12 +83,26 @@ export default function RoleManagementTab({ onNotice }) {
   const openAddModal = () => {
     setModalMode('add');
     setHandoverSource(null);
+    setEditTarget(null);
     setOfficerForm({ name: '', email: '', unit: '3AB', role: 'cto' });
+  };
+
+  const openEditModal = (row) => {
+    setModalMode('edit');
+    setEditTarget(row);
+    setHandoverSource(null);
+    setOfficerForm({
+      name: row.name || '',
+      email: row.email || '',
+      unit: row.unit === '62AB' ? '62AB' : '3AB',
+      role: row.primaryRole === 'suo' ? 'suo' : 'cto',
+    });
   };
 
   const openHandoverModal = (row) => {
     setModalMode('handover');
     setHandoverSource(row);
+    setEditTarget(null);
     setOfficerForm({
       name: '',
       email: '',
@@ -95,13 +114,26 @@ export default function RoleManagementTab({ onNotice }) {
   const closeOfficerModal = () => {
     setModalMode(null);
     setHandoverSource(null);
+    setEditTarget(null);
   };
 
   const handleSubmitOfficer = async (e) => {
     e.preventDefault();
     setSavingOfficer(true);
     try {
-      if (modalMode === 'handover' && handoverSource) {
+      if (modalMode === 'edit' && editTarget) {
+        const isLeadEdit = editTarget.primaryRole === 'lead_admin';
+        const payload = isLeadEdit
+          ? { name: officerForm.name.trim(), email: officerForm.email.trim() }
+          : {
+              name: officerForm.name.trim(),
+              email: officerForm.email.trim(),
+              unit: officerForm.unit,
+              role: officerForm.role,
+            };
+        const res = await adminsApi.updateAdmin(editTarget._id, payload);
+        onNotice?.('success', res.message || 'Officer updated.');
+      } else if (modalMode === 'handover' && handoverSource) {
         const res = await adminsApi.submitHandover(handoverSource._id, {
           name: officerForm.name.trim(),
           email: officerForm.email.trim(),
@@ -123,6 +155,21 @@ export default function RoleManagementTab({ onNotice }) {
       onNotice?.('error', err?.response?.data?.message || err.message || 'Operation failed.');
     } finally {
       setSavingOfficer(false);
+    }
+  };
+
+  const handleConfirmDeleteOfficer = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      const res = await adminsApi.deleteAdmin(deleteTarget._id);
+      onNotice?.('success', res.message || 'Officer removed.');
+      setDeleteTarget(null);
+      loadData();
+    } catch (err) {
+      onNotice?.('error', err?.response?.data?.message || err.message || 'Could not remove officer.');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -350,7 +397,21 @@ export default function RoleManagementTab({ onNotice }) {
                       <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                         {isLeadAdmin ? (
                           isLeadRow || isSelf ? (
-                            <span className="role-muted-note">Protected</span>
+                            <div className="role-action-group">
+                              <button
+                                type="button"
+                                className="role-icon-btn edit"
+                                title="Edit Name & Email"
+                                aria-label={`Edit ${row.name}`}
+                                onClick={() => openEditModal(row)}
+                              >
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                  <path d="M12 20h9" />
+                                  <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z" />
+                                </svg>
+                              </button>
+                              <span className="role-muted-note">Protected</span>
+                            </div>
                           ) : (
                             <div className="role-action-group">
                               {isPendingIncoming ? (
@@ -410,6 +471,35 @@ export default function RoleManagementTab({ onNotice }) {
                                   </button>
                                 </>
                               )}
+                              <button
+                                type="button"
+                                className="role-icon-btn edit"
+                                title="Edit Officer"
+                                aria-label={`Edit ${row.name}`}
+                                disabled={busy}
+                                onClick={() => openEditModal(row)}
+                              >
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                  <path d="M12 20h9" />
+                                  <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z" />
+                                </svg>
+                              </button>
+                              <button
+                                type="button"
+                                className="role-icon-btn delete"
+                                title="Remove Officer"
+                                aria-label={`Remove ${row.name}`}
+                                disabled={busy}
+                                onClick={() => setDeleteTarget(row)}
+                              >
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                  <polyline points="3 6 5 6 21 6" />
+                                  <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                                  <path d="M10 11v6" />
+                                  <path d="M14 11v6" />
+                                  <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+                                </svg>
+                              </button>
                             </div>
                           )
                         ) : hasPendingOutgoing ? (
@@ -464,7 +554,13 @@ export default function RoleManagementTab({ onNotice }) {
         <div className="modal-backdrop" onClick={closeOfficerModal}>
           <div className="modal-dialog-card" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
-              <h3>{modalMode === 'handover' ? 'Handover Appointment' : 'Add Officer'}</h3>
+              <h3>
+                {modalMode === 'handover'
+                  ? 'Handover Appointment'
+                  : modalMode === 'edit'
+                  ? 'Edit Officer'
+                  : 'Add Officer'}
+              </h3>
               <button type="button" className="btn-modal-close" onClick={closeOfficerModal}>✕</button>
             </div>
             <form onSubmit={handleSubmitOfficer} className="modal-form">
@@ -496,10 +592,15 @@ export default function RoleManagementTab({ onNotice }) {
               </div>
               <div className="role-form-grid-2">
                 <div className="form-group">
-                  <label>Unit * {modalMode === 'handover' && <span className="role-lock-tag">(Locked)</span>}</label>
+                  <label>
+                    Unit *{' '}
+                    {(modalMode === 'handover' || (modalMode === 'edit' && editTarget?.primaryRole === 'lead_admin')) && (
+                      <span className="role-lock-tag">(Locked)</span>
+                    )}
+                  </label>
                   <select
                     value={officerForm.unit}
-                    disabled={modalMode === 'handover'}
+                    disabled={modalMode === 'handover' || (modalMode === 'edit' && editTarget?.primaryRole === 'lead_admin')}
                     onChange={(e) => setOfficerForm({ ...officerForm, unit: e.target.value })}
                   >
                     <option value="3AB">3 Assam Bn (3AB)</option>
@@ -507,10 +608,15 @@ export default function RoleManagementTab({ onNotice }) {
                   </select>
                 </div>
                 <div className="form-group">
-                  <label>Role * {modalMode === 'handover' && <span className="role-lock-tag">(Locked)</span>}</label>
+                  <label>
+                    Role *{' '}
+                    {(modalMode === 'handover' || (modalMode === 'edit' && editTarget?.primaryRole === 'lead_admin')) && (
+                      <span className="role-lock-tag">(Locked)</span>
+                    )}
+                  </label>
                   <select
                     value={officerForm.role}
-                    disabled={modalMode === 'handover'}
+                    disabled={modalMode === 'handover' || (modalMode === 'edit' && editTarget?.primaryRole === 'lead_admin')}
                     onChange={(e) => setOfficerForm({ ...officerForm, role: e.target.value })}
                   >
                     <option value="cto">CTO</option>
@@ -519,7 +625,9 @@ export default function RoleManagementTab({ onNotice }) {
                 </div>
               </div>
               <p className="form-hint-note">
-                {modalMode === 'handover'
+                {modalMode === 'edit'
+                  ? 'Changes save immediately without resetting the officer password. Use Resend Invite if they need a new temporary password.'
+                  : modalMode === 'handover'
                   ? 'A random 10-character temporary password is emailed to the incoming officer and a receipt is sent to Lead Admin. Your account stays active until they sign in.'
                   : 'A random 10-character temporary password will be emailed via the SPOC sender. Use Access in the table row afterwards to adjust services.'}
               </p>
@@ -527,7 +635,9 @@ export default function RoleManagementTab({ onNotice }) {
                 <button type="button" className="btn btn-secondary" onClick={closeOfficerModal}>Cancel</button>
                 <button type="submit" className="btn btn-primary" disabled={savingOfficer}>
                   {savingOfficer
-                    ? 'Sending…'
+                    ? modalMode === 'edit' ? 'Saving…' : 'Sending…'
+                    : modalMode === 'edit'
+                    ? 'Save Changes'
                     : modalMode === 'handover'
                     ? 'Send Handover Invite'
                     : 'Create & Send Invite'}
@@ -626,6 +736,35 @@ export default function RoleManagementTab({ onNotice }) {
                 onClick={handleConfirmCancelHandover}
               >
                 {cancelling ? 'Cancelling…' : 'Cancel Handover'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Confirm Remove Officer */}
+      {deleteTarget && (
+        <div className="modal-backdrop" onClick={() => setDeleteTarget(null)}>
+          <div className="modal-dialog-card" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>Remove Officer Account</h3>
+              <button type="button" className="btn-modal-close" onClick={() => setDeleteTarget(null)}>✕</button>
+            </div>
+            <div className="role-confirm-body">
+              Permanently remove <strong>{deleteTarget.name}</strong> (<code>{deleteTarget.email}</code> · {deleteTarget.unit} · {ROLE_LABEL[deleteTarget.primaryRole] || 'CTO'})?
+              This action cannot be undone, though the action will be recorded in the Activity Log.
+            </div>
+            <div className="role-modal-footer role-modal-footer-padded">
+              <button type="button" className="btn btn-secondary" disabled={deleting} onClick={() => setDeleteTarget(null)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="role-btn-danger-solid"
+                disabled={deleting}
+                onClick={handleConfirmDeleteOfficer}
+              >
+                {deleting ? 'Removing…' : 'Remove Officer'}
               </button>
             </div>
           </div>
