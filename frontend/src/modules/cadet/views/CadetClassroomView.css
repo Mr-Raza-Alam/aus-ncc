@@ -338,6 +338,31 @@
   justify-content: flex-end;
 }
 
+@media (max-width: 640px) {
+  .ccls-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+    background: #f1f5f9;
+    padding: 4px;
+    border-radius: 10px;
+    border-bottom: none;
+  }
+  .ccls-tab {
+    padding: 8px 4px;
+    font-size: 0.78rem;
+    border: none;
+    background: transparent;
+    border-radius: 7px;
+    text-align: center;
+    white-space: nowrap;
+  }
+  .ccls-tab.active {
+    background: #1a237e;
+    color: #ffc107;
+  }
+}
+
 @media (max-width: 560px) {
   .ccls-subject-select {
     min-width: 0;

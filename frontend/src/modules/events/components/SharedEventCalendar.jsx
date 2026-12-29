@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import { eventsApi } from '../services/eventsApi';
 import { formatDateIST, getTodayISTIso } from '../../../shared/utils/dateTime';
+import './SharedEventCalendar.css';
 
 export const EVENT_CATEGORIES = [
   { key: 'CEREMONIAL', label: 'National Days', bg: '#fee2e2', text: '#991b1b', dot: '#ef4444' },
@@ -347,19 +348,28 @@ export default function SharedEventCalendar({
       </div>
 
       {/* Weekday Names Header */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 6, marginBottom: 8, textAlign: 'center' }}>
-        {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d, i) => (
-          <div key={d} style={{ fontSize: '0.78rem', fontWeight: 700, color: i === 0 ? '#b91c1c' : '#475569' }}>
-            {d}
+      <div className="sec-weekdays">
+        {[
+          { full: 'Sun', short: 'S' },
+          { full: 'Mon', short: 'M' },
+          { full: 'Tue', short: 'T' },
+          { full: 'Wed', short: 'W' },
+          { full: 'Thu', short: 'T' },
+          { full: 'Fri', short: 'F' },
+          { full: 'Sat', short: 'S' },
+        ].map((d, i) => (
+          <div key={d.full} className={`sec-wd-label${i === 0 ? ' sun' : ''}`}>
+            <span className="sec-wd-full">{d.full}</span>
+            <span className="sec-wd-short">{d.short}</span>
           </div>
         ))}
       </div>
 
       {/* Month Days Grid */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 6 }}>
+      <div className="sec-grid">
         {dayGrid.map((cell, idx) => {
           if (!cell) {
-            return <div key={`empty-${idx}`} style={{ minHeight: 75, background: '#f8fafc', borderRadius: 6, opacity: 0.5 }} />;
+            return <div key={`empty-${idx}`} className="sec-day-empty" />;
           }
 
           const hasEvents = cell.items.length > 0;
@@ -368,26 +378,32 @@ export default function SharedEventCalendar({
           const isHighlighted = highlightedDate === cell.dateStr;
           const isClickable = hasEvents || hasPlanned;
 
+          const cellClasses = [
+            'sec-day-cell',
+            isClickable ? 'has-activity' : '',
+            isToday ? 'is-today' : '',
+            isHighlighted ? 'is-highlighted' : '',
+          ]
+            .filter(Boolean)
+            .join(' ');
+
+          const dotEntries = [
+            ...cell.items.map((item) => ({
+              key: `ev-${item.id}`,
+              color: (CATEGORY_COLORS[item.category || item.itemType] || CATEGORY_COLORS.CEREMONIAL).dot,
+              planned: false,
+            })),
+            ...cell.plannedCatalog.map((entry) => ({
+              key: `pl-${entry._id || entry.key}`,
+              color: (CATEGORY_COLORS[entry.category] || CATEGORY_COLORS.CEREMONIAL).dot,
+              planned: true,
+            })),
+          ].slice(0, 3);
+
           return (
             <div
               key={cell.dateStr}
-              style={{
-                minHeight: 80,
-                background: isHighlighted || isToday ? '#eff6ff' : '#ffffff',
-                border: isHighlighted || isToday
-                  ? '2px solid #2563eb'
-                  : hasEvents || hasPlanned
-                  ? '1.5px solid #cbd5e1'
-                  : '1px solid #f1f5f9',
-                boxShadow: isHighlighted ? '0 0 0 3px rgba(37, 99, 235, 0.25)' : 'none',
-                borderRadius: 6,
-                padding: '6px 8px',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 4,
-                cursor: isClickable ? 'pointer' : 'default',
-                transition: 'all 0.15s ease',
-              }}
+              className={cellClasses}
               onClick={isClickable ? () => handleDayClick(cell) : undefined}
               title={
                 hasEvents
@@ -397,76 +413,66 @@ export default function SharedEventCalendar({
                   : undefined
               }
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span
-                  style={{
-                    fontSize: '0.78rem',
-                    fontWeight: isHighlighted || isToday ? 800 : 600,
-                    color: isHighlighted || isToday ? '#1d4ed8' : '#334155',
-                  }}
-                >
-                  {cell.day}
-                </span>
+              <div className="sec-day-head">
+                <span className="sec-day-num">{cell.day}</span>
                 {isHighlighted ? (
-                  <span style={{ fontSize: '0.6rem', fontWeight: 700, background: '#2563eb', color: '#fff', padding: '1px 5px', borderRadius: 3 }}>
-                    JUMPED
-                  </span>
+                  <span className="sec-day-badge">JUMPED</span>
                 ) : isToday ? (
-                  <span style={{ fontSize: '0.6rem', fontWeight: 700, background: '#2563eb', color: '#fff', padding: '1px 4px', borderRadius: 3 }}>
-                    TODAY
-                  </span>
+                  <span className="sec-day-badge">TODAY</span>
                 ) : null}
               </div>
 
-              {/* Published / Active Scheduled Events */}
-              {cell.items.map((item) => {
-                const badge = CATEGORY_COLORS[item.category || item.itemType] || CATEGORY_COLORS.CEREMONIAL;
-                return (
-                  <div
-                    key={item.id}
-                    title={`${item.title} (${item.venue || 'AUS Campus'})`}
-                    style={{
-                      background: badge.bg,
-                      color: badge.text,
-                      fontSize: '0.68rem',
-                      fontWeight: 600,
-                      padding: '2px 5px',
-                      borderRadius: 3,
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap',
-                      borderLeft: `3px solid ${badge.dot}`,
-                    }}
-                  >
-                    {item.title}
-                  </div>
-                );
-              })}
+              {/* Desktop Event Title Pills */}
+              <div className="sec-event-pills">
+                {cell.items.map((item) => {
+                  const badge = CATEGORY_COLORS[item.category || item.itemType] || CATEGORY_COLORS.CEREMONIAL;
+                  return (
+                    <div
+                      key={item.id}
+                      title={`${item.title} (${item.venue || 'AUS Campus'})`}
+                      className="sec-event-pill"
+                      style={{
+                        background: badge.bg,
+                        color: badge.text,
+                        borderLeft: `3px solid ${badge.dot}`,
+                      }}
+                    >
+                      {item.title}
+                    </div>
+                  );
+                })}
 
-              {/* Listed Events from Event Settings (shown directly in category color) */}
-              {cell.plannedCatalog.map((entry) => {
-                const badge = CATEGORY_COLORS[entry.category] || CATEGORY_COLORS.CEREMONIAL;
-                return (
-                  <div
-                    key={entry._id || entry.key}
-                    title={`${entry.title} — Schedule Coming Soon`}
-                    style={{
-                      background: badge.bg,
-                      color: badge.text,
-                      border: `1px dashed ${badge.dot}`,
-                      fontSize: '0.66rem',
-                      fontWeight: 600,
-                      padding: '2px 5px',
-                      borderRadius: 3,
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap',
-                    }}
-                  >
-                    {entry.title}
-                  </div>
-                );
-              })}
+                {cell.plannedCatalog.map((entry) => {
+                  const badge = CATEGORY_COLORS[entry.category] || CATEGORY_COLORS.CEREMONIAL;
+                  return (
+                    <div
+                      key={entry._id || entry.key}
+                      title={`${entry.title} — Schedule Coming Soon`}
+                      className="sec-event-pill"
+                      style={{
+                        background: badge.bg,
+                        color: badge.text,
+                        border: `1px dashed ${badge.dot}`,
+                      }}
+                    >
+                      {entry.title}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Mobile Compact Event Dots */}
+              {dotEntries.length > 0 && (
+                <div className="sec-event-dots" aria-hidden="true">
+                  {dotEntries.map((d) => (
+                    <span
+                      key={d.key}
+                      className={`sec-dot${d.planned ? ' planned' : ''}`}
+                      style={d.planned ? { borderColor: d.color } : { background: d.color }}
+                    />
+                  ))}
+                </div>
+              )}
             </div>
           );
         })}

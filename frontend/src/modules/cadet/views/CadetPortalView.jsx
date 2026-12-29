@@ -138,7 +138,18 @@ export default function CadetPortalView() {
     return () => window.removeEventListener('keydown', onKey);
   }, [moreOpen]);
 
-  // Mobile bottom navigation tabs (4 primary + right-corner More menu for remaining 3)
+  // Mobile bottom navigation tabs (4 primary + right-corner More menu).
+  // Slot 4 dynamically swaps to show whichever More tab is active (keeps 5 consistent slots total).
+  const SLOT4_POOL = [
+    { key: 'noticeboard', label: 'Notices', barLabel: 'Notices' },
+    { key: 'nominations', label: 'Nominations', barLabel: 'Nominations' },
+    { key: 'events', label: 'Events', barLabel: 'Events' },
+    { key: 'fieldguide', label: 'Field Guide', barLabel: 'Guide' },
+  ];
+
+  const activeInPool = SLOT4_POOL.find((t) => t.key === activeTab);
+  const slot4Tab = activeInPool || SLOT4_POOL[0];
+
   const mobilePrimaryTabs = isAlumni
     ? [
         { key: 'home', label: 'Home' },
@@ -150,18 +161,14 @@ export default function CadetPortalView() {
         { key: 'home', label: 'Home' },
         { key: 'classroom', label: 'Classroom' },
         { key: 'tests', label: 'Tests' },
-        { key: 'noticeboard', label: 'Notices' },
+        slot4Tab,
       ];
 
   const mobileMoreTabs = isAlumni
     ? []
-    : [
-        { key: 'nominations', label: 'Nominations', sub: 'Camp & event participation' },
-        { key: 'events', label: 'Events', sub: 'Annual calendar & duties' },
-        { key: 'fieldguide', label: 'Field Guide', sub: 'Dress, training & videos' },
-      ];
+    : SLOT4_POOL.filter((t) => t.key !== slot4Tab.key);
 
-  const isMoreTabActive = mobileMoreTabs.some((t) => t.key === activeTab);
+  const isMoreTabActive = false;
 
   return (
     <div className={`cadet-portal-wrapper${examActive ? ' is-exam-active' : ''}`}>
@@ -310,7 +317,7 @@ export default function CadetPortalView() {
                 onClick={() => handleSelectTab(t.key)}
               >
                 <NavIcon name={t.key} />
-                <span>{t.label}</span>
+                <span>{t.barLabel || t.label}</span>
               </button>
             ))}
 
@@ -331,41 +338,23 @@ export default function CadetPortalView() {
           {moreOpen && (
             <div className="cadet-more-backdrop" onClick={() => setMoreOpen(false)}>
               <div
-                className="cadet-more-sheet"
-                role="dialog"
+                className="cadet-more-popover"
+                role="menu"
                 aria-label="More Cadet Tabs"
                 onClick={(e) => e.stopPropagation()}
               >
-                <div className="cadet-more-handle" aria-hidden="true" />
-                <div className="cadet-more-head">
-                  <span>More Sections</span>
+                {mobileMoreTabs.map((t) => (
                   <button
+                    key={t.key}
                     type="button"
-                    className="cadet-more-close"
-                    aria-label="Close menu"
-                    onClick={() => setMoreOpen(false)}
+                    role="menuitem"
+                    className={`cadet-more-item${activeTab === t.key ? ' active' : ''}`}
+                    onClick={() => handleSelectTab(t.key)}
                   >
-                    ×
+                    <NavIcon name={t.key} />
+                    <span>{t.label}</span>
                   </button>
-                </div>
-                <div className="cadet-more-list">
-                  {mobileMoreTabs.map((t) => (
-                    <button
-                      key={t.key}
-                      type="button"
-                      className={`cadet-more-item${activeTab === t.key ? ' active' : ''}`}
-                      onClick={() => handleSelectTab(t.key)}
-                    >
-                      <span className="cadet-more-icon">
-                        <NavIcon name={t.key} />
-                      </span>
-                      <span className="cadet-more-text">
-                        <strong>{t.label}</strong>
-                        <small>{t.sub}</small>
-                      </span>
-                    </button>
-                  ))}
-                </div>
+                ))}
               </div>
             </div>
           )}

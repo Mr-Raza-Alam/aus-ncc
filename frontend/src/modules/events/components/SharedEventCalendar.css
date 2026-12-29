@@ -1,0 +1,202 @@
+.sec-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+  margin-bottom: 8px;
+  text-align: center;
+}
+
+.sec-wd-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #475569;
+}
+
+.sec-wd-label.sun {
+  color: #b91c1c;
+}
+
+.sec-wd-short {
+  display: none;
+}
+
+.sec-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+}
+
+.sec-day-empty {
+  min-height: 75px;
+  background: #f8fafc;
+  border-radius: 6px;
+  opacity: 0.5;
+}
+
+.sec-day-cell {
+  min-height: 80px;
+  min-width: 0;
+  background: #ffffff;
+  border: 1px solid #f1f5f9;
+  border-radius: 6px;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition: all 0.15s ease;
+}
+
+.sec-day-cell.has-activity {
+  border: 1.5px solid #cbd5e1;
+  cursor: pointer;
+}
+
+.sec-day-cell.is-today {
+  background: #eff6ff;
+  border: 2px solid #2563eb;
+}
+
+.sec-day-cell.is-highlighted {
+  background: #eff6ff;
+  border: 2px solid #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.25);
+}
+
+.sec-day-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.sec-day-num {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #334155;
+}
+
+.sec-day-cell.is-today .sec-day-num,
+.sec-day-cell.is-highlighted .sec-day-num {
+  font-weight: 800;
+  color: #1d4ed8;
+}
+
+.sec-day-badge {
+  font-size: 0.6rem;
+  font-weight: 700;
+  background: #2563eb;
+  color: #ffffff;
+  padding: 1px 4px;
+  border-radius: 3px;
+}
+
+.sec-event-pills {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.sec-event-pill {
+  font-size: 0.68rem;
+  font-weight: 600;
+  padding: 2px 5px;
+  border-radius: 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sec-event-dots {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .sec-weekdays {
+    gap: 3px;
+    margin-bottom: 6px;
+  }
+
+  .sec-wd-full {
+    display: none;
+  }
+
+  .sec-wd-short {
+    display: inline;
+    font-size: 0.74rem;
+  }
+
+  .sec-grid {
+    gap: 3px;
+  }
+
+  .sec-day-empty {
+    min-height: 46px;
+  }
+
+  .sec-day-cell {
+    min-height: 48px;
+    padding: 5px 2px 4px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 3px;
+    border-radius: 8px;
+  }
+
+  .sec-day-cell.has-activity {
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
+  }
+
+  .sec-day-cell.is-today,
+  .sec-day-cell.is-highlighted {
+    background: #eff6ff;
+    border: 1.5px solid #2563eb;
+    box-shadow: none;
+  }
+
+  .sec-day-head {
+    justify-content: center;
+  }
+
+  .sec-day-num {
+    width: 24px;
+    height: 24px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 999px;
+    font-size: 0.78rem;
+  }
+
+  .sec-day-cell.is-today .sec-day-num,
+  .sec-day-cell.is-highlighted .sec-day-num {
+    background: #2563eb;
+    color: #ffffff;
+  }
+
+  .sec-day-badge,
+  .sec-event-pills {
+    display: none;
+  }
+
+  .sec-event-dots {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-height: 7px;
+    flex-wrap: nowrap;
+  }
+
+  .sec-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    flex-shrink: 0;
+  }
+
+  .sec-dot.planned {
+    background: transparent !important;
+    border: 1.5px solid;
+  }
+}
