@@ -187,25 +187,23 @@ export default function SharedEventCalendar({
   );
 
   return (
-    <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 10, padding: '20px 24px', boxShadow: '0 1px 3px rgba(0,0,0,0.03)' }}>
+    <div className="sec-card">
       {/* Calendar Header Controls */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, flexWrap: 'wrap', gap: 12 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+      <div className="sec-header">
+        <div className="sec-nav-row">
           <button
             type="button"
-            className="btn-icon"
-            style={{ padding: '6px 12px', fontSize: '0.85rem' }}
+            className="btn-icon sec-nav-btn"
             onClick={handlePrevMonth}
           >
             ◀ Prev
           </button>
-          <h2 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 700, color: 'var(--navy, #1a237e)' }}>
+          <h2 className="sec-month-title">
             📅 {monthNames[selectedMonth]} {selectedYear}
           </h2>
           <button
             type="button"
-            className="btn-icon"
-            style={{ padding: '6px 12px', fontSize: '0.85rem' }}
+            className="btn-icon sec-nav-btn"
             onClick={handleNextMonth}
           >
             Next ▶
@@ -213,137 +211,117 @@ export default function SharedEventCalendar({
         </div>
 
         {/* Category Jump Dropdowns (keeps all categories visible on the calendar) */}
-        <div className="category-dropdown-container" style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-          <span style={{ fontSize: '0.75rem', fontWeight: 600, color: '#64748b' }}>Jump to:</span>
-          {EVENT_CATEGORIES.map((category) => {
-            const cat = category.key;
-            const catItems = dropdownItemsByCategory[cat] || [];
-            const isOpen = openDropdownCategory === cat;
+        <div className="category-dropdown-container sec-jump-wrap">
+          <span className="sec-jump-label">Jump to:</span>
+          <div className="sec-jump-grid">
+            {EVENT_CATEGORIES.map((category) => {
+              const cat = category.key;
+              const catItems = dropdownItemsByCategory[cat] || [];
+              const isOpen = openDropdownCategory === cat;
 
-            return (
-              <div key={cat} style={{ position: 'relative' }}>
-                <button
-                  type="button"
-                  className={`category-pill${isOpen ? ' active' : ''}`}
-                  style={{
-                    fontSize: '0.72rem',
-                    padding: '4px 10px',
-                    borderRadius: 4,
-                    cursor: 'pointer',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 5,
-                  }}
-                  onClick={() => setOpenDropdownCategory((prev) => (prev === cat ? null : cat))}
-                >
-                  <span style={{ width: 7, height: 7, borderRadius: '50%', background: category.dot, flexShrink: 0 }} />
-                  <span>{category.label}</span>
-                  <span style={{ fontSize: '0.62rem', opacity: isOpen ? 1 : 0.65 }}>
-                    {isOpen ? '▲' : '▼'}
-                  </span>
-                </button>
-
-                {isOpen && (
-                  <div
-                    style={{
-                      position: 'absolute',
-                      top: 'calc(100% + 6px)',
-                      right: 0,
-                      background: '#ffffff',
-                      borderRadius: 8,
-                      boxShadow: '0 12px 28px -4px rgba(15, 23, 42, 0.16), 0 4px 12px -2px rgba(15, 23, 42, 0.08)',
-                      border: '1px solid #cbd5e1',
-                      width: 295,
-                      zIndex: 60,
-                      overflow: 'hidden',
-                    }}
+              return (
+                <div key={cat} className="sec-jump-item">
+                  <button
+                    type="button"
+                    className={`category-pill sec-jump-pill${isOpen ? ' active' : ''}`}
+                    onClick={() => setOpenDropdownCategory((prev) => (prev === cat ? null : cat))}
                   >
-                    <div
-                      style={{
-                        padding: '9px 12px',
-                        background: '#f8fafc',
-                        borderBottom: '1px solid #e2e8f0',
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                      }}
-                    >
-                      <span style={{ fontSize: '0.76rem', fontWeight: 700, color: '#1e293b', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                        <span style={{ width: 8, height: 8, borderRadius: '50%', background: category.dot }} />
-                        {category.label} ({catItems.length})
-                      </span>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setOpenDropdownCategory(null);
-                        }}
+                    <span className="sec-jump-dot" style={{ background: category.dot }} />
+                    <span className="sec-jump-text">{category.label}</span>
+                    <span style={{ fontSize: '0.62rem', opacity: isOpen ? 1 : 0.65 }}>
+                      {isOpen ? '▲' : '▼'}
+                    </span>
+                  </button>
+
+                  {isOpen && (
+                    <div className="sec-jump-dropdown">
+                      <div
                         style={{
-                          background: 'none',
-                          border: 'none',
-                          fontSize: '0.85rem',
-                          color: '#94a3b8',
-                          cursor: 'pointer',
-                          padding: 2,
+                          padding: '9px 12px',
+                          background: '#f8fafc',
+                          borderBottom: '1px solid #e2e8f0',
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
                         }}
                       >
-                        ✕
-                      </button>
-                    </div>
+                        <span style={{ fontSize: '0.76rem', fontWeight: 700, color: '#1e293b', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                          <span style={{ width: 8, height: 8, borderRadius: '50%', background: category.dot }} />
+                          {category.label} ({catItems.length})
+                        </span>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setOpenDropdownCategory(null);
+                          }}
+                          style={{
+                            background: 'none',
+                            border: 'none',
+                            fontSize: '0.85rem',
+                            color: '#94a3b8',
+                            cursor: 'pointer',
+                            padding: 2,
+                          }}
+                        >
+                          ✕
+                        </button>
+                      </div>
 
-                    <div style={{ padding: '6px', display: 'flex', flexDirection: 'column', gap: 4, maxHeight: 260, overflowY: 'auto' }}>
-                      {catItems.length === 0 ? (
-                        <div style={{ padding: '12px 10px', fontSize: '0.78rem', color: '#64748b', textAlign: 'center' }}>
-                          No events listed for {selectedYear}.
-                        </div>
-                      ) : (
-                        catItems.map((entry) => {
-                          const dateLabel = `${String(entry.day).padStart(2, '0')}-${String(entry.month).padStart(2, '0')}-${selectedYear}`;
-                          return (
-                            <div
-                              key={entry._id || entry.key}
-                              onClick={() => handleJumpToCatalogEvent(entry)}
-                              style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'space-between',
-                                padding: '8px 10px',
-                                borderRadius: 6,
-                                cursor: 'pointer',
-                                transition: 'background 0.15s ease, border-color 0.15s ease',
-                                border: '1px solid transparent',
-                              }}
-                              onMouseEnter={(e) => {
-                                e.currentTarget.style.background = category.bg;
-                                e.currentTarget.style.borderColor = category.dot;
-                              }}
-                              onMouseLeave={(e) => {
-                                e.currentTarget.style.background = 'transparent';
-                                e.currentTarget.style.borderColor = 'transparent';
-                              }}
-                              title={`Jump to ${dateLabel}`}
-                            >
-                              <div style={{ minWidth: 0 }}>
-                                <div style={{ fontSize: '0.78rem', fontWeight: 600, color: '#1e293b', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                  {entry.title}
+                      <div style={{ padding: '6px', display: 'flex', flexDirection: 'column', gap: 4, maxHeight: 260, overflowY: 'auto' }}>
+                        {catItems.length === 0 ? (
+                          <div style={{ padding: '12px 10px', fontSize: '0.78rem', color: '#64748b', textAlign: 'center' }}>
+                            No events listed for {selectedYear}.
+                          </div>
+                        ) : (
+                          catItems.map((entry) => {
+                            const dateLabel = `${String(entry.day).padStart(2, '0')}-${String(entry.month).padStart(2, '0')}-${selectedYear}`;
+                            return (
+                              <div
+                                key={entry._id || entry.key}
+                                onClick={() => handleJumpToCatalogEvent(entry)}
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'space-between',
+                                  padding: '8px 10px',
+                                  borderRadius: 6,
+                                  cursor: 'pointer',
+                                  transition: 'background 0.15s ease, border-color 0.15s ease',
+                                  border: '1px solid transparent',
+                                }}
+                                onMouseEnter={(e) => {
+                                  e.currentTarget.style.background = category.bg;
+                                  e.currentTarget.style.borderColor = category.dot;
+                                }}
+                                onMouseLeave={(e) => {
+                                  e.currentTarget.style.background = 'transparent';
+                                  e.currentTarget.style.borderColor = 'transparent';
+                                }}
+                                title={`Jump to ${dateLabel}`}
+                              >
+                                <div style={{ minWidth: 0 }}>
+                                  <div style={{ fontSize: '0.78rem', fontWeight: 600, color: '#1e293b', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                    {entry.title}
+                                  </div>
+                                  <div style={{ fontSize: '0.68rem', color: '#64748b' }}>
+                                    {dateLabel} • {entry.repeatYearly ? 'Yearly' : 'One-time'}
+                                  </div>
                                 </div>
-                                <div style={{ fontSize: '0.68rem', color: '#64748b' }}>
-                                  {dateLabel} • {entry.repeatYearly ? 'Yearly' : 'One-time'}
-                                </div>
+                                <span style={{ fontSize: '0.72rem', color: category.text, fontWeight: 600, flexShrink: 0, marginLeft: 8 }}>
+                                  Jump →
+                                </span>
                               </div>
-                              <span style={{ fontSize: '0.72rem', color: category.text, fontWeight: 600, flexShrink: 0, marginLeft: 8 }}>
-                                Jump →
-                              </span>
-                            </div>
-                          );
-                        })
-                      )}
+                            );
+                          })
+                        )}
+                      </div>
                     </div>
-                  </div>
-                )}
-              </div>
-            );
-          })}
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </div>
       </div>
 
