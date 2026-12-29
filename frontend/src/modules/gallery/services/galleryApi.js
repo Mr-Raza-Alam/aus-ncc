@@ -3,7 +3,7 @@ import api from '../../../shared/api/axios';
 const galleryApi = {
   getPublicShowcase: async () => {
     const res = await api.get('/api/gallery/public');
-    return res.data?.data || { glimpses: [], camps: [], reviews: [] };
+    return res.data?.data || { glimpses: [], camps: [], reviews: [], refreshment: [] };
   },
 
   getUploadUrl: async (payload) => {
@@ -123,6 +123,20 @@ const galleryApi = {
   },
   deleteDressGuideItem: async (wing, dressType) => {
     const res = await api.delete(`/api/gallery/dress/${wing}/${dressType}`);
+    return res.data;
+  },
+
+  // Tab 6: Refreshment Showcase (3 fixed Landing Page slots)
+  listRefreshment: async () => {
+    const res = await api.get('/api/gallery/refreshment');
+    return res.data?.data || [];
+  },
+  saveRefreshmentItem: async (slotKey, payload) => {
+    const res = await api.put(`/api/gallery/refreshment/${slotKey}`, payload);
+    return res.data;
+  },
+  deleteRefreshmentItem: async (slotKey) => {
+    const res = await api.delete(`/api/gallery/refreshment/${slotKey}`);
     return res.data;
   },
 };

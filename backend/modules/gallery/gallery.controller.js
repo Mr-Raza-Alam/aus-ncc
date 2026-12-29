@@ -247,6 +247,41 @@ async function deleteDressGuideItem(req, res, next) {
   }
 }
 
+// ── Refreshment Showcase (3 Fixed Landing Page Slots) ───────────────────────
+async function listRefreshment(_req, res, next) {
+  try {
+    const data = await galleryService.listRefreshmentItems();
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function saveRefreshmentItem(req, res, next) {
+  try {
+    const data = await galleryService.upsertRefreshmentItem(
+      {
+        slotKey: req.params.slotKey,
+        r2Key: req.body?.r2Key,
+        fileUrl: req.body?.fileUrl,
+      },
+      req.user
+    );
+    res.json({ success: true, message: 'Refreshment photo saved.', data });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function deleteRefreshmentItem(req, res, next) {
+  try {
+    const result = await galleryService.deleteRefreshmentItem(req.params.slotKey);
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   getPublicShowcase,
   getUploadUrl,
@@ -272,4 +307,7 @@ module.exports = {
   listDressGuide,
   saveDressGuideItem,
   deleteDressGuideItem,
+  listRefreshment,
+  saveRefreshmentItem,
+  deleteRefreshmentItem,
 };

@@ -5,9 +5,11 @@ const {
   GalleryReview,
   TrainingVideo,
   DressGuideItem,
+  RefreshmentItem,
   TRAINING_VIDEO_CATEGORIES,
   DRESS_GUIDE_WINGS,
   DRESS_GUIDE_TYPES,
+  REFRESHMENT_SLOTS,
 } = require('./gallery.model');
 const { getPresignedUploadUrl, getPublicUrl, deleteFile } = require('../../shared/storage');
 
@@ -64,13 +66,14 @@ async function safeDeleteR2(r2Key) {
 
 // ── Public Showcase (Landing Page — No Auth Required) ───────────────────────
 async function getPublicShowcase() {
-  const [glimpses, camps, reviews] = await Promise.all([
+  const [glimpses, camps, reviews, refreshmentItems] = await Promise.all([
     GalleryGlimpse.find({ isVisible: true }).sort({ order: 1, createdAt: 1 }).lean(),
     GalleryCamp.find({ isVisible: true }).sort({ order: 1, createdAt: 1 }).lean(),
     GalleryReview.find({ status: 'featured' })
       .sort({ order: 1, updatedAt: -1 })
       .limit(MAX_FEATURED_REVIEWS)
       .lean(),
+    RefreshmentItem.find().lean(),
   ]);
 
   return {
@@ -85,8 +88,6 @@ async function getPublicShowcase() {
       subtitle: c.subtitle,
       badge: c.badge,
       desc: c.desc,
-      purpose: c.purpose,
-      benefits: c.benefits,
       img: c.coverUrl,
       gallery: (c.gallery || []).map((item) => item.fileUrl),
       socialLinks: c.socialLinks || { instagram: '', twitter: '' },
@@ -99,6 +100,10 @@ async function getPublicShowcase() {
       year: r.year,
       camp: r.camp,
       comment: r.comment,
+    })),
+    refreshment: refreshmentItems.map((r) => ({
+      slotKey: r.slotKey,
+      fileUrl: r.fileUrl,
     })),
   };
 }
@@ -120,6 +125,8 @@ async function createGalleryUploadUrl({ folder = 'glimpses', campSlug = 'camp', 
       ? `site-assets/camps/${safeSlug}/${id}.${ext}`
       : folder === 'dress'
       ? `site-assets/dress/${safeSlug}-${id}.${ext}`
+      : folder === 'refreshment'
+      ? `site-assets/refreshment/${safeSlug}-${id}.${ext}`
       : `site-assets/glimpses/${id}.${ext}`;
 
   return getPresignedUploadUrl(r2Key, mimeType, 120);
@@ -232,8 +239,6 @@ async function createCamp(payload) {
     subtitle: String(payload.subtitle || '').trim(),
     badge: String(payload.badge || '').trim(),
     desc: String(payload.desc || '').trim(),
-    purpose: String(payload.purpose || '').trim(),
-    benefits: String(payload.benefits || '').trim(),
     coverR2Key: payload.coverR2Key || null,
     coverUrl,
     gallery: payload.gallery || [{ r2Key: payload.coverR2Key || null, fileUrl: coverUrl }],
@@ -254,7 +259,7 @@ async function updateCamp(id, payload) {
     throw err;
   }
 
-  ['title', 'subtitle', 'badge', 'desc', 'purpose', 'benefits'].forEach((field) => {
+  ['title', 'subtitle', 'badge', 'desc'].forEach((field) => {
     if (payload[field] !== undefined) camp[field] = String(payload[field]).trim();
   });
 
@@ -624,12 +629,62 @@ async function deleteDressGuideItem({ wing, dressType }) {
   return { success: true, message: 'Dress guide image removed.' };
 }
 
+// ── Tab 6: Refreshment Showcase (3 Fixed Slots on Landing Page) ──────────────
+async function listRefreshmentItems() {
+  return RefreshmentItem.find().sort({ slotKey: 1 }).lean();
+}
+
+async function upsertRefreshmentItem({ slotKey, r2Key, fileUrl }, user) {
+  const normSlot = String(slotKey || '').trim().toLowerCase();
+  if (!REFRESHMENT_SLOTS.includes(normSlot)) {
+    const err = new Error(`Refreshment slot must be one of: ${REFRESHMENT_SLOTS.join(', ')}.`);
+    err.statusCode = 400;
+    throw err;
+  }
+  if (!r2Key || !fileUrl) {
+    const err = new Error('Uploaded image key and URL are required.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const existing = await RefreshmentItem.findOne({ slotKey: normSlot });
+  if (existing && existing.r2Key && existing.r2Key !== r2Key) {
+    await safeDeleteR2(existing.r2Key);
+  }
+
+  return RefreshmentItem.findOneAndUpdate(
+    { slotKey: normSlot },
+    {
+      $set: {
+        slotKey: normSlot,
+        r2Key: String(r2Key).trim(),
+        fileUrl: String(fileUrl).trim(),
+        updatedBy: user?._id || null,
+      },
+    },
+    { upsert: true, new: true, runValidators: true }
+  ).lean();
+}
+
+async function deleteRefreshmentItem(slotKey) {
+  const normSlot = String(slotKey || '').trim().toLowerCase();
+  const deleted = await RefreshmentItem.findOneAndDelete({ slotKey: normSlot });
+  if (!deleted) {
+    const err = new Error('Refreshment image not found.');
+    err.statusCode = 404;
+    throw err;
+  }
+  await safeDeleteR2(deleted.r2Key);
+  return { success: true, message: 'Refreshment image removed.' };
+}
+
 module.exports = {
   MAX_FEATURED_REVIEWS,
   MAX_VIDEOS_PER_CATEGORY,
   TRAINING_VIDEO_CATEGORIES,
   DRESS_GUIDE_WINGS,
   DRESS_GUIDE_TYPES,
+  REFRESHMENT_SLOTS,
   getPublicShowcase,
   createGalleryUploadUrl,
   // Glimpses
@@ -659,4 +714,8 @@ module.exports = {
   listDressGuide,
   upsertDressGuideItem,
   deleteDressGuideItem,
+  // Refreshment Showcase
+  listRefreshmentItems,
+  upsertRefreshmentItem,
+  deleteRefreshmentItem,
 };

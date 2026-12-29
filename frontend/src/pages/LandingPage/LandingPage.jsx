@@ -65,8 +65,6 @@ const POPULAR_CAMPS = [
     badge: 'National Pride',
     img: '/glimpses/ncc_pic2.jpeg',
     gallery: ['/glimpses/ncc_pic2.jpeg', '/glimpses/ncc_pic1.jpeg'],
-    purpose: 'Showcasing drill synchronisation, ceremonial guards for national dignitaries, and cultural heritage on Kartavya Path.',
-    benefits: 'Direct edge in SSB Interviews, opportunity to represent India abroad via YEP, and Prime Minister banner recognition.',
     socialLinks: { instagram: '', twitter: '' },
   },
   {
@@ -77,8 +75,6 @@ const POPULAR_CAMPS = [
     badge: 'Combat Skills',
     img: '/glimpses/g9.jpeg',
     gallery: ['/glimpses/g9.jpeg', '/glimpses/g11.jpeg'],
-    purpose: 'Fostering ground combat competence, obstacle negotiation, field craft, and marksmanship under simulated tactical conditions.',
-    benefits: 'Specialist grading in firing & field craft, preferred consideration for Army attachment, and national medals.',
     socialLinks: { instagram: '', twitter: '' },
   },
   {
@@ -89,8 +85,6 @@ const POPULAR_CAMPS = [
     badge: 'Leadership',
     img: '/glimpses/g6.jpeg',
     gallery: ['/glimpses/g6.jpeg', '/glimpses/ncc_pic12.jpeg'],
-    purpose: 'Intensive grooming in psychological batteries (TAT, WAT, SRT), group planning exercises (GPE), and commanding drill squads.',
-    benefits: 'Comprehensive preparation for clearing SSB interviews for CDS, NDA, and NCC Special Entry Scheme.',
     socialLinks: { instagram: '', twitter: '' },
   },
   {
@@ -101,8 +95,6 @@ const POPULAR_CAMPS = [
     badge: 'Army Life',
     img: '/glimpses/ncc_pic10.jpeg',
     gallery: ['/glimpses/ncc_pic10.jpeg', '/glimpses/g10.jpeg'],
-    purpose: 'Exposing senior division cadets to actual pre-commission military training regimes and advanced combat simulators.',
-    benefits: 'Firsthand insight into officer training academies, military discipline, and career pathways in the Armed Forces.',
     socialLinks: { instagram: '', twitter: '' },
   },
   {
@@ -113,8 +105,6 @@ const POPULAR_CAMPS = [
     badge: 'Adventure High',
     img: '/glimpses/g12.jpeg',
     gallery: ['/glimpses/g12.jpeg', '/glimpses/g13.jpeg'],
-    purpose: 'Building extreme mental resilience, fearlessness, parachute flight handling, and emergency landing techniques.',
-    benefits: 'Award of authorized Parachute Jump Wings badge worn on NCC drill uniform and supreme confidence.',
     socialLinks: { instagram: '', twitter: '' },
   },
   {
@@ -125,8 +115,6 @@ const POPULAR_CAMPS = [
     badge: 'Expedition',
     img: '/glimpses/ncc_pic4.jpeg',
     gallery: ['/glimpses/ncc_pic4.jpeg', '/glimpses/ncc_pic11.jpeg'],
-    purpose: 'Endurance marches, survival in high-altitude environments, rock climbing, and river crossing maneuvers.',
-    benefits: 'Mountaineering certification recognized by national federations and high-altitude physical endurance.',
     socialLinks: { instagram: '', twitter: '' },
   },
 ];
@@ -281,6 +269,7 @@ export default function LandingPage() {
   const [liveGlimpses, setLiveGlimpses] = useState(GLIMPSE_ITEMS);
   const [liveCamps, setLiveCamps] = useState(POPULAR_CAMPS);
   const [liveReviews, setLiveReviews] = useState(CADET_REVIEWS);
+  const [liveRefreshment, setLiveRefreshment] = useState({});
 
   useEffect(() => {
     let cancelled = false;
@@ -291,6 +280,13 @@ export default function LandingPage() {
         if (Array.isArray(data.glimpses) && data.glimpses.length > 0) setLiveGlimpses(data.glimpses);
         if (Array.isArray(data.camps) && data.camps.length > 0) setLiveCamps(data.camps);
         if (Array.isArray(data.reviews) && data.reviews.length > 0) setLiveReviews(data.reviews);
+        if (Array.isArray(data.refreshment) && data.refreshment.length > 0) {
+          const map = {};
+          data.refreshment.forEach((item) => {
+            if (item?.slotKey && item?.fileUrl) map[item.slotKey] = item.fileUrl;
+          });
+          setLiveRefreshment(map);
+        }
       })
       .catch(() => {
         // Keep seamless fallback arrays if backend is unreachable
@@ -752,21 +748,21 @@ export default function LandingPage() {
                   <span className="ref-feat-title">Nutritional Replenishment</span>
                   <span className="ref-feat-desc">Wholesome energy boost directly following demanding physical drill.</span>
                   <div className="ref-feat-proof-thumb">
-                    <img src="/glimpses/ncc_pic12.jpeg" alt="Nutritional Refreshment Proof" />
+                    <img src={liveRefreshment.nutrition || '/glimpses/ncc_pic12.jpeg'} alt="Nutritional Refreshment Proof" />
                   </div>
                 </div>
                 <div className="ref-feat-item">
                   <span className="ref-feat-title">Mentorship Circle</span>
                   <span className="ref-feat-desc">Informal interactions between SUOs, UOs, and first-year recruits.</span>
                   <div className="ref-feat-proof-thumb">
-                    <img src="/glimpses/ncc_pic11.jpeg" alt="Cadet Mentorship Circle" />
+                    <img src={liveRefreshment.mentorship || '/glimpses/ncc_pic11.jpeg'} alt="Cadet Mentorship Circle" />
                   </div>
                 </div>
                 <div className="ref-feat-item">
                   <span className="ref-feat-title">Accountability</span>
                   <span className="ref-feat-desc">Every serving is verified against attendance to ensure orderly distribution.</span>
                   <div className="ref-feat-proof-thumb">
-                    <img src="/glimpses/ncc_pic1.jpeg" alt="Roll-call & Distribution Muster" />
+                    <img src={liveRefreshment.accountability || '/glimpses/ncc_pic1.jpeg'} alt="Roll-call & Distribution Muster" />
                   </div>
                 </div>
               </div>
@@ -905,18 +901,8 @@ export default function LandingPage() {
 
                 <div className="camp-modal-content-grid">
                   <div className="camp-modal-block">
-                    <h4 className="camp-modal-heading">Camp Overview &amp; Description</h4>
+                    <h4 className="camp-modal-heading">Description</h4>
                     <p>{activeCampModal.desc}</p>
-                  </div>
-
-                  <div className="camp-modal-block">
-                    <h4 className="camp-modal-heading">Training Purpose &amp; Activities</h4>
-                    <p>{activeCampModal.purpose}</p>
-                  </div>
-
-                  <div className="camp-modal-block">
-                    <h4 className="camp-modal-heading">Key Benefits &amp; Certification</h4>
-                    <p>{activeCampModal.benefits}</p>
                   </div>
                 </div>
               </div>

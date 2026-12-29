@@ -44,4 +44,9 @@ router.get('/dress', authenticate, galleryController.listDressGuide);
 router.put('/dress/:wing/:dressType', ...galleryAdmin, galleryController.saveDressGuideItem);
 router.delete('/dress/:wing/:dressType', ...galleryAdmin, galleryController.deleteDressGuideItem);
 
+// Tab 6: Refreshment Showcase (3 fixed slots on Landing Page)
+router.get('/refreshment', ...galleryAdmin, galleryController.listRefreshment);
+router.put('/refreshment/:slotKey', ...galleryAdmin, galleryController.saveRefreshmentItem);
+router.delete('/refreshment/:slotKey', ...galleryAdmin, galleryController.deleteRefreshmentItem);
+
 module.exports = router;

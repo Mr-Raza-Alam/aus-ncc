@@ -16,8 +16,28 @@ const DRESS_GUIDE_SLOTS = [
   { key: 'ceremonial', label: 'Ceremonial' },
 ];
 
+const REFRESHMENT_SLOTS = [
+  {
+    key: 'nutrition',
+    label: 'Nutritional Replenishment',
+    desc: 'Wholesome energy boost directly following demanding physical drill.',
+  },
+  {
+    key: 'mentorship',
+    label: 'Mentorship Circle',
+    desc: 'Informal interactions between SUOs, UOs, and first-year recruits.',
+  },
+  {
+    key: 'accountability',
+    label: 'Accountability',
+    desc: 'Every serving is verified against attendance to ensure orderly distribution.',
+  },
+];
+
+const MAX_CAMP_DESC_CHARS = 1500;
+
 export default function GalleryManagementView() {
-  const [activeTab, setActiveTab] = useUrlTab('glimpses', ['glimpses', 'camps', 'reviews', 'videos', 'dress']);
+  const [activeTab, setActiveTab] = useUrlTab('glimpses', ['glimpses', 'camps', 'reviews', 'videos', 'dress', 'refreshment']);
   const [loading, setLoading] = useState(true);
   const [banner, setBanner] = useState(null);
 
@@ -27,8 +47,10 @@ export default function GalleryManagementView() {
   const [reviews, setReviews] = useState([]);
   const [videos, setVideos] = useState([]);
   const [dressItems, setDressItems] = useState([]);
+  const [refreshmentItems, setRefreshmentItems] = useState([]);
   const [dressWingTab, setDressWingTab] = useState('SD'); // 'SD' | 'SW'
   const [uploadingDressKey, setUploadingDressKey] = useState('');
+  const [uploadingRefreshmentKey, setUploadingRefreshmentKey] = useState('');
   const [previewDress, setPreviewDress] = useState(null);
   const [featuredCount, setFeaturedCount] = useState(0);
   const [maxFeatured, setMaxFeatured] = useState(20);
@@ -63,8 +85,6 @@ export default function GalleryManagementView() {
     subtitle: '',
     badge: '',
     desc: '',
-    purpose: '',
-    benefits: '',
     instagram: '',
     twitter: '',
     coverFile: null,
@@ -92,18 +112,20 @@ export default function GalleryManagementView() {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [gList, cList, rRes, vList, dList] = await Promise.all([
+      const [gList, cList, rRes, vList, dList, refList] = await Promise.all([
         galleryApi.listGlimpses(),
         galleryApi.listCamps(),
         galleryApi.listReviews('all'),
         galleryApi.listTrainingVideos('All').catch(() => []),
         galleryApi.listDressGuide().catch(() => []),
+        galleryApi.listRefreshment().catch(() => []),
       ]);
       setGlimpses(gList);
       setCamps(cList);
       setReviews(rRes.reviews || []);
       setVideos(vList);
       setDressItems(Array.isArray(dList) ? dList : []);
+      setRefreshmentItems(Array.isArray(refList) ? refList : []);
       setFeaturedCount(rRes.featuredCount || 0);
       setMaxFeatured(rRes.maxFeatured || 20);
     } catch (err) {
@@ -212,8 +234,6 @@ export default function GalleryManagementView() {
       subtitle: camp.subtitle || '',
       badge: camp.badge || '',
       desc: camp.desc || '',
-      purpose: camp.purpose || '',
-      benefits: camp.benefits || '',
       instagram: camp.socialLinks?.instagram || '',
       twitter: camp.socialLinks?.twitter || '',
       coverFile: null,
@@ -228,8 +248,6 @@ export default function GalleryManagementView() {
       subtitle: '',
       badge: '',
       desc: '',
-      purpose: '',
-      benefits: '',
       instagram: '',
       twitter: '',
       coverFile: null,
@@ -261,8 +279,6 @@ export default function GalleryManagementView() {
         subtitle: campForm.subtitle.trim(),
         badge: campForm.badge.trim(),
         desc: campForm.desc.trim(),
-        purpose: campForm.purpose.trim(),
-        benefits: campForm.benefits.trim(),
         socialLinks: {
           instagram: campForm.instagram.trim(),
           twitter: campForm.twitter.trim(),
@@ -448,6 +464,37 @@ export default function GalleryManagementView() {
     }
   };
 
+  const handleRefreshmentUpload = async (slotKey, slotLabel, file) => {
+    if (!file) return;
+    setUploadingRefreshmentKey(slotKey);
+    try {
+      const origKB = Math.round(file.size / 1024);
+      const compressed = await compressImage(file, COMPRESSION_PROFILES.PARADE_PHOTO);
+      const compKB = Math.round(compressed.size / 1024);
+      const mimeType = compressed.type || 'image/jpeg';
+      const { uploadUrl, r2Key, publicUrl } = await galleryApi.getUploadUrl({
+        folder: 'refreshment',
+        campSlug: slotKey,
+        mimeType,
+        fileName: compressed.name || file.name,
+      });
+      await galleryApi.uploadToPresignedUrl(uploadUrl, compressed, mimeType);
+      await galleryApi.saveRefreshmentItem(slotKey, {
+        r2Key,
+        fileUrl: publicUrl,
+      });
+      showNotice(
+        'success',
+        `${slotLabel} photo saved (${origKB} KB → ${compKB} KB after compression).`
+      );
+      loadAll();
+    } catch (err) {
+      showNotice('error', err.response?.data?.message || err.message || 'Failed to upload refreshment photo.');
+    } finally {
+      setUploadingRefreshmentKey('');
+    }
+  };
+
   // ── Shared Delete Handler ─────────────────────────────────────────────────
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
@@ -463,6 +510,8 @@ export default function GalleryManagementView() {
         await galleryApi.deleteTrainingVideo(deleteTarget.id);
       } else if (deleteTarget.type === 'dress') {
         await galleryApi.deleteDressGuideItem(deleteTarget.wing, deleteTarget.dressType);
+      } else if (deleteTarget.type === 'refreshment') {
+        await galleryApi.deleteRefreshmentItem(deleteTarget.slotKey);
       }
       showNotice('success', `"${deleteTarget.label}" deleted.`);
       setDeleteTarget(null);
@@ -561,6 +610,13 @@ export default function GalleryManagementView() {
           onClick={() => { setActiveTab('dress'); setSearch(''); }}
         >
           Dress Guide ({dressItems.length} / 6)
+        </button>
+        <button
+          type="button"
+          className={`gallery-tab-btn${activeTab === 'refreshment' ? ' active' : ''}`}
+          onClick={() => { setActiveTab('refreshment'); setSearch(''); }}
+        >
+          Refreshment ({refreshmentItems.length} / 3)
         </button>
       </div>
 
@@ -1124,10 +1180,17 @@ export default function GalleryManagementView() {
             />
           </div>
           <div className="form-group">
-            <label className="form-label">Description</label>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <label className="form-label">Description</label>
+              <span className="rev-char-counter">
+                {campForm.desc.length} / {MAX_CAMP_DESC_CHARS}
+              </span>
+            </div>
             <textarea
               className="form-input"
-              rows={2}
+              rows={5}
+              maxLength={MAX_CAMP_DESC_CHARS}
+              placeholder="Write camp overview, training purpose, and key benefits (line breaks are preserved)…"
               value={campForm.desc}
               onChange={(e) => setCampForm((p) => ({ ...p, desc: e.target.value }))}
             />
@@ -1367,6 +1430,85 @@ export default function GalleryManagementView() {
                               wing: dressWingTab,
                               dressType: slot.key,
                               label: `${dressWingTab} ${slot.label} poster`,
+                            })
+                          }
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* ── TAB 6: REFRESHMENT SHOWCASE (3 Fixed Landing Page Slots) ── */}
+      {activeTab === 'refreshment' && (() => {
+        const slotMap = new Map(refreshmentItems.map((item) => [item.slotKey, item]));
+        return (
+          <div className="dg-admin-wrap">
+            <p style={{ margin: '0 0 12px', fontSize: '0.86rem', color: '#475569' }}>
+              Manage the 3 photos shown in the Landing Page <strong>Post-Parade Refreshment &amp; Camaraderie</strong> section (compressed &amp; stored on Cloudflare R2; default photos show until replaced).
+            </p>
+            <div className="dg-slots-grid">
+              {REFRESHMENT_SLOTS.map((slot) => {
+                const item = slotMap.get(slot.key);
+                const isUploading = uploadingRefreshmentKey === slot.key;
+                return (
+                  <div key={slot.key} className="dg-slot-card">
+                    <div className="dg-slot-head">
+                      <strong>{slot.label}</strong>
+                      <span className={`dg-slot-status ${item ? 'ready' : ''}`}>
+                        {item ? 'Uploaded' : 'Default'}
+                      </span>
+                    </div>
+                    <p style={{ margin: 0, fontSize: '0.78rem', color: '#64748b', lineHeight: 1.4 }}>
+                      {slot.desc}
+                    </p>
+
+                    <div className="dg-slot-preview">
+                      {item ? (
+                        <button
+                          type="button"
+                          className="dg-slot-img-btn"
+                          onClick={() => setPreviewDress({ ...item, label: slot.label })}
+                          title="Click to preview full image"
+                        >
+                          <img src={item.fileUrl} alt={slot.label} loading="lazy" />
+                        </button>
+                      ) : (
+                        <div className="dg-slot-empty">Using default local photo</div>
+                      )}
+                    </div>
+
+                    <div className="dg-slot-actions">
+                      <label className={`dg-upload-label${isUploading ? ' disabled' : ''}`}>
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          hidden
+                          disabled={isUploading}
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            e.target.value = '';
+                            if (file) handleRefreshmentUpload(slot.key, slot.label, file);
+                          }}
+                        />
+                        {isUploading ? 'Uploading…' : item ? 'Replace' : 'Upload Photo'}
+                      </label>
+                      {item && (
+                        <button
+                          type="button"
+                          className="dg-remove-btn"
+                          disabled={isUploading}
+                          onClick={() =>
+                            setDeleteTarget({
+                              type: 'refreshment',
+                              slotKey: slot.key,
+                              label: `${slot.label} photo`,
                             })
                           }
                         >

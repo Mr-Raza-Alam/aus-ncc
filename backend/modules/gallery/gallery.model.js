@@ -18,9 +18,7 @@ const galleryCampSchema = new mongoose.Schema(
     title: { type: String, required: true, trim: true, maxlength: 100 },
     subtitle: { type: String, default: '', trim: true, maxlength: 120 },
     badge: { type: String, default: '', trim: true, maxlength: 40 },
-    desc: { type: String, default: '', trim: true, maxlength: 500 },
-    purpose: { type: String, default: '', trim: true, maxlength: 500 },
-    benefits: { type: String, default: '', trim: true, maxlength: 500 },
+    desc: { type: String, default: '', trim: true, maxlength: 1500 },
     coverR2Key: { type: String, default: null, trim: true },
     coverUrl: { type: String, required: true, trim: true },
     gallery: [
@@ -116,11 +114,29 @@ const dressGuideItemSchema = new mongoose.Schema(
 
 dressGuideItemSchema.index({ wing: 1, dressType: 1 }, { unique: true });
 
+const REFRESHMENT_SLOTS = ['nutrition', 'mentorship', 'accountability'];
+
+const refreshmentItemSchema = new mongoose.Schema(
+  {
+    slotKey: {
+      type: String,
+      required: true,
+      unique: true,
+      enum: REFRESHMENT_SLOTS,
+    },
+    r2Key: { type: String, required: true, trim: true },
+    fileUrl: { type: String, required: true, trim: true },
+    updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: null },
+  },
+  { collection: 'gallery_refreshment', timestamps: true }
+);
+
 const GalleryGlimpse = mongoose.model('GalleryGlimpse', galleryGlimpseSchema);
 const GalleryCamp = mongoose.model('GalleryCamp', galleryCampSchema);
 const GalleryReview = mongoose.model('GalleryReview', galleryReviewSchema);
 const TrainingVideo = mongoose.model('TrainingVideo', trainingVideoSchema);
 const DressGuideItem = mongoose.model('DressGuideItem', dressGuideItemSchema);
+const RefreshmentItem = mongoose.model('RefreshmentItem', refreshmentItemSchema);
 
 module.exports = {
   GalleryGlimpse,
@@ -128,7 +144,9 @@ module.exports = {
   GalleryReview,
   TrainingVideo,
   DressGuideItem,
+  RefreshmentItem,
   TRAINING_VIDEO_CATEGORIES,
   DRESS_GUIDE_WINGS,
   DRESS_GUIDE_TYPES,
+  REFRESHMENT_SLOTS,
 };
