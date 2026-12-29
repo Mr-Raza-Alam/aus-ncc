@@ -436,13 +436,13 @@ async function togglePinMyNote(userId, noteId) {
   note.pinned = !note.pinned;
   await note.save();
 
-  // Keep at most 2 pinned notes so the Home left column stays neat
+  // Keep at most 7 pinned notes for the Home horizontal sticky-note track
   if (note.pinned) {
     const pinnedNotes = await CadetNote.find({ userId, pinned: true })
       .sort({ date: -1, createdAt: -1 })
       .select('_id');
-    if (pinnedNotes.length > 2) {
-      const toUnpin = pinnedNotes.slice(2).map((n) => n._id);
+    if (pinnedNotes.length > 7) {
+      const toUnpin = pinnedNotes.slice(7).map((n) => n._id);
       await CadetNote.updateMany({ _id: { $in: toUnpin } }, { $set: { pinned: false } });
     }
   }

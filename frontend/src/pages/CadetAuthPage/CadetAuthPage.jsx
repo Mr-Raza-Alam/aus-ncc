@@ -27,9 +27,25 @@ export default function CadetAuthPage() {
   const [loginIdentifier, setLoginIdentifier] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
 
-  const { login, sendCadetRegisterOtp, registerCadet } = useAuth();
+  const { login, sendCadetRegisterOtp, registerCadet, user: authUser, loading: authLoading } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+
+  // Prevent already signed-in cadets/officers from seeing login/registration on mobile Back swipe
+  useEffect(() => {
+    if (authLoading || !authUser) return;
+    if (authUser.mustChangePassword) {
+      navigate('/change-password', { replace: true });
+      return;
+    }
+    const isOfficer =
+      authUser.roles?.includes('lead_admin') ||
+      authUser.roles?.includes('cto') ||
+      authUser.roles?.includes('suo');
+    if (isOfficer || authUser.profileCompleted) {
+      navigate('/dashboard', { replace: true });
+    }
+  }, [authUser, authLoading, navigate]);
 
   const searchParams = new URLSearchParams(location.search);
   const sessionUnit = typeof window !== 'undefined' ? sessionStorage.getItem('aus_ncc_selected_unit') : null;

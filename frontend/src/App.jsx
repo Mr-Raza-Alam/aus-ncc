@@ -18,6 +18,7 @@ import DashboardPage from './pages/DashboardPage/DashboardPage';
 import CentralCadetDirectory from './pages/CentralCadetDirectory/CentralCadetDirectory';
 import AdminVendorManagementView from './pages/AdminVendorManagement/AdminVendorManagementView';
 import AdminAccountSettingsPage from './pages/AdminAccountSettingsPage/AdminAccountSettingsPage';
+import CadetAccountSettingsPage from './pages/CadetAccountSettingsPage/CadetAccountSettingsPage';
 
 import AttendanceModule from './modules/attendance';
 import OfficerSessionView from './modules/attendance/views/OfficerSessionView';
@@ -278,6 +279,16 @@ export default function App() {
               <RoleRoute roles={['lead_admin', 'cto', 'suo', 'assistant']}>
                 <Layout>
                   <AdminAccountSettingsPage />
+                </Layout>
+              </RoleRoute>
+            }
+          />
+          <Route
+            path="/dashboard/cadet/account"
+            element={
+              <RoleRoute roles={['ncc-cdt', 'assistant']}>
+                <Layout>
+                  <CadetAccountSettingsPage />
                 </Layout>
               </RoleRoute>
             }

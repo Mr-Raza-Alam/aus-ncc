@@ -360,9 +360,38 @@ export default function CadetHomeDashboardView({ onTabChange = () => {} }) {
   };
 
   const pinnedNotes = useMemo(
-    () => notes.filter((n) => Boolean(n.pinned)).slice(0, 2),
+    () => notes.filter((n) => Boolean(n.pinned)).slice(0, 7),
     [notes]
   );
+  const stickyTrackRef = React.useRef(null);
+  const [activePinIdx, setActivePinIdx] = useState(0);
+
+  useEffect(() => {
+    if (activePinIdx >= pinnedNotes.length && pinnedNotes.length > 0) {
+      setActivePinIdx(pinnedNotes.length - 1);
+    } else if (pinnedNotes.length === 0) {
+      setActivePinIdx(0);
+    }
+  }, [pinnedNotes.length, activePinIdx]);
+
+  const handleStickyScroll = () => {
+    const el = stickyTrackRef.current;
+    if (!el || pinnedNotes.length <= 1) return;
+    const cardWidth = el.firstElementChild?.getBoundingClientRect().width || el.clientWidth;
+    const step = cardWidth + 12;
+    const idx = Math.min(pinnedNotes.length - 1, Math.max(0, Math.round(el.scrollLeft / step)));
+    setActivePinIdx(idx);
+  };
+
+  const scrollToSticky = (idx) => {
+    const el = stickyTrackRef.current;
+    if (!el) return;
+    const card = el.children[idx];
+    if (card) {
+      card.scrollIntoView({ behavior: 'smooth', inline: 'start', block: 'nearest' });
+      setActivePinIdx(idx);
+    }
+  };
 
   const attOk = liveStats.attendancePct === null || liveStats.attendancePct >= liveStats.minPct;
 
@@ -451,37 +480,69 @@ export default function CadetHomeDashboardView({ onTabChange = () => {} }) {
         </aside>
 
         {!isAlumni && pinnedNotes.length > 0 && (
-          <div className="ch-sticky-stack">
-            {pinnedNotes.map((pn) => (
-              <div
-                key={pn._id}
-                className="ch-sticky-note"
-                role="button"
-                tabIndex={0}
-                onClick={openNotebook}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') openNotebook();
-                }}
-              >
-                <div className="ch-sticky-head">
-                  <span className="ch-sticky-date">{formatDate(pn.date)}</span>
-                  <button
-                    type="button"
-                    className="ch-sticky-unpin"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleTogglePinNote(pn._id);
-                    }}
-                  >
-                    Unpin
-                  </button>
+          <div className="ch-sticky-wrap">
+            <div className="ch-sticky-bar">
+              <span className="ch-sticky-bar-title">
+                Pinned Notes ({pinnedNotes.length}/7)
+              </span>
+              {pinnedNotes.length > 1 && (
+                <span className="ch-sticky-swipe-hint">Swipe &rarr;</span>
+              )}
+            </div>
+
+            <div
+              ref={stickyTrackRef}
+              className="ch-sticky-track"
+              onScroll={handleStickyScroll}
+            >
+              {pinnedNotes.map((pn, idx) => (
+                <div
+                  key={pn._id}
+                  className={`ch-sticky-note tone-${idx % 4}`}
+                  role="button"
+                  tabIndex={0}
+                  onClick={openNotebook}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') openNotebook();
+                  }}
+                >
+                  <span className="ch-sticky-pin-dot" aria-hidden="true" />
+                  <div className="ch-sticky-head">
+                    <span className="ch-sticky-date">{formatDate(pn.date)}</span>
+                    <button
+                      type="button"
+                      className="ch-sticky-unpin"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleTogglePinNote(pn._id);
+                      }}
+                    >
+                      Unpin
+                    </button>
+                  </div>
+                  <p className="ch-sticky-text">{pn.learned}</p>
+                  {pn.reflection && (
+                    <p className="ch-sticky-ref">
+                      <strong>Growth:</strong> {pn.reflection}
+                    </p>
+                  )}
                 </div>
-                <p className="ch-sticky-text">{pn.learned}</p>
-                {pn.reflection && (
-                  <p className="ch-sticky-ref">{pn.reflection}</p>
-                )}
+              ))}
+            </div>
+
+            {pinnedNotes.length > 1 && (
+              <div className="ch-sticky-dots" role="tablist" aria-label="Pinned notes pagination">
+                {pinnedNotes.map((pn, idx) => (
+                  <button
+                    key={pn._id}
+                    type="button"
+                    className={`ch-sticky-dot ${idx === activePinIdx ? 'active' : ''}`}
+                    aria-label={`View pinned note ${idx + 1}`}
+                    onClick={() => scrollToSticky(idx)}
+                  />
+                ))}
               </div>
-            ))}
+            )}
           </div>
         )}
         </div>
@@ -781,7 +842,7 @@ export default function CadetHomeDashboardView({ onTabChange = () => {} }) {
                               type="button"
                               className={`ch-nb-pin ${n.pinned ? 'active' : ''}`}
                               onClick={() => handleTogglePinNote(n._id)}
-                              title={n.pinned ? 'Unpin from Home' : 'Pin to Home (max 2)'}
+                              title={n.pinned ? 'Unpin from Home' : 'Pin to Home (max 7)'}
                             >
                               {n.pinned ? 'Pinned' : 'Pin'}
                             </button>

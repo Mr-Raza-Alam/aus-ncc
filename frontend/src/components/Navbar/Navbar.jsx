@@ -247,7 +247,7 @@ export default function Navbar() {
                         </Link>
                       )}
                       <Link
-                        to={isAdmin ? '/dashboard/account' : '/change-password'}
+                        to={isAdmin ? '/dashboard/account' : '/dashboard/cadet/account'}
                         className="dropdown-item"
                         onClick={() => setProfileDropdownOpen(false)}
                       >

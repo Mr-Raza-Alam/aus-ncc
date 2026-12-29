@@ -14,9 +14,19 @@ export default function LoginPage() {
   const [ausLogoError, setAusLogoError] = useState(false);
   const [nccLogoError, setNccLogoError] = useState(false);
 
-  const { login } = useAuth();
+  const { login, user: authUser, loading: authLoading } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+
+  // Prevent already signed-in users from seeing the login screen on mobile Back swipe
+  useEffect(() => {
+    if (authLoading || !authUser) return;
+    if (authUser.mustChangePassword) {
+      navigate('/change-password', { replace: true });
+      return;
+    }
+    navigate('/dashboard', { replace: true });
+  }, [authUser, authLoading, navigate]);
 
   const from = location.state?.from?.pathname || '/dashboard';
   const searchParams = new URLSearchParams(location.search);

@@ -1,4 +1,5 @@
 import React, { useState, useCallback, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../../shared/auth/AuthContext';
 import CadetHomeDashboardView from './CadetHomeDashboardView';
 import CadetClassroomView from './CadetClassroomView';
@@ -87,19 +88,41 @@ function NavIcon({ name }) {
   }
 }
 
+const VALID_TABS = new Set(['home', 'classroom', 'noticeboard', 'tests', 'nominations', 'events', 'fieldguide']);
+
 export default function CadetPortalView() {
   const { user } = useAuth();
-  const [activeTab, setActiveTab] = useState('home');
+  const [searchParams, setSearchParams] = useSearchParams();
   const [moreOpen, setMoreOpen] = useState(false);
   const [examActive, setExamActive] = useState(false);
 
   const isAlumni = user?.status === 'alumni' || user?.year === 'alumni';
 
-  const handleSelectTab = useCallback((tabKey) => {
-    setActiveTab(tabKey);
+  const rawTab = searchParams.get('tab') || 'home';
+  const activeTab =
+    !VALID_TABS.has(rawTab) || (isAlumni && (rawTab === 'classroom' || rawTab === 'tests' || rawTab === 'nominations'))
+      ? 'home'
+      : rawTab;
+
+  // Close mobile More drawer when navigating via device Back/Forward gesture
+  useEffect(() => {
     setMoreOpen(false);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, []);
+  }, [activeTab]);
+
+  const handleSelectTab = useCallback(
+    (tabKey) => {
+      setMoreOpen(false);
+      if (tabKey !== activeTab) {
+        if (tabKey === 'home') {
+          setSearchParams({});
+        } else {
+          setSearchParams({ tab: tabKey });
+        }
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [activeTab, setSearchParams]
+  );
 
   const handleExamActiveChange = useCallback((isRunning) => {
     setExamActive(Boolean(isRunning));
