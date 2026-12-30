@@ -1673,46 +1673,64 @@ export default function GalleryManagementView() {
 
         return (
           <div className="dg-admin-wrap">
-            <div className="dg-slots-grid fg-assets-grid">
+            <div className="fg-assets-list">
               {slots.map((slot) => {
                 const item = assetMap.get(slot.key);
                 const isUploading = uploadingForceKey === slot.key;
                 const isPdf = item?.fileType === 'pdf';
                 return (
-                  <div key={slot.key} className="fg-asset-card">
-                    <div className="dg-slot-head">
-                      <strong>{slot.label}</strong>
-                      <span className={`dg-slot-status ${item ? 'ready' : ''}`}>
-                        {item ? (isPdf ? 'PDF' : 'Poster') : 'Not uploaded'}
-                      </span>
-                    </div>
-                    <p className="fg-asset-desc">{slot.desc}</p>
-
-                    {item && (
-                      isPdf ? (
-                        <button
-                          type="button"
-                          className="fg-pdf-row"
-                          onClick={() => setPreviewDress({ ...item, label: slot.label, isForceGuide: true })}
-                        >
-                          <span className="fg-pdf-badge">PDF</span>
-                          <span className="fg-pdf-name">{item.fileName || `${slot.label}.pdf`}</span>
-                          <span className="fg-pdf-open-txt">View →</span>
-                        </button>
+                  <div key={slot.key} className="fg-upload-row">
+                    <div className="fg-upload-left">
+                      {item ? (
+                        isPdf ? (
+                          <button
+                            type="button"
+                            className="fg-icon-box pdf"
+                            title="Preview PDF"
+                            onClick={() => setPreviewDress({ ...item, label: slot.label, isForceGuide: true })}
+                          >
+                            PDF
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="fg-icon-box img"
+                            title="Open poster at original size"
+                            onClick={() => setPreviewDress({ ...item, label: slot.label, isForceGuide: true })}
+                          >
+                            <img src={item.fileUrl} alt={slot.label} loading="lazy" />
+                          </button>
+                        )
                       ) : (
+                        <div className="fg-icon-box empty" aria-hidden="true">
+                          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                            <polyline points="17 8 12 3 7 8" />
+                            <line x1="12" y1="3" x2="12" y2="15" />
+                          </svg>
+                        </div>
+                      )}
+                      <div className="fg-upload-meta">
+                        <strong>{slot.label}</strong>
+                        <span>
+                          {item
+                            ? item.fileName || (isPdf ? `${slot.label}.pdf` : `${slot.label} poster`)
+                            : 'Image or PDF (max 10 MB)'}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="fg-upload-actions">
+                      {item && (
                         <button
                           type="button"
-                          className="fg-image-thumb-btn"
+                          className="fg-btn-ghost"
                           onClick={() => setPreviewDress({ ...item, label: slot.label, isForceGuide: true })}
-                          title="Click to open poster at original proportions"
                         >
-                          <img src={item.fileUrl} alt={slot.label} loading="lazy" />
+                          View
                         </button>
-                      )
-                    )}
-
-                    <div className="dg-slot-actions">
-                      <label className={`dg-upload-label${isUploading ? ' disabled' : ''}`}>
+                      )}
+                      <label className={`fg-btn-primary${isUploading ? ' disabled' : ''}`}>
                         <input
                           type="file"
                           accept="image/jpeg,image/png,image/webp,application/pdf"
@@ -1724,7 +1742,7 @@ export default function GalleryManagementView() {
                             if (file) handleForceGuideUpload(slot.key, slot.label, file);
                           }}
                         />
-                        {isUploading ? 'Uploading…' : item ? 'Replace' : 'Upload Poster / PDF'}
+                        {isUploading ? 'Uploading…' : item ? 'Replace' : 'Upload'}
                       </label>
                       {item && (
                         <button
@@ -1750,16 +1768,9 @@ export default function GalleryManagementView() {
 
             <form className="fg-leadership-card" onSubmit={handleSaveForceLeadership}>
               <div className="fg-leadership-head">
-                <div>
-                  <h3>{isNcc ? 'NCC Chain of Command (Shared)' : 'National & Army Leadership (Shared)'}</h3>
-                  <p>
-                    {isNcc
-                      ? 'Shared across both units. Enter rank and name together (e.g., Lt Gen Gurbirpal Singh).'
-                      : 'Shared across both units. Update whenever a new office-holder takes charge.'}
-                  </p>
-                </div>
+                <h3>{isNcc ? 'NCC Leader' : 'Army Leader'}</h3>
                 <button type="submit" className="btn btn-primary" disabled={savingLeadership}>
-                  {savingLeadership ? 'Saving…' : isNcc ? 'Save NCC Leadership' : 'Save Army Leadership'}
+                  {savingLeadership ? 'Saving…' : 'Save'}
                 </button>
               </div>
 
@@ -1801,15 +1812,8 @@ export default function GalleryManagementView() {
                     </div>
                   </div>
 
-                  <div className="fg-unit-divider">
-                    <strong>
-                      {currentUnit === '62AB'
-                        ? '62 Assam Girls Bn HQ Staff (SW — 4 Slots)'
-                        : '3 Assam Bn HQ Staff (SD + SW — 5 Slots)'}
-                    </strong>
-                    <span className="fg-unit-badge">
-                      {isLeadAdmin ? `Editing active unit: ${currentUnit} (switch in top bar)` : `Unit: ${currentUnit}`}
-                    </span>
+                  <div className="fg-unit-rule">
+                    <span>Unit Staff</span>
                   </div>
 
                   <div className="fg-fields-grid">
