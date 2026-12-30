@@ -212,8 +212,8 @@ async function getCampNoticeById(id, unit) {
   return notice;
 }
 
-async function updateCampNotice(id, data, user) {
-  const unit = user.unit || '3AB';
+async function updateCampNotice(id, data, user, effectiveUnit) {
+  const unit = effectiveUnit || user.unit || '3AB';
   const notice = await CampNotice.findOne({ _id: id, unit });
   if (!notice) throw new Error('Camp notice not found.');
 

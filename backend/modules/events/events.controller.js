@@ -19,7 +19,7 @@ function formatNoticeDate(d) {
 // ── Overview ─────────────────────────────────────────────────────────────────
 async function getOverview(req, res, next) {
   try {
-    const unit = req.query.unit || req.effectiveUnit || '3AB';
+    const unit = req.effectiveUnit || req.user?.unit || '3AB';
     const data = await eventsService.getCampOverview(unit);
     res.json({ success: true, data });
   } catch (err) {
@@ -30,7 +30,7 @@ async function getOverview(req, res, next) {
 // ── Camp Notices ─────────────────────────────────────────────────────────────
 async function listNotices(req, res, next) {
   try {
-    const unit = req.query.unit || req.effectiveUnit || '3AB';
+    const unit = req.effectiveUnit || req.user?.unit || '3AB';
     const { status, campType, search } = req.query;
     const data = await eventsService.getCampNotices(unit, { status, campType, search });
     res.json({ success: true, data, count: data.length });
@@ -41,7 +41,7 @@ async function listNotices(req, res, next) {
 
 async function getNoticeDetails(req, res, next) {
   try {
-    const unit = req.query.unit || req.effectiveUnit || '3AB';
+    const unit = req.effectiveUnit || req.user?.unit || '3AB';
     const { id } = req.params;
     const data = await eventsService.getCampNoticeById(id, unit);
     res.json({ success: true, data });
@@ -52,7 +52,7 @@ async function getNoticeDetails(req, res, next) {
 
 async function createNotice(req, res, next) {
   try {
-    const unit = req.body.unit || req.effectiveUnit || '3AB';
+    const unit = req.effectiveUnit || req.user?.unit || '3AB';
     const { notifyByEmail = false } = req.body || {};
     const data = await eventsService.createCampNotice({ ...req.body, unit }, req.user);
 
@@ -100,7 +100,8 @@ async function createNotice(req, res, next) {
 async function updateNotice(req, res, next) {
   try {
     const { id } = req.params;
-    const data = await eventsService.updateCampNotice(id, req.body, req.user);
+    const unit = req.effectiveUnit || req.user?.unit || '3AB';
+    const data = await eventsService.updateCampNotice(id, req.body, req.user, unit);
     res.json({
       success: true,
       message: 'Camp notice updated.',
@@ -114,7 +115,7 @@ async function updateNotice(req, res, next) {
 async function updateCampVoting(req, res, next) {
   try {
     const { id } = req.params;
-    const unit = req.body.unit || req.effectiveUnit || req.user.unit || '3AB';
+    const unit = req.effectiveUnit || req.user?.unit || '3AB';
     const { votingOpen, votingDeadline, notifyByEmail = false } = req.body || {};
 
     const data = await eventsService.updateCampVoting(id, unit, { votingOpen, votingDeadline });
@@ -163,7 +164,7 @@ async function updateCampVoting(req, res, next) {
 
 async function deleteNotice(req, res, next) {
   try {
-    const unit = req.query.unit || req.effectiveUnit || '3AB';
+    const unit = req.effectiveUnit || req.user?.unit || '3AB';
     const { id } = req.params;
     const result = await eventsService.deleteCampNotice(id, unit, req.user);
     res.json({ success: true, ...result });
@@ -304,7 +305,7 @@ async function claimPastCamp(req, res, next) {
 
 async function listClaims(req, res, next) {
   try {
-    const unit = req.query.unit || req.effectiveUnit || '3AB';
+    const unit = req.effectiveUnit || req.user?.unit || '3AB';
     const { status } = req.query;
     const roles = Array.isArray(req.user.roles) ? req.user.roles : [req.user.role || 'ncc-cdt'];
     const isOfficer = roles.includes('lead_admin') || roles.includes('cto') || req.user.rank === 'SUO';
@@ -330,7 +331,7 @@ async function verifyClaim(req, res, next) {
 // ── Master Unit Camp Ledger ──────────────────────────────────────────────────
 async function getLedger(req, res, next) {
   try {
-    const unit = req.query.unit || req.effectiveUnit || '3AB';
+    const unit = req.effectiveUnit || req.user?.unit || '3AB';
     const { wing, year, eligibility, search } = req.query;
     const data = await eventsService.getMasterCampLedger(unit, { wing, year, eligibility, search });
     res.json({ success: true, data, count: data.length });
@@ -342,7 +343,7 @@ async function getLedger(req, res, next) {
 // ── Roll of Honour ───────────────────────────────────────────────────────────
 async function getRollOfHonour(req, res, next) {
   try {
-    const unit = req.query.unit || req.effectiveUnit || '3AB';
+    const unit = req.effectiveUnit || req.user?.unit || '3AB';
     const data = await eventsService.getRollOfHonour(unit);
     res.json({ success: true, data, count: data.length });
   } catch (err) {
@@ -356,7 +357,7 @@ async function getRollOfHonour(req, res, next) {
 
 async function getCalendar(req, res, next) {
   try {
-    const unit = req.query.unit || req.effectiveUnit || '3AB';
+    const unit = req.effectiveUnit || req.user?.unit || '3AB';
     const year = req.query.year || new Date().getFullYear();
     const data = await eventsService.getEventCalendar({ unit, year });
     res.json({ success: true, data, count: data.length });
@@ -387,7 +388,7 @@ async function getInstitutionalEventDetails(req, res, next) {
 
 async function createInstitutionalEventDraft(req, res, next) {
   try {
-    const unit = req.body.unit || req.effectiveUnit || '3AB';
+    const unit = req.effectiveUnit || req.user?.unit || '3AB';
     const data = await eventsService.createEventDraft({ ...req.body, unit }, req.user);
     res.status(201).json({
       success: true,
