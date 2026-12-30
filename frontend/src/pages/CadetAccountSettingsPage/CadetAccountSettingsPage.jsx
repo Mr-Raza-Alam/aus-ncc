@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../../shared/auth/AuthContext';
 import api from '../../shared/api/axios';
 import { compressImage, COMPRESSION_PROFILES } from '../../shared/utils/mediaCompressor';
+import { DEPARTMENT_OPTIONS, INDIAN_STATE_OPTIONS } from '../../shared/data/academicOptions';
+import SearchableSelect from '../../components/SearchableSelect/SearchableSelect';
 import './CadetAccountSettingsPage.css';
 
 const BLOOD_GROUPS = ['', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
@@ -249,15 +251,19 @@ export default function CadetAccountSettingsPage() {
 
           <form onSubmit={handleSaveProfile} className="cdt-acc-form">
             <div className="cdt-acc-row-2">
-              <label className="cdt-acc-field">
-                <span>Department</span>
-                <input
-                  type="text"
-                  value={form.department}
-                  onChange={(e) => setForm((p) => ({ ...p, department: e.target.value }))}
-                  placeholder="e.g. Physics"
-                />
-              </label>
+              <SearchableSelect
+                id="cdt-acc-department"
+                name="department"
+                label="Department"
+                value={form.department}
+                onChange={(val) => setForm((p) => ({ ...p, department: val }))}
+                options={DEPARTMENT_OPTIONS}
+                placeholder="Type to search department…"
+                otherPlaceholder="Type your department name"
+                groupClassName="cdt-acc-field"
+                labelClassName=""
+                inputClassName=""
+              />
               <label className="cdt-acc-field">
                 <span>Mobile Number</span>
                 <input
@@ -297,15 +303,19 @@ export default function CadetAccountSettingsPage() {
             </div>
 
             <div className="cdt-acc-row-2">
-              <label className="cdt-acc-field">
-                <span>State</span>
-                <input
-                  type="text"
-                  value={form.state}
-                  onChange={(e) => setForm((p) => ({ ...p, state: e.target.value }))}
-                  placeholder="e.g. Assam"
-                />
-              </label>
+              <SearchableSelect
+                id="cdt-acc-state"
+                name="state"
+                label="State"
+                value={form.state}
+                onChange={(val) => setForm((p) => ({ ...p, state: val }))}
+                options={INDIAN_STATE_OPTIONS}
+                placeholder="Type to search state…"
+                otherPlaceholder="Type your state / UT"
+                groupClassName="cdt-acc-field"
+                labelClassName=""
+                inputClassName=""
+              />
               <label className="cdt-acc-field">
                 <span>Buddy No.</span>
                 <input

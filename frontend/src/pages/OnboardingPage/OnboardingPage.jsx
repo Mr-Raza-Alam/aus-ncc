@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../shared/auth/AuthContext';
 import api from '../../shared/api/axios';
+import { INDIAN_STATE_OPTIONS } from '../../shared/data/academicOptions';
 import FormInput from '../../components/FormInput/FormInput';
+import SearchableSelect from '../../components/SearchableSelect/SearchableSelect';
 import InstitutionalTopbar from '../../components/Navbar/InstitutionalTopbar';
 import './OnboardingPage.css';
 
@@ -54,7 +56,7 @@ export default function OnboardingPage() {
     e.preventDefault();
     setError('');
 
-    if (!phone.trim() || !guardianPhone.trim() || !dob || !bloodGroup || !category) {
+    if (!phone.trim() || !guardianPhone.trim() || !dob || !bloodGroup || !category || !state.trim()) {
       setError('Please fill in all mandatory onboarding details.');
       return;
     }
@@ -164,13 +166,15 @@ export default function OnboardingPage() {
             </div>
 
             <div className="form-grid-2">
-              <FormInput
-                label="State *"
+              <SearchableSelect
+                id="onboarding-state"
                 name="state"
-                type="text"
+                label="State"
                 value={state}
-                onChange={(e) => setState(e.target.value)}
-                placeholder="e.g. Assam"
+                onChange={setState}
+                options={INDIAN_STATE_OPTIONS}
+                placeholder="Type to search state…"
+                otherPlaceholder="Type your state / UT"
                 required
                 disabled={loading}
               />

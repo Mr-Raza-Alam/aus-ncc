@@ -1,0 +1,89 @@
+.ss-group {
+  position: relative;
+}
+
+.ss-control-wrap {
+  position: relative;
+  width: 100%;
+}
+
+.ss-input {
+  width: 100%;
+  padding-right: 34px !important;
+}
+
+.ss-chevron {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  transform: translateY(-50%);
+  border: none;
+  background: transparent;
+  color: #64748b;
+  font-size: 0.85rem;
+  line-height: 1;
+  padding: 4px;
+  cursor: pointer;
+}
+
+.ss-chevron:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.ss-dropdown {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 80;
+  max-height: 220px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14);
+}
+
+.ss-option {
+  padding: 8px 10px;
+  border-radius: 6px;
+  font-size: 0.88rem;
+  color: #0f172a;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.12s ease;
+}
+
+.ss-option.active {
+  background: #eef2ff;
+  color: #1a237e;
+}
+
+.ss-option.selected {
+  font-weight: 700;
+  color: #1a237e;
+}
+
+.ss-option.other {
+  margin-top: 3px;
+  border-top: 1px solid #e2e8f0;
+  border-radius: 0 0 6px 6px;
+  color: #1d4ed8;
+  font-weight: 600;
+}
+
+.ss-empty {
+  padding: 8px 10px;
+  font-size: 0.82rem;
+  color: #64748b;
+  text-align: left;
+}
+
+.ss-other-input {
+  width: 100%;
+  margin-top: 8px;
+}

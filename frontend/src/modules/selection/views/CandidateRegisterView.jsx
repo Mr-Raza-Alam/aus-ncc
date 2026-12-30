@@ -8,7 +8,9 @@ import {
   OTP_VALIDITY_SECONDS,
   formatCountdown,
 } from '../../../shared/utils/passwordRule';
+import { DEPARTMENT_OPTIONS } from '../../../shared/data/academicOptions';
 import PasswordRuleField from '../../../components/PasswordRuleField/PasswordRuleField';
+import SearchableSelect from '../../../components/SearchableSelect/SearchableSelect';
 import InstitutionalTopbar from '../../../components/Navbar/InstitutionalTopbar';
 import Footer from '../../../components/Footer/Footer';
 import './CandidateRegisterView.css';
@@ -65,31 +67,6 @@ export default function CandidateRegisterView() {
       .catch(() => {})
       .finally(() => setCheckingStatus(false));
   }, [selectedUnit]);
-
-  const departments = [
-    'Computer Science & Engineering',
-    'Electronics & Communication Engineering',
-    'Agricultural Engineering',
-    'Applied Science & Humanities',
-    'Physics',
-    'Chemistry',
-    'Mathematics',
-    'Life Science & Bioinformatics',
-    'Biotechnology',
-    'Ecology & Environmental Science',
-    'Business Administration (MBA)',
-    'Commerce',
-    'Economics',
-    'English',
-    'History',
-    'Political Science',
-    'Sociology',
-    'Social Work',
-    'Visual Arts',
-    'Law',
-    'Pharmaceutical Sciences',
-    'Other Undergraduate Department',
-  ];
 
   useEffect(() => {
     if (resendTimer <= 0) return undefined;
@@ -319,22 +296,23 @@ export default function CandidateRegisterView() {
                       />
                     </div>
 
-                    <div className="form-group">
-                      <label>Academic Department *</label>
-                      <select
-                        name="department"
-                        value={form.department}
-                        onChange={handleChange}
-                        required
-                      >
-                        <option value="">-- Select Your Department --</option>
-                        {departments.map((dept) => (
-                          <option key={dept} value={dept}>
-                            {dept}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
+                    <SearchableSelect
+                      id="candidate-reg-department"
+                      name="department"
+                      label="Academic Department"
+                      value={form.department}
+                      onChange={(val) => {
+                        setForm((prev) => ({ ...prev, department: val }));
+                        if (error) setError('');
+                      }}
+                      options={DEPARTMENT_OPTIONS}
+                      placeholder="Type to search department…"
+                      otherPlaceholder="Type your department name"
+                      required
+                      groupClassName="form-group"
+                      labelClassName=""
+                      inputClassName=""
+                    />
                   </div>
 
                   <div className="form-row">

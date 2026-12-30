@@ -8,8 +8,10 @@ import {
   OTP_VALIDITY_SECONDS,
   formatCountdown,
 } from '../../shared/utils/passwordRule';
+import { DEPARTMENT_OPTIONS } from '../../shared/data/academicOptions';
 import FormInput from '../../components/FormInput/FormInput';
 import PasswordRuleField from '../../components/PasswordRuleField/PasswordRuleField';
+import SearchableSelect from '../../components/SearchableSelect/SearchableSelect';
 import InstitutionalTopbar from '../../components/Navbar/InstitutionalTopbar';
 import './CadetAuthPage.css';
 
@@ -95,8 +97,8 @@ export default function CadetAuthPage() {
     setError('');
     setOtpInfo('');
 
-    if (!regimentalNo.trim() || !name.trim() || !email.trim() || !password || !confirmPassword) {
-      setError('Please fill in all mandatory fields including Email-ID.');
+    if (!regimentalNo.trim() || !name.trim() || !department.trim() || !email.trim() || !password || !confirmPassword) {
+      setError('Please fill in all mandatory fields including Department and Email-ID.');
       return;
     }
 
@@ -304,13 +306,16 @@ export default function CadetAuthPage() {
                   disabled={loading}
                 />
 
-                <FormInput
-                  label="Department"
+                <SearchableSelect
+                  id="cadet-reg-department"
                   name="department"
-                  type="text"
+                  label="Department"
                   value={department}
-                  onChange={(e) => setDepartment(e.target.value)}
-                  placeholder="e.g. Computer Science"
+                  onChange={setDepartment}
+                  options={DEPARTMENT_OPTIONS}
+                  placeholder="Type to search department…"
+                  otherPlaceholder="Type your department name"
+                  required
                   disabled={loading}
                 />
 

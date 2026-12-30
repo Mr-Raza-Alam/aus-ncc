@@ -562,7 +562,7 @@ export default function CentralCadetDirectory() {
           <div className="card-header">
             <h2>Three-Batch CSV Intake Slots</h2>
             <p className="text-secondary" style={{ fontSize: '0.85rem' }}>
-              Import official student spreadsheets. Each slot strictly validates and assigns the cadet year. Re-imports are safe and update existing details without duplicating records.
+              Import official student spreadsheets (required columns: <code>regimentalNo</code>, <code>name</code> — <code>department</code> is optional since cadets select it during registration). Each slot strictly validates and assigns the cadet year; re-imports update existing details without duplicating records.
             </p>
           </div>
 

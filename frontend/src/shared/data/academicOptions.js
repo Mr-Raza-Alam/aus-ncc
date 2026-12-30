@@ -1,0 +1,52 @@
+/**
+ * Canonical Department & State options shared across registration,
+ * onboarding, and cadet account settings forms.
+ */
+
+export const DEPARTMENT_OPTIONS = [
+  { value: 'Agricultural Engg.', keywords: ['agricultural engineering', 'agri', 'ae'] },
+  { value: 'Computer Science & Engg.', keywords: ['computer science and engineering', 'cse', 'btech cse'] },
+  { value: 'Computer Science', keywords: ['cs', 'msc cs', 'bca', 'mca'] },
+  { value: 'Electronics & Comm. Engg.', keywords: ['electronics and communication engineering', 'ece'] },
+  { value: 'Physics', keywords: ['phy'] },
+  { value: 'Business Admin.', keywords: ['business administration', 'mba', 'bba', 'management'] },
+  { value: 'Pharmaceutical Sciences', keywords: ['pharmacy', 'pharma', 'bpharm', 'mpharm'] },
+  { value: 'Education', keywords: ['edu', 'bed', 'med'] },
+  { value: 'Sociology', keywords: ['soc'] },
+  { value: 'Law', keywords: ['llb', 'llm', 'legal'] },
+  { value: 'Linguistics', keywords: ['ling', 'language'] },
+  { value: 'Performing Arts', keywords: ['music', 'dance', 'theatre', 'drama'] },
+  { value: 'Visual Arts', keywords: ['fine arts', 'drawing', 'painting'] },
+  { value: 'Mass Comm.', keywords: ['mass communication', 'journalism', 'media', 'jmc'] },
+];
+
+export const INDIAN_STATE_OPTIONS = [
+  'Andhra Pradesh',
+  'Arunachal Pradesh',
+  'Assam',
+  'Bihar',
+  'Chhattisgarh',
+  'Goa',
+  'Gujarat',
+  'Haryana',
+  'Himachal Pradesh',
+  'Jharkhand',
+  'Karnataka',
+  'Kerala',
+  'Madhya Pradesh',
+  'Maharashtra',
+  'Manipur',
+  'Meghalaya',
+  'Mizoram',
+  'Nagaland',
+  'Odisha',
+  'Punjab',
+  'Rajasthan',
+  'Sikkim',
+  'Tamil Nadu',
+  'Telangana',
+  'Tripura',
+  'Uttar Pradesh',
+  'Uttarakhand',
+  'West Bengal',
+];
