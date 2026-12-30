@@ -254,17 +254,19 @@ exports.onboardVendor = async (req, res) => {
 
     await vendor.save();
 
-    // Non-blocking vendor welcome email on first onboarding completion
+    // Await welcome email before returning so Vercel serverless does not freeze mid-send (non-fatal on error)
     if (!wasOnboarded && vendor.email) {
-      sendVendorWelcomeEmail({
-        to: vendor.email,
-        name: vendor.name,
-        canteen: vendor.canteen,
-        registration: vendor.registration,
-        unit: vendor.unit,
-      }).catch((mailErr) => {
+      try {
+        await sendVendorWelcomeEmail({
+          to: vendor.email,
+          name: vendor.name,
+          canteen: vendor.canteen,
+          registration: vendor.registration,
+          unit: vendor.unit,
+        });
+      } catch (mailErr) {
         console.error('[MAILER] Vendor welcome email failed (non-blocking):', mailErr.message);
-      });
+      }
     }
 
     return res.json({

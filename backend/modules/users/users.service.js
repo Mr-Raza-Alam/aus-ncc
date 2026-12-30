@@ -320,17 +320,19 @@ async function updateMyProfile(userId, profileData) {
     throw error;
   }
 
-  // Non-blocking welcome email on first-time cadet onboarding completion
+  // Await welcome email before returning so Vercel serverless does not freeze mid-send (non-fatal on error)
   if (existingCadet && !wasProfileCompleted && user.email) {
-    sendCadetWelcomeEmail({
-      to: user.email,
-      name: user.name,
-      regimentalNo: user.regimentalNo,
-      unit: user.unit,
-      department: user.department,
-    }).catch((mailErr) => {
+    try {
+      await sendCadetWelcomeEmail({
+        to: user.email,
+        name: user.name,
+        regimentalNo: user.regimentalNo,
+        unit: user.unit,
+        department: user.department,
+      });
+    } catch (mailErr) {
       console.error('[MAILER] Cadet welcome email failed (non-blocking):', mailErr.message);
-    });
+    }
   }
 
   return user;

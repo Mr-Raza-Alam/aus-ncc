@@ -489,18 +489,20 @@ async function submitHandover(req, res) {
       console.error('[MAILER] Handover invite email failed:', mailErr.message);
     }
 
-    // Non-blocking receipt to Lead Admin
-    sendHandoverReceiptEmail({
-      unit: outgoing.unit,
-      role: inheritedRole,
-      outgoingName: outgoing.name,
-      outgoingEmail: outgoing.email,
-      incomingName: name,
-      incomingEmail: email,
-      submittedAtLabel,
-    }).catch((mailErr) => {
+    // Await handover receipt email before returning so Vercel serverless does not freeze mid-send (non-fatal on error)
+    try {
+      await sendHandoverReceiptEmail({
+        unit: outgoing.unit,
+        role: inheritedRole,
+        outgoingName: outgoing.name,
+        outgoingEmail: outgoing.email,
+        incomingName: name,
+        incomingEmail: email,
+        submittedAtLabel,
+      });
+    } catch (mailErr) {
       console.error('[MAILER] Handover receipt email failed:', mailErr.message);
-    });
+    }
 
     await logAudit({
       action: 'INITIATE_HANDOVER',

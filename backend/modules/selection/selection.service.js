@@ -523,18 +523,20 @@ async function completeOnboarding(applicantId, { gender, dob, bloodGroup, guardi
 
   await applicant.save();
 
-  // Non-blocking Chest Number & 5-Stage Selection Process email
+  // Await Chest Number & 5-Stage email before returning so Vercel serverless does not freeze mid-send (non-fatal on error)
   if (applicant.email) {
-    sendCandidateSelectionEmail({
-      to: applicant.email,
-      name: applicant.name,
-      chestNo: applicant.chestNo,
-      admissionNo: applicant.admissionNo,
-      unit: applicant.unit,
-      cycleYear: applicant.cycleYear,
-    }).catch((mailErr) => {
+    try {
+      await sendCandidateSelectionEmail({
+        to: applicant.email,
+        name: applicant.name,
+        chestNo: applicant.chestNo,
+        admissionNo: applicant.admissionNo,
+        unit: applicant.unit,
+        cycleYear: applicant.cycleYear,
+      });
+    } catch (mailErr) {
       console.error('[MAILER] Candidate selection email failed (non-blocking):', mailErr.message);
-    });
+    }
   }
 
   const applicantObj = applicant.toObject();
