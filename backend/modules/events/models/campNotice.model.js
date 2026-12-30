@@ -83,6 +83,11 @@ const campNoticeSchema = new mongoose.Schema(
       index: true,
     },
     applicants: [applicantSchema],
+    emailMilestones: {
+      first: { type: Boolean, default: false },
+      half: { type: Boolean, default: false },
+      complete: { type: Boolean, default: false },
+    },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   },
   {

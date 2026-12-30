@@ -12,6 +12,7 @@ const volunteerSchema = new mongoose.Schema(
     rank: { type: String, default: 'Cadet' },
     year: { type: mongoose.Schema.Types.Mixed, default: 1 },
     wing: { type: String, enum: ['SD', 'SW'], default: 'SD' },
+    unit: { type: String, enum: ['3AB', '62AB'], default: '3AB' },
     phone: { type: String, default: '' },
     rolePreference: { type: String, default: 'General Volunteer' },
     assignedRole: { type: String, default: '' },
@@ -99,6 +100,18 @@ const eventNoticeSchema = new mongoose.Schema(
       },
     ],
     volunteers: [volunteerSchema],
+    emailMilestones: {
+      '3AB': {
+        first: { type: Boolean, default: false },
+        half: { type: Boolean, default: false },
+        complete: { type: Boolean, default: false },
+      },
+      '62AB': {
+        first: { type: Boolean, default: false },
+        half: { type: Boolean, default: false },
+        complete: { type: Boolean, default: false },
+      },
+    },
     votingOpen: {
       type: Boolean,
       default: false,

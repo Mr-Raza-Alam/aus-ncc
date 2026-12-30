@@ -4,7 +4,12 @@ const Vendor = require('./vendor.model');
 const VendorContact = require('./vendorContact.model');
 const VendorRefreshmentReport = require('./vendorRefreshmentReport.model');
 const { issueOtp, verifyOtp } = require('../../shared/otp');
-const { sendOtpEmail, sendVendorWelcomeEmail } = require('../../shared/mailer');
+const {
+  sendOtpEmail,
+  sendVendorWelcomeEmail,
+  sendVendorSubmissionAlertEmail,
+  getUnitAdminEmails,
+} = require('../../shared/mailer');
 const { uploadFile } = require('../../shared/storage');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'aus-ncc-jwt-secret-key-2026';
@@ -348,6 +353,23 @@ exports.recordPayment = async (req, res) => {
 
     await vendor.save();
 
+    // Notify unit's active CTO & SUO about new vendor payment claim (Vercel-safe await, non-fatal)
+    try {
+      const recipients = await getUnitAdminEmails(vendor.unit);
+      await sendVendorSubmissionAlertEmail({
+        to: recipients,
+        unit: vendor.unit,
+        submissionType: 'payment',
+        vendorName: vendor.name,
+        canteen: vendor.canteen,
+        amount: numericAmount,
+        reference: String(reference).trim(),
+        dateLabel: String(date),
+      });
+    } catch (mailErr) {
+      console.error('[MAILER] Vendor payment alert failed (non-blocking):', mailErr.message);
+    }
+
     return res.json({
       success: true,
       message: 'Payment submitted for admin verification.',
@@ -473,6 +495,25 @@ exports.adminCreateReport = async (req, res) => {
       billProofUrl,
       uploadedBy: req.user?._id || null,
     });
+
+    // Notify other active unit officers (e.g. CTO when SUO uploads a bill); exclude uploader
+    try {
+      const recipients = await getUnitAdminEmails(unit, { excludeEmail: req.user?.email });
+      if (recipients.length > 0) {
+        await sendVendorSubmissionAlertEmail({
+          to: recipients,
+          unit,
+          submissionType: 'bill',
+          submittedBy: req.user?.name || 'Unit Officer',
+          amount: numericAmount,
+          dateLabel: String(date),
+          items: String(suppliedItems).trim(),
+        });
+      }
+    } catch (mailErr) {
+      console.error('[MAILER] Refreshment bill alert failed (non-blocking):', mailErr.message);
+    }
+
     return res.status(201).json({ success: true, data: created, message: 'Refreshment report saved.' });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message || 'Failed to save refreshment report.' });

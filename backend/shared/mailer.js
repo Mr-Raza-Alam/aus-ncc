@@ -46,7 +46,59 @@ function normalizeEmailList(list) {
   return out;
 }
 
-async function sendMail({ to, bcc, subject, text, html }) {
+async function getUnitAdminEmails(unit, { excludeEmail } = {}) {
+  const excluded = String(excludeEmail || '').trim().toLowerCase();
+  try {
+    if (unit === '3AB' || unit === '62AB') {
+      const Admin = require('../modules/users/admin.model');
+      const docs = await Admin.find({
+        unit,
+        status: 'active',
+        roles: { $in: ['cto', 'suo'] },
+      })
+        .select('email roles')
+        .lean();
+      // Exclude pure lead_admin accounts so the developer is not spammed with unit traffic
+      const filtered = docs
+        .filter((d) => !d.roles?.includes('lead_admin'))
+        .map((d) => String(d.email || '').trim().toLowerCase())
+        .filter((em) => em && em !== excluded);
+      const list = normalizeEmailList(filtered);
+      if (list.length > 0) return list;
+    }
+  } catch (err) {
+    console.warn('[MAILER] Unit admin lookup failed, falling back to env:', err.message);
+  }
+  const fallback = getAdminNotifyEmail(unit);
+  if (!fallback || fallback.toLowerCase() === excluded) return [];
+  return [fallback.toLowerCase()];
+}
+
+async function getUnitCtoReplyTo(unit) {
+  try {
+    if (unit === '3AB' || unit === '62AB') {
+      const Admin = require('../modules/users/admin.model');
+      const docs = await Admin.find({
+        unit,
+        status: 'active',
+        roles: 'cto',
+      })
+        .select('email roles')
+        .lean();
+      const filtered = docs
+        .filter((d) => !d.roles?.includes('lead_admin'))
+        .map((d) => d.email);
+      const list = normalizeEmailList(filtered);
+      if (list.length > 0) return list[0];
+    }
+  } catch (err) {
+    console.warn('[MAILER] Unit CTO reply-to lookup failed:', err.message);
+  }
+  const envKey = unit === '62AB' ? 'EMAIL_ADMIN_62AB' : unit === '3AB' ? 'EMAIL_ADMIN_3AB' : null;
+  return envKey && process.env[envKey] ? process.env[envKey].trim() : '';
+}
+
+async function sendMail({ to, bcc, replyTo, subject, text, html }) {
   const { user } = getEmailConfig();
   const transporter = createTransporter();
 
@@ -59,6 +111,9 @@ async function sendMail({ to, bcc, subject, text, html }) {
   };
   if (bcc && (Array.isArray(bcc) ? bcc.length > 0 : String(bcc).trim())) {
     mailOptions.bcc = bcc;
+  }
+  if (replyTo && String(replyTo).trim()) {
+    mailOptions.replyTo = String(replyTo).trim();
   }
 
   return transporter.sendMail(mailOptions);
@@ -183,7 +238,8 @@ async function sendCandidateSelectionEmail({ to, name, chestNo, admissionNo, uni
     </div>
   `;
 
-  return sendMail({ to, subject, text, html });
+  const replyTo = await getUnitCtoReplyTo(unit);
+  return sendMail({ to, replyTo, subject, text, html });
 }
 
 /**
@@ -250,7 +306,8 @@ async function sendCadetWelcomeEmail({ to, name, regimentalNo, unit, department 
     </div>
   `;
 
-  return sendMail({ to, subject, text, html });
+  const replyTo = await getUnitCtoReplyTo(unit);
+  return sendMail({ to, replyTo, subject, text, html });
 }
 
 /**
@@ -315,7 +372,8 @@ async function sendVendorWelcomeEmail({ to, name, canteen, registration, unit })
     </div>
   `;
 
-  return sendMail({ to, subject, text, html });
+  const replyTo = await getUnitCtoReplyTo(unit);
+  return sendMail({ to, replyTo, subject, text, html });
 }
 
 /**
@@ -392,7 +450,8 @@ async function sendCadetStatusOrRankEmail({ to, name, regimentalNo, unit, change
     </div>
   `;
 
-  return sendMail({ to, subject, text, html });
+  const replyTo = await getUnitCtoReplyTo(unit);
+  return sendMail({ to, replyTo, subject, text, html });
 }
 
 /**
@@ -471,7 +530,8 @@ async function sendPromotionBatchEmails({ unit, cohorts = {} }) {
       </div>
     `;
 
-    await sendMail({ bcc: validEmails, subject: def.subject, text, html });
+    const replyTo = await getUnitCtoReplyTo(unit);
+    await sendMail({ bcc: validEmails, replyTo, subject: def.subject, text, html });
     sent += validEmails.length;
     batchesSent.push({ cohort: def.key, count: validEmails.length });
   }
@@ -560,7 +620,8 @@ async function sendIntakeStatusBatchEmails({ unit, cycleYear = '2026-2027', stat
     </div>
   `;
 
-  await sendMail({ bcc: validEmails, subject: cfg.subject, text, html });
+  const replyTo = await getUnitCtoReplyTo(unit);
+  await sendMail({ bcc: validEmails, replyTo, subject: cfg.subject, text, html });
   return { sent: validEmails.length, skipped };
 }
 
@@ -578,8 +639,13 @@ async function sendSuoMilestoneEmail({
   milestoneType,
 }) {
   const { frontendUrl } = getEmailConfig();
-  const recipient = (to || getAdminNotifyEmail(unit) || '').trim();
-  if (!recipient) return { skipped: true };
+  const recipientList = Array.isArray(to)
+    ? normalizeEmailList(to)
+    : to
+    ? normalizeEmailList(String(to).split(','))
+    : await getUnitAdminEmails(unit);
+  if (recipientList.length === 0) return { skipped: true };
+  const recipient = recipientList.join(',');
 
   const unitName = unit === '62AB' ? '62 Assam Girls Bn NCC' : '3 Assam Bn NCC';
   const remaining = Math.max(0, totalCount - submittedCount);
@@ -715,7 +781,8 @@ async function sendCampOrEventNoticeEmail({
     </div>
   `;
 
-  await sendMail({ bcc: validEmails, subject, text, html });
+  const replyTo = unit === '3AB' || unit === '62AB' ? await getUnitCtoReplyTo(unit) : '';
+  await sendMail({ bcc: validEmails, replyTo, subject, text, html });
   return { sent: validEmails.length, skipped };
 }
 
@@ -805,8 +872,157 @@ async function sendCampNominationEmail({
     </div>
   `;
 
-  await sendMail({ bcc: validEmails, subject, text, html });
+  const replyTo = unit === '3AB' || unit === '62AB' ? await getUnitCtoReplyTo(unit) : '';
+  await sendMail({ bcc: validEmails, replyTo, subject, text, html });
   return { sent: validEmails.length, skipped };
+}
+
+/**
+ * 3-milestone alert (first / half / complete) to unit's active CTO & SUO
+ * when cadets vote/express interest on a Camp or volunteer for an Event.
+ */
+async function sendActivityMilestoneEmail({
+  to,
+  unit,
+  kind = 'camp', // 'camp' | 'event'
+  title,
+  submittedCount,
+  totalCount,
+  milestoneType,
+}) {
+  const { frontendUrl } = getEmailConfig();
+  const recipientList = Array.isArray(to)
+    ? normalizeEmailList(to)
+    : to
+    ? normalizeEmailList(String(to).split(','))
+    : await getUnitAdminEmails(unit);
+  if (recipientList.length === 0) return { skipped: true };
+
+  const unitName = unit === '62AB' ? '62 Assam Girls Bn NCC' : '3 Assam Bn NCC';
+  const kindLabel = kind === 'event' ? 'Event' : 'Camp';
+  const remaining = Math.max(0, totalCount - submittedCount);
+  const adminUrl = `${frontendUrl}/dashboard/events`;
+
+  const milestoneTitleMap = {
+    first: '1st Cadet Entry Received',
+    half: 'Midpoint Reached (~50%)',
+    complete: 'All Cadets Responded (100%)',
+  };
+  const milestoneTitle = milestoneTitleMap[milestoneType] || 'Progress Update';
+  const subject = `AUS-NCC ${kindLabel} Alert: ${milestoneTitle} (${submittedCount}/${totalCount}) (${unit})`;
+
+  const text = [
+    `Jai Hind CTO / SUO (${unitName}),`,
+    '',
+    `${kindLabel}: ${title}`,
+    `Milestone: ${milestoneTitle}`,
+    `Progress: ${submittedCount} of ${totalCount} active cadet(s) responded (${remaining} remaining).`,
+    '',
+    `Open ${kindLabel} Console: ${adminUrl}`,
+    '',
+    'Automated 3-milestone alert (1st, Halfway, Complete): AUS-NCC Portal',
+  ].join('\n');
+
+  const html = `
+    <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden;">
+      <div style="background: #1a237e; color: #ffffff; padding: 18px 24px;">
+        <h2 style="margin: 0; font-size: 18px;">${kindLabel} Milestone: ${milestoneTitle}</h2>
+        <p style="margin: 4px 0 0; font-size: 12px; color: #fcd34d;">${unitName}</p>
+      </div>
+      <div style="padding: 24px; color: #1e293b; line-height: 1.6;">
+        <p style="margin-top: 0;">Jai Hind CTO / SUO,</p>
+        <p><strong>${kindLabel}:</strong> ${title}</p>
+        <div style="background: #eef2ff; border-left: 4px solid #1a237e; padding: 14px 18px; border-radius: 6px; margin: 16px 0;">
+          <div style="font-size: 22px; font-weight: 800; color: #1a237e;">${submittedCount} / ${totalCount} Responded</div>
+          <div style="font-size: 13px; color: #475569; margin-top: 4px;">${remaining} cadet(s) remaining in ${unitName}</div>
+        </div>
+        <p style="margin: 20px 0;">
+          <a href="${adminUrl}" style="display: inline-block; background: #1a237e; color: #ffffff; text-decoration: none; padding: 10px 18px; border-radius: 6px; font-weight: 700; font-size: 13px;">
+            Open ${kindLabel} Console →
+          </a>
+        </p>
+        <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 20px 0;" />
+        <p style="font-size: 12px; color: #64748b; margin-bottom: 0;">
+          Automated 3-milestone alert (1st, Halfway, Complete) · AUS-NCC Portal
+        </p>
+      </div>
+    </div>
+  `;
+
+  return sendMail({ to: recipientList.join(','), subject, text, html });
+}
+
+/**
+ * Alert to unit's active CTO & SUO when a vendor submits a payment claim or a refreshment bill is logged.
+ */
+async function sendVendorSubmissionAlertEmail({
+  to,
+  unit,
+  submissionType = 'payment', // 'payment' | 'bill'
+  vendorName = '',
+  canteen = '',
+  amount = 0,
+  reference = '',
+  dateLabel = '',
+  items = '',
+  submittedBy = '',
+}) {
+  const { frontendUrl } = getEmailConfig();
+  const recipientList = Array.isArray(to)
+    ? normalizeEmailList(to)
+    : to
+    ? normalizeEmailList(String(to).split(','))
+    : await getUnitAdminEmails(unit);
+  if (recipientList.length === 0) return { skipped: true };
+
+  const unitName = unit === '62AB' ? '62 Assam Girls Bn NCC' : '3 Assam Bn NCC';
+  const typeLabel = submissionType === 'bill' ? 'Refreshment Bill Uploaded' : 'Vendor Payment Claim';
+  const adminUrl = `${frontendUrl}/dashboard/users?tab=vendors`;
+  const subject = `AUS-NCC Vendor Alert: ${typeLabel} (${unit})`;
+
+  const lines = [
+    `Jai Hind CTO / SUO (${unitName}),`,
+    '',
+    `A new ${typeLabel.toLowerCase()} requires your review:`,
+    vendorName ? `- Vendor: ${vendorName}${canteen ? ` (${canteen})` : ''}` : null,
+    submittedBy ? `- Submitted By: ${submittedBy}` : null,
+    dateLabel ? `- Date: ${dateLabel}` : null,
+    `- Amount: Rs. ${amount}`,
+    reference ? `- Reference: ${reference}` : null,
+    items ? `- Supplied Items: ${items}` : null,
+    '',
+    `Review on Admin Dashboard: ${adminUrl}`,
+    '',
+    'AUS-NCC Portal System Alert',
+  ].filter(Boolean);
+
+  const html = `
+    <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden;">
+      <div style="background: #1a237e; color: #ffffff; padding: 18px 24px;">
+        <h2 style="margin: 0; font-size: 18px;">${typeLabel}</h2>
+        <p style="margin: 4px 0 0; font-size: 12px; color: #fcd34d;">${unitName}</p>
+      </div>
+      <div style="padding: 24px; color: #1e293b; line-height: 1.6;">
+        <p style="margin-top: 0;">Jai Hind CTO / SUO,</p>
+        <p>A new <strong>${typeLabel.toLowerCase()}</strong> has been submitted for your unit:</p>
+        <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-left: 4px solid #1a237e; padding: 14px 18px; border-radius: 6px; margin: 16px 0; font-size: 14px;">
+          ${vendorName ? `<div><strong>Vendor:</strong> ${vendorName}${canteen ? ` (${canteen})` : ''}</div>` : ''}
+          ${submittedBy ? `<div><strong>Submitted By:</strong> ${submittedBy}</div>` : ''}
+          ${dateLabel ? `<div><strong>Date:</strong> ${dateLabel}</div>` : ''}
+          <div><strong>Amount:</strong> ₹${amount}</div>
+          ${reference ? `<div><strong>Reference:</strong> ${reference}</div>` : ''}
+          ${items ? `<div><strong>Supplied Items:</strong> ${items}</div>` : ''}
+        </div>
+        <p style="margin: 20px 0;">
+          <a href="${adminUrl}" style="display: inline-block; background: #1a237e; color: #ffffff; text-decoration: none; padding: 10px 18px; border-radius: 6px; font-weight: 700; font-size: 13px;">
+            Review in Vendor Console →
+          </a>
+        </p>
+      </div>
+    </div>
+  `;
+
+  return sendMail({ to: recipientList.join(','), subject, text: lines.join('\n'), html });
 }
 
 async function getLeadAdminEmails() {
@@ -907,13 +1123,20 @@ async function sendHandoverReceiptEmail({
   incomingName,
   incomingEmail,
   submittedAtLabel,
+  requiresApproval = true,
 }) {
   const recipients = await getLeadAdminEmails();
   if (recipients.length === 0) return { skipped: true };
 
   const unitName = unit === '62AB' ? '62 Assam Bn NCC' : '3 Assam Bn NCC';
   const roleLabel = role === 'suo' ? 'SUO' : 'CTO';
-  const subject = `AUS-NCC Handover Submitted: ${unit} ${roleLabel} Transition`;
+  const subject = requiresApproval
+    ? `AUS-NCC Handover Pending Approval: ${unit} ${roleLabel}`
+    : `AUS-NCC Handover Submitted: ${unit} ${roleLabel} Transition`;
+
+  const actionNote = requiresApproval
+    ? 'NO invitation email has been sent yet. Review the incoming name and email inside Role Management, then click Approve & Send Invite (or Cancel Handover if anything is incorrect).'
+    : 'Allow Handover permission has been reset to off automatically. You can review or cancel the pending handover inside System Administration → Role Management.';
 
   const text = [
     'A role handover authorized by you has just been submitted:',
@@ -924,7 +1147,7 @@ async function sendHandoverReceiptEmail({
     `Submitted On: ${submittedAtLabel}`,
     'Account Cutoff: Outgoing suspends after incoming officer completes first login.',
     '',
-    'Allow Handover permission has been reset to off automatically.',
+    actionNote,
     '',
     getLeadSignatureText(),
   ].join('\n');
@@ -932,7 +1155,7 @@ async function sendHandoverReceiptEmail({
   const html = `
     <div style="font-family: Arial, sans-serif; max-width: 580px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden;">
       <div style="background: #1a237e; color: #ffffff; padding: 18px 24px;">
-        <h2 style="margin: 0; font-size: 18px;">AUS-NCC Role Handover Submitted</h2>
+        <h2 style="margin: 0; font-size: 18px;">AUS-NCC Role Handover ${requiresApproval ? 'Pending Approval' : 'Submitted'}</h2>
         <p style="margin: 4px 0 0; font-size: 12px; color: #fcd34d;">${unitName} • ${roleLabel}</p>
       </div>
       <div style="padding: 24px; color: #1e293b; line-height: 1.6;">
@@ -945,7 +1168,7 @@ async function sendHandoverReceiptEmail({
           <div><strong>Account Cutoff:</strong> Outgoing suspends after incoming officer completes first login.</div>
         </div>
         <p style="font-size: 13px; color: #475569;">
-          Allow Handover permission has been reset to off automatically. You can review or cancel the pending handover inside System Administration → Role Management.
+          ${actionNote}
         </p>
       </div>
     </div>
@@ -995,6 +1218,8 @@ async function sendAdminPasswordResetOtpEmail({ to, name, otp }) {
 
 module.exports = {
   getAdminNotifyEmail,
+  getUnitAdminEmails,
+  getUnitCtoReplyTo,
   sendMail,
   sendOtpEmail,
   sendCandidateSelectionEmail,
@@ -1004,6 +1229,8 @@ module.exports = {
   sendPromotionBatchEmails,
   sendIntakeStatusBatchEmails,
   sendSuoMilestoneEmail,
+  sendActivityMilestoneEmail,
+  sendVendorSubmissionAlertEmail,
   sendCampOrEventNoticeEmail,
   sendCampNominationEmail,
   sendAdminInviteEmail,

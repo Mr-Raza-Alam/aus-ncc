@@ -8,6 +8,27 @@ const AttendanceRecord = require('../attendance/models/record.model');
 const { draftEventPlanViaAi, sanitizePrompt } = require('../../shared/ai');
 const { logAudit } = require('../../shared/audit');
 const { uploadFile } = require('../../shared/storage');
+const { getUnitAdminEmails, sendActivityMilestoneEmail } = require('../../shared/mailer');
+
+function pickMilestoneType(submittedCount, totalCount) {
+  if (!totalCount || totalCount <= 0 || submittedCount <= 0) return null;
+  if (submittedCount >= totalCount) return 'complete';
+  if (totalCount >= 2 && submittedCount >= Math.ceil(totalCount / 2)) return 'half';
+  if (submittedCount >= 1) return 'first';
+  return null;
+}
+
+function mapEligibleYearNumbers(eligibleYears = []) {
+  const nums = [];
+  for (const label of eligibleYears || []) {
+    const m = String(label || '').match(/([123])/);
+    if (m) {
+      const n = Number(m[1]);
+      nums.push(n, String(n));
+    }
+  }
+  return nums;
+}
 
 // ── Overview & Metrics ────────────────────────────────────────────────────────
 async function getCampOverview(unit) {
@@ -332,6 +353,38 @@ async function applyForCamp(campId, cadetUser, applicationData = {}) {
 
   notice.applicants.push(applicant);
   await notice.save();
+
+  // 3-milestone alert (first / half / complete) to unit's active CTO & SUO
+  try {
+    const yearFilter = mapEligibleYearNumbers(notice.eligibleYears);
+    const cadetQuery = { unit, status: 'active' };
+    if (yearFilter.length > 0) cadetQuery.year = { $in: yearFilter };
+    const totalCount = await Cadet.countDocuments(cadetQuery);
+    const submittedCount = notice.applicants.length;
+    const milestoneType = pickMilestoneType(submittedCount, totalCount);
+    if (milestoneType) {
+      const flagPath = `emailMilestones.${milestoneType}`;
+      const locked = await CampNotice.findOneAndUpdate(
+        { _id: notice._id, [flagPath]: { $ne: true } },
+        { $set: { [flagPath]: true } },
+        { new: true }
+      );
+      if (locked) {
+        const recipients = await getUnitAdminEmails(unit);
+        await sendActivityMilestoneEmail({
+          to: recipients,
+          unit,
+          kind: 'camp',
+          title: notice.title,
+          submittedCount,
+          totalCount,
+          milestoneType,
+        });
+      }
+    }
+  } catch (mileErr) {
+    console.error('[MAIL][CAMP-MILESTONE] Non-fatal alert error:', mileErr.message);
+  }
 
   return {
     success: true,
@@ -1189,6 +1242,7 @@ async function volunteerForEvent(eventId, cadetUser, rolePreference) {
     rank: cadetUser.rank || 'Cadet',
     year: cadetUser.year || 1,
     wing: cadetUser.gender === 'SW' ? 'SW' : 'SD',
+    unit,
     phone: cadetUser.phone || '',
     rolePreference: rolePreference || 'General Volunteer',
     assignedRole: '',
@@ -1199,6 +1253,35 @@ async function volunteerForEvent(eventId, cadetUser, rolePreference) {
 
   event.volunteers.push(volunteer);
   await event.save();
+
+  // Unit-scoped 3-milestone alert (first / half / complete) to voting cadet's active CTO & SUO
+  try {
+    const totalCount = await Cadet.countDocuments({ unit, status: 'active' });
+    const submittedCount = event.volunteers.filter((v) => (v.unit || event.unit) === unit).length;
+    const milestoneType = pickMilestoneType(submittedCount, totalCount);
+    if (milestoneType) {
+      const flagPath = `emailMilestones.${unit}.${milestoneType}`;
+      const locked = await EventNotice.findOneAndUpdate(
+        { _id: event._id, [flagPath]: { $ne: true } },
+        { $set: { [flagPath]: true } },
+        { new: true }
+      );
+      if (locked) {
+        const recipients = await getUnitAdminEmails(unit);
+        await sendActivityMilestoneEmail({
+          to: recipients,
+          unit,
+          kind: 'event',
+          title: event.title,
+          submittedCount,
+          totalCount,
+          milestoneType,
+        });
+      }
+    }
+  } catch (mileErr) {
+    console.error('[MAIL][EVENT-MILESTONE] Non-fatal alert error:', mileErr.message);
+  }
 
   return {
     success: true,

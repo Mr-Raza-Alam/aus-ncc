@@ -11,7 +11,7 @@ const {
 const DEFAULT_OFFICER_SERVICES = ['cadets', 'attendance', 'camps_events', 'learning', 'gallery'];
 
 const SAFE_PROJECTION =
-  'name email roles unit designation photoUrl permissions permissionsConfigured status mustChangePassword handoverAllowed handoverEnabledAt handedOverFrom handedOverTo firstLoginAt createdAt updatedAt';
+  'name email roles unit designation photoUrl permissions permissionsConfigured status mustChangePassword inviteSent inviteSentAt handoverAllowed handoverEnabledAt handedOverFrom handedOverTo firstLoginAt createdAt updatedAt';
 
 /**
  * Generates a cryptographically random 10-character temporary password
@@ -94,7 +94,7 @@ async function listAdmins(req, res) {
     const docs = await Admin.find({})
       .select(SAFE_PROJECTION)
       .populate('handedOverFrom', 'name email unit roles status')
-      .populate('handedOverTo', 'name email unit roles status')
+      .populate('handedOverTo', 'name email unit roles status inviteSent')
       .sort({ createdAt: 1 })
       .lean();
 
@@ -127,7 +127,7 @@ async function getMyAdminRecord(req, res) {
     const doc = await Admin.findById(req.user._id)
       .select(SAFE_PROJECTION)
       .populate('handedOverFrom', 'name email unit roles status')
-      .populate('handedOverTo', 'name email unit roles status')
+      .populate('handedOverTo', 'name email unit roles status inviteSent')
       .lean();
 
     if (!doc) {
@@ -171,6 +171,7 @@ async function createAdmin(req, res) {
       ? sanitizeServiceList(req.body.permissions)
       : [...DEFAULT_OFFICER_SERVICES];
 
+    const sendInviteNow = Boolean(req.body?.sendInvite);
     const tempPassword = generateTempPassword(10);
 
     const created = await Admin.create({
@@ -184,18 +185,26 @@ async function createAdmin(req, res) {
       permissionsConfigured: true,
       status: 'pending',
       mustChangePassword: true,
+      inviteSent: false,
+      inviteSentAt: null,
       profileCompleted: true,
       handoverAllowed: false,
     });
 
-    let emailSent = true;
+    let emailSent = false;
     let emailError = null;
-    try {
-      await sendAdminInviteEmail({ to: email, name, tempPassword, unit, role });
-    } catch (mailErr) {
-      emailSent = false;
-      emailError = mailErr.message;
-      console.error('[MAILER] Admin invite failed:', mailErr.message);
+    if (sendInviteNow) {
+      try {
+        await sendAdminInviteEmail({ to: email, name, tempPassword, unit, role });
+        created.inviteSent = true;
+        created.inviteSentAt = new Date();
+        await created.save();
+        emailSent = true;
+      } catch (mailErr) {
+        emailSent = false;
+        emailError = mailErr.message;
+        console.error('[MAILER] Admin invite failed:', mailErr.message);
+      }
     }
 
     await logAudit({
@@ -204,8 +213,8 @@ async function createAdmin(req, res) {
       entityId: created._id,
       changedBy: req.user._id,
       unit,
-      after: { name, email, unit, roles: [role], permissions, status: 'pending' },
-      metadata: { emailSent },
+      after: { name, email, unit, roles: [role], permissions, status: 'pending', inviteSent: created.inviteSent },
+      metadata: { emailSent, draft: !sendInviteNow },
       ip: req.ip,
     });
 
@@ -213,11 +222,13 @@ async function createAdmin(req, res) {
     return res.status(201).json({
       success: true,
       data: formatOfficerDoc(fresh),
-      emailSent,
+      emailSent: sendInviteNow ? emailSent : null,
       emailError,
-      message: emailSent
+      message: !sendInviteNow
+        ? `Officer saved as draft (${email}). Review details and click Send Invite when ready.`
+        : emailSent
         ? `Officer created and invitation emailed to ${email}.`
-        : `Officer created, but invitation email could not be sent: ${emailError}`,
+        : `Officer saved, but invitation email could not be sent: ${emailError}`,
     });
   } catch (err) {
     return res.status(err.statusCode || 500).json({ success: false, message: err.message });
@@ -261,7 +272,7 @@ async function updateAdminAccess(req, res) {
     const fresh = await Admin.findById(officer._id)
       .select(SAFE_PROJECTION)
       .populate('handedOverFrom', 'name email unit roles status')
-      .populate('handedOverTo', 'name email unit roles status')
+      .populate('handedOverTo', 'name email unit roles status inviteSent')
       .lean();
 
     return res.status(200).json({
@@ -317,7 +328,7 @@ async function updateAdminStatus(req, res) {
     const fresh = await Admin.findById(officer._id)
       .select(SAFE_PROJECTION)
       .populate('handedOverFrom', 'name email unit roles status')
-      .populate('handedOverTo', 'name email unit roles status')
+      .populate('handedOverTo', 'name email unit roles status inviteSent')
       .lean();
 
     return res.status(200).json({
@@ -375,7 +386,7 @@ async function setHandoverPermission(req, res) {
     const fresh = await Admin.findById(officer._id)
       .select(SAFE_PROJECTION)
       .populate('handedOverFrom', 'name email unit roles status')
-      .populate('handedOverTo', 'name email unit roles status')
+      .populate('handedOverTo', 'name email unit roles status inviteSent')
       .lean();
 
     return res.status(200).json({
@@ -448,6 +459,7 @@ async function submitHandover(req, res) {
         : sanitizeServiceList(outgoing.permissions);
 
     const tempPassword = generateTempPassword(10);
+    const sendInviteNow = isLead && Boolean(req.body?.sendInvite);
 
     const incoming = await Admin.create({
       name,
@@ -462,6 +474,8 @@ async function submitHandover(req, res) {
       permissionsConfigured: true,
       status: 'pending',
       mustChangePassword: true,
+      inviteSent: false,
+      inviteSentAt: null,
       profileCompleted: true,
       handoverAllowed: false,
       handedOverFrom: outgoing._id,
@@ -473,20 +487,26 @@ async function submitHandover(req, res) {
 
     const submittedAtLabel = formatISTDateTime(new Date());
 
-    let emailSent = true;
+    let emailSent = false;
     let emailError = null;
-    try {
-      await sendAdminInviteEmail({
-        to: email,
-        name,
-        tempPassword,
-        unit: outgoing.unit,
-        role: inheritedRole,
-      });
-    } catch (mailErr) {
-      emailSent = false;
-      emailError = mailErr.message;
-      console.error('[MAILER] Handover invite email failed:', mailErr.message);
+    if (sendInviteNow) {
+      try {
+        await sendAdminInviteEmail({
+          to: email,
+          name,
+          tempPassword,
+          unit: outgoing.unit,
+          role: inheritedRole,
+        });
+        incoming.inviteSent = true;
+        incoming.inviteSentAt = new Date();
+        await incoming.save();
+        emailSent = true;
+      } catch (mailErr) {
+        emailSent = false;
+        emailError = mailErr.message;
+        console.error('[MAILER] Handover invite email failed:', mailErr.message);
+      }
     }
 
     // Await handover receipt email before returning so Vercel serverless does not freeze mid-send (non-fatal on error)
@@ -499,6 +519,7 @@ async function submitHandover(req, res) {
         incomingName: name,
         incomingEmail: email,
         submittedAtLabel,
+        requiresApproval: !sendInviteNow,
       });
     } catch (mailErr) {
       console.error('[MAILER] Handover receipt email failed:', mailErr.message);
@@ -516,6 +537,7 @@ async function submitHandover(req, res) {
         incomingEmail: email,
         role: inheritedRole,
         emailSent,
+        requiresApproval: !sendInviteNow,
       },
       ip: req.ip,
     });
@@ -527,7 +549,7 @@ async function submitHandover(req, res) {
     const freshOutgoing = await Admin.findById(outgoing._id)
       .select(SAFE_PROJECTION)
       .populate('handedOverFrom', 'name email unit roles status')
-      .populate('handedOverTo', 'name email unit roles status')
+      .populate('handedOverTo', 'name email unit roles status inviteSent')
       .lean();
 
     return res.status(201).json({
@@ -536,11 +558,13 @@ async function submitHandover(req, res) {
         incoming: formatOfficerDoc(freshIncoming),
         outgoing: formatOfficerDoc(freshOutgoing),
       },
-      emailSent,
+      emailSent: sendInviteNow ? emailSent : null,
       emailError,
-      message: emailSent
-        ? `Handover submitted. Invitation sent to ${email} and receipt sent to Lead Admin. Your account stays active until they sign in for the first time.`
-        : `Handover saved, but invitation email failed: ${emailError}. Please contact Lead Admin.`,
+      message: !sendInviteNow
+        ? `Handover submitted for Lead Admin approval (${email}). No invitation email has been sent yet; your account stays active until Lead Admin approves and they sign in.`
+        : emailSent
+        ? `Handover submitted. Invitation sent to ${email} and receipt sent to Lead Admin.`
+        : `Handover saved, but invitation email failed: ${emailError}.`,
     });
   } catch (err) {
     return res.status(err.statusCode || 500).json({ success: false, message: err.message });
@@ -625,10 +649,10 @@ async function resendAdminInvite(req, res) {
       return res.status(400).json({ success: false, message: 'Reactivate this account before sending an invite.' });
     }
 
+    const wasAlreadySent = officer.inviteSent !== false;
     const tempPassword = generateTempPassword(10);
     officer.password = tempPassword;
     officer.mustChangePassword = true;
-    await officer.save();
 
     const role = officer.roles?.includes('suo') ? 'suo' : 'cto';
     await sendAdminInviteEmail({
@@ -639,8 +663,12 @@ async function resendAdminInvite(req, res) {
       role,
     });
 
+    officer.inviteSent = true;
+    officer.inviteSentAt = new Date();
+    await officer.save();
+
     await logAudit({
-      action: 'RESEND_OFFICER_INVITE',
+      action: wasAlreadySent ? 'RESEND_OFFICER_INVITE' : 'SEND_OFFICER_INVITE',
       entity: 'Admin',
       entityId: officer._id,
       changedBy: req.user._id,
@@ -651,7 +679,9 @@ async function resendAdminInvite(req, res) {
 
     return res.status(200).json({
       success: true,
-      message: `Fresh temporary password emailed to ${officer.email}.`,
+      message: wasAlreadySent
+        ? `Fresh temporary password emailed to ${officer.email}.`
+        : `Invitation email sent to ${officer.email}.`,
     });
   } catch (err) {
     return res.status(err.statusCode || 500).json({ success: false, message: err.message });

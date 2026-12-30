@@ -33,6 +33,8 @@ const adminSchema = new mongoose.Schema(
       default: 'active',
     },
     mustChangePassword: { type: Boolean, default: false },
+    inviteSent: { type: Boolean, default: true },
+    inviteSentAt: { type: Date, default: null },
     profileCompleted: { type: Boolean, default: true },
     handoverAllowed: { type: Boolean, default: false },
     handoverEnabledBy: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: null },

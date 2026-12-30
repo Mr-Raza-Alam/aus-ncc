@@ -117,8 +117,12 @@ export default function RoleManagementTab({ onNotice }) {
     setEditTarget(null);
   };
 
-  const handleSubmitOfficer = async (e) => {
-    e.preventDefault();
+  const handleSubmitOfficer = async (e, sendInviteNow = false) => {
+    if (e && e.preventDefault) e.preventDefault();
+    if (!officerForm.name.trim() || !officerForm.email.trim()) {
+      onNotice?.('error', 'Please enter both name and email.');
+      return;
+    }
     setSavingOfficer(true);
     try {
       if (modalMode === 'edit' && editTarget) {
@@ -137,6 +141,7 @@ export default function RoleManagementTab({ onNotice }) {
         const res = await adminsApi.submitHandover(handoverSource._id, {
           name: officerForm.name.trim(),
           email: officerForm.email.trim(),
+          sendInvite: sendInviteNow,
         });
         onNotice?.(res.emailSent === false ? 'error' : 'success', res.message);
       } else {
@@ -146,6 +151,7 @@ export default function RoleManagementTab({ onNotice }) {
           unit: officerForm.unit,
           role: officerForm.role,
           permissions: DEFAULT_ADD_SERVICES,
+          sendInvite: sendInviteNow,
         });
         onNotice?.(res.emailSent === false ? 'error' : 'success', res.message);
       }
@@ -239,8 +245,9 @@ export default function RoleManagementTab({ onNotice }) {
     try {
       const res = await adminsApi.resendInvite(row._id);
       onNotice?.('success', res.message);
+      loadData();
     } catch (err) {
-      onNotice?.('error', err?.response?.data?.message || err.message || 'Could not resend invitation.');
+      onNotice?.('error', err?.response?.data?.message || err.message || 'Could not send invitation.');
     } finally {
       setBusyId(null);
     }
@@ -344,6 +351,7 @@ export default function RoleManagementTab({ onNotice }) {
                   const count = row.effectivePermissions?.length || 0;
                   const canEditAccess = isLeadAdmin && !isLeadRow;
                   const isPendingIncoming = row.status === 'pending' && Boolean(row.handedOverFrom);
+                  const isInviteDraft = row.status === 'pending' && row.inviteSent === false;
                   const hasPendingOutgoing = Boolean(row.handedOverTo && row.handedOverTo.status === 'pending');
                   const busy = busyId === row._id;
 
@@ -357,7 +365,11 @@ export default function RoleManagementTab({ onNotice }) {
                     row.status === 'active'
                       ? 'Active'
                       : row.status === 'pending'
-                      ? 'Pending 1st Login'
+                      ? isInviteDraft
+                        ? isPendingIncoming
+                          ? 'Pending Approval'
+                          : 'Draft'
+                        : 'Pending 1st Login'
                       : 'Suspended';
 
                   return (
@@ -418,11 +430,11 @@ export default function RoleManagementTab({ onNotice }) {
                                 <>
                                   <button
                                     type="button"
-                                    className="role-btn-secondary"
+                                    className={isInviteDraft ? 'role-btn-success' : 'role-btn-secondary'}
                                     disabled={busy}
                                     onClick={() => handleResendInvite(row)}
                                   >
-                                    Resend Invite
+                                    {isInviteDraft ? 'Approve & Send Invite' : 'Resend Invite'}
                                   </button>
                                   <button
                                     type="button"
@@ -438,11 +450,11 @@ export default function RoleManagementTab({ onNotice }) {
                                   {row.status === 'pending' && (
                                     <button
                                       type="button"
-                                      className="role-btn-secondary"
+                                      className={isInviteDraft ? 'role-btn-success' : 'role-btn-secondary'}
                                       disabled={busy}
                                       onClick={() => handleResendInvite(row)}
                                     >
-                                      Resend Invite
+                                      {isInviteDraft ? 'Send Invite' : 'Resend Invite'}
                                     </button>
                                   )}
                                   {row.status !== 'suspended' && !hasPendingOutgoing && (
@@ -502,9 +514,11 @@ export default function RoleManagementTab({ onNotice }) {
                               </button>
                             </div>
                           )
-                        ) : hasPendingOutgoing ? (
+        ) : hasPendingOutgoing ? (
                           <span className="role-muted-note">
-                            Pending first login of {row.handedOverTo.email}
+                            {row.handedOverTo.inviteSent === false
+                              ? `Awaiting Lead Admin approval (${row.handedOverTo.email})`
+                              : `Pending first login of ${row.handedOverTo.email}`}
                           </span>
                         ) : row.handoverAllowed ? (
                           <button
@@ -534,16 +548,30 @@ export default function RoleManagementTab({ onNotice }) {
             <div key={p._id} className="role-pending-item">
               <span>
                 <strong>Pending handover ({p.unit} · {ROLE_LABEL[p.primaryRole]}):</strong>{' '}
-                Invite sent to <strong>{p.name}</strong> (<code>{p.email}</code>).{' '}
+                {p.inviteSent === false
+                  ? <>Awaiting approval for <strong>{p.name}</strong> (<code>{p.email}</code>) — no email sent yet.{' '}</>
+                  : <>Invite sent to <strong>{p.name}</strong> (<code>{p.email}</code>).{' '}</>}
                 <strong>{p.handedOverFrom?.name}</strong> remains active until first login completes.
               </span>
-              <button
-                type="button"
-                className="role-btn-danger"
-                onClick={() => setCancelTarget(p)}
-              >
-                Cancel Handover
-              </button>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                {p.inviteSent === false && (
+                  <button
+                    type="button"
+                    className="role-btn-success"
+                    disabled={busyId === p._id}
+                    onClick={() => handleResendInvite(p)}
+                  >
+                    Approve &amp; Send Invite
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="role-btn-danger"
+                  onClick={() => setCancelTarget(p)}
+                >
+                  Cancel Handover
+                </button>
+              </div>
             </div>
           ))}
         </div>
@@ -626,21 +654,31 @@ export default function RoleManagementTab({ onNotice }) {
               </div>
               <p className="form-hint-note">
                 {modalMode === 'edit'
-                  ? 'Changes save immediately without resetting the officer password. Use Resend Invite if they need a new temporary password.'
+                  ? 'Changes save immediately without resetting the officer password. Use Send / Resend Invite if they need a temporary password.'
                   : modalMode === 'handover'
-                  ? 'A random 10-character temporary password is emailed to the incoming officer and a receipt is sent to Lead Admin. Your account stays active until they sign in.'
-                  : 'A random 10-character temporary password will be emailed via the SPOC sender. Use Access in the table row afterwards to adjust services.'}
+                  ? 'Saved for Lead Admin approval first — NO email is sent until Lead Admin checks the details and approves. Your account stays active until the new officer signs in.'
+                  : 'Save as a draft first to double-check name, email, unit, role, and Access checkboxes — then click Send Invite in the table whenever you are ready.'}
               </p>
               <div className="role-modal-footer">
                 <button type="button" className="btn btn-secondary" onClick={closeOfficerModal}>Cancel</button>
+                {modalMode === 'add' && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    disabled={savingOfficer}
+                    onClick={() => handleSubmitOfficer(null, true)}
+                  >
+                    {savingOfficer ? 'Sending…' : 'Save & Send Invite'}
+                  </button>
+                )}
                 <button type="submit" className="btn btn-primary" disabled={savingOfficer}>
                   {savingOfficer
-                    ? modalMode === 'edit' ? 'Saving…' : 'Sending…'
+                    ? modalMode === 'edit' ? 'Saving…' : 'Saving…'
                     : modalMode === 'edit'
                     ? 'Save Changes'
                     : modalMode === 'handover'
-                    ? 'Send Handover Invite'
-                    : 'Create & Send Invite'}
+                    ? 'Submit for Approval'
+                    : 'Save Draft'}
                 </button>
               </div>
             </form>

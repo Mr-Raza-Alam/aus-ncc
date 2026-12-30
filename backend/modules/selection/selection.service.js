@@ -15,7 +15,7 @@ const {
   sendIntakeStatusBatchEmails,
   sendSuoMilestoneEmail,
   sendCadetStatusOrRankEmail,
-  getAdminNotifyEmail,
+  getUnitAdminEmails,
 } = require('../../shared/mailer');
 
 /**
@@ -600,7 +600,7 @@ async function checkAndSendSuoMilestone({
   if (!updated) return null;
 
   try {
-    const to = getAdminNotifyEmail(unit);
+    const to = await getUnitAdminEmails(unit);
     await sendSuoMilestoneEmail({
       to,
       unit,
