@@ -18,7 +18,7 @@ const CARDINAL_PRINCIPLES = [
 ];
 
 const CIVIC_RULES = [
-  { title: 'Leave problems outside the gate', text: 'Come with a clear mind and open heart.' },
+  { title: 'Leave problems outside the gate', text: 'Come with an open mind and clean heart.' },
   { title: 'Learn every class', text: 'Take one new skill home from every parade.' },
   { title: 'Reflect & grow', text: 'Track how NCC is shaping your discipline and confidence.' },
   { title: 'Take initiative', text: 'Step forward for personality development and leadership.' },
