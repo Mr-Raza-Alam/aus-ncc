@@ -79,7 +79,6 @@ export default function CadetHomeDashboardView({ onTabChange = () => {} }) {
   const [forceTab, setForceTab] = useState('ncc'); // 'ncc' | 'army'
   const [forceData, setForceData] = useState(null);
   const [forceLoading, setForceLoading] = useState(false);
-  const [forcePreview, setForcePreview] = useState(null);
   const forceWrapRef = useRef(null);
 
   useEffect(() => {
@@ -517,23 +516,28 @@ export default function CadetHomeDashboardView({ onTabChange = () => {} }) {
 
                 const renderDocBtn = (slotKey, label) => {
                   const item = assetMap.get(slotKey);
+                  if (!item) {
+                    return (
+                      <div key={slotKey} className="ch-fg-doc-btn empty" aria-disabled="true">
+                        <span className="ch-fg-doc-title">{label}</span>
+                        <span className="ch-fg-doc-meta">Pending upload</span>
+                      </div>
+                    );
+                  }
                   return (
-                    <button
-                      type="button"
+                    <a
                       key={slotKey}
-                      className={`ch-fg-doc-btn${item ? '' : ' empty'}`}
-                      disabled={!item}
-                      onClick={() => {
-                        if (!item) return;
-                        setForceOpen(false);
-                        setForcePreview({ ...item, label });
-                      }}
+                      href={item.fileUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="ch-fg-doc-btn"
+                      onClick={() => setForceOpen(false)}
                     >
                       <span className="ch-fg-doc-title">{label}</span>
                       <span className="ch-fg-doc-meta">
-                        {item ? (item.fileType === 'pdf' ? 'View PDF →' : 'View Poster →') : 'Pending upload'}
+                        {item.fileType === 'pdf' ? 'Open PDF ↗' : 'Open Poster ↗'}
                       </span>
-                    </button>
+                    </a>
                   );
                 };
 
@@ -1210,65 +1214,6 @@ export default function CadetHomeDashboardView({ onTabChange = () => {} }) {
               </button>
             </div>
           </form>
-        </div>
-      )}
-      {forcePreview && (
-        <div className="ch-modal-backdrop" onClick={() => setForcePreview(null)}>
-          <div
-            className="ch-modal-card ch-fg-viewer-card"
-            onClick={(e) => e.stopPropagation()}
-            role="dialog"
-            aria-modal="true"
-            aria-label={forcePreview.label}
-          >
-            <div className="ch-modal-head">
-              <div>
-                <h3>{forcePreview.label}</h3>
-                <p>{forcePreview.fileType === 'pdf' ? 'Official PDF document' : 'Official reference poster'}</p>
-              </div>
-              <button
-                type="button"
-                className="ch-modal-close"
-                onClick={() => setForcePreview(null)}
-              >
-                ✕
-              </button>
-            </div>
-
-            {forcePreview.fileType === 'pdf' ? (
-              <div className="ch-fg-viewer-body">
-                <iframe
-                  src={forcePreview.fileUrl}
-                  title={forcePreview.label}
-                  className="ch-fg-viewer-frame"
-                />
-                <a
-                  href={forcePreview.fileUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="ch-fg-open-link"
-                >
-                  Open Full PDF →
-                </a>
-              </div>
-            ) : (
-              <div className="ch-fg-viewer-body">
-                <img
-                  src={forcePreview.fileUrl}
-                  alt={forcePreview.label}
-                  className="ch-fg-viewer-img"
-                />
-                <a
-                  href={forcePreview.fileUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="ch-fg-open-link"
-                >
-                  Open Full Image →
-                </a>
-              </div>
-            )}
-          </div>
         </div>
       )}
     </div>

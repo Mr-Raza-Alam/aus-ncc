@@ -815,12 +815,10 @@ async function upsertForceGuideAsset({ slotKey, r2Key, fileUrl, fileType, fileNa
   const normType =
     fileType === 'pdf' || String(r2Key).toLowerCase().endsWith('.pdf') ? 'pdf' : 'image';
 
-  const existing = await ForceGuideAsset.findOne({ slotKey: normSlot });
-  if (existing && existing.r2Key && existing.r2Key !== r2Key) {
-    await safeDeleteR2(existing.r2Key);
-  }
+  const existing = await ForceGuideAsset.findOne({ slotKey: normSlot }).lean();
+  const oldR2Key = existing?.r2Key && existing.r2Key !== r2Key ? existing.r2Key : null;
 
-  return ForceGuideAsset.findOneAndUpdate(
+  const updated = await ForceGuideAsset.findOneAndUpdate(
     { slotKey: normSlot },
     {
       $set: {
@@ -834,6 +832,13 @@ async function upsertForceGuideAsset({ slotKey, r2Key, fileUrl, fileType, fileNa
     },
     { upsert: true, new: true, runValidators: true }
   ).lean();
+
+  // Delete old R2 object only after MongoDB confirms the replacement
+  if (oldR2Key) {
+    await safeDeleteR2(oldR2Key);
+  }
+
+  return updated;
 }
 
 async function deleteForceGuideAsset(slotKey) {

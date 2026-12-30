@@ -1768,23 +1768,26 @@ export default function GalleryManagementView() {
                     <div className="fg-upload-left">
                       {item ? (
                         isPdf ? (
-                          <button
-                            type="button"
+                          <a
+                            href={item.fileUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
                             className="fg-icon-box pdf"
-                            title="Preview PDF"
-                            onClick={() => setPreviewDress({ ...item, label: slot.label, isForceGuide: true })}
+                            title="Open PDF in new tab"
+                            style={{ textDecoration: 'none' }}
                           >
                             PDF
-                          </button>
+                          </a>
                         ) : (
-                          <button
-                            type="button"
+                          <a
+                            href={item.fileUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
                             className="fg-icon-box img"
-                            title="Open poster at original size"
-                            onClick={() => setPreviewDress({ ...item, label: slot.label, isForceGuide: true })}
+                            title="Open poster in new tab"
                           >
                             <img src={item.fileUrl} alt={slot.label} loading="lazy" />
-                          </button>
+                          </a>
                         )
                       ) : (
                         <div className="fg-icon-box empty" aria-hidden="true">
@@ -1807,13 +1810,14 @@ export default function GalleryManagementView() {
 
                     <div className="fg-upload-actions">
                       {item && (
-                        <button
-                          type="button"
+                        <a
+                          href={item.fileUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
                           className="fg-btn-ghost"
-                          onClick={() => setPreviewDress({ ...item, label: slot.label, isForceGuide: true })}
                         >
                           View
-                        </button>
+                        </a>
                       )}
                       <label className={`fg-btn-primary${isUploading ? ' disabled' : ''}`}>
                         <input
@@ -1832,7 +1836,7 @@ export default function GalleryManagementView() {
                       {item && (
                         <button
                           type="button"
-                          className="dg-remove-btn"
+                          className="fg-btn-danger"
                           disabled={isUploading}
                           onClick={() =>
                             setDeleteTarget({
@@ -2026,24 +2030,6 @@ export default function GalleryManagementView() {
                 >
                   Open Full PDF →
                 </a>
-              </div>
-            ) : previewDress.isForceGuide ? (
-              <div className="fg-preview-scroll">
-                <img
-                  src={previewDress.fileUrl}
-                  alt={previewDress.label}
-                  className="fg-preview-full-img"
-                />
-                <div style={{ marginTop: '10px' }}>
-                  <a
-                    href={previewDress.fileUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="btn btn-outline"
-                  >
-                    Open Original Size →
-                  </a>
-                </div>
               </div>
             ) : (
               <img

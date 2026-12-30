@@ -895,19 +895,33 @@
 .fg-upload-actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   flex-shrink: 0;
 }
 
-.fg-btn-ghost {
-  padding: 7px 12px;
+.fg-btn-ghost,
+.fg-btn-primary,
+.fg-btn-danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 34px;
+  padding: 0 13px;
   border-radius: 7px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+
+.fg-btn-ghost {
   border: 1px solid #cbd5e1;
   background: #ffffff;
   color: #1a237e;
-  font-size: 0.8rem;
-  font-weight: 600;
-  cursor: pointer;
 }
 
 .fg-btn-ghost:hover {
@@ -916,21 +930,34 @@
 }
 
 .fg-btn-primary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 7px 14px;
-  border-radius: 7px;
+  border: 1px solid var(--navy, #1a237e);
   background: var(--navy, #1a237e);
   color: #ffffff;
-  font-size: 0.8rem;
-  font-weight: 600;
-  cursor: pointer;
+}
+
+.fg-btn-primary:hover:not(.disabled) {
+  opacity: 0.92;
 }
 
 .fg-btn-primary.disabled {
   opacity: 0.6;
   cursor: wait;
+}
+
+.fg-btn-danger {
+  border: 1px solid #fecaca;
+  background: #ffffff;
+  color: #b91c1c;
+}
+
+.fg-btn-danger:hover:not(:disabled) {
+  background: #fef2f2;
+  border-color: #f87171;
+}
+
+.fg-btn-danger:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .fg-preview-scroll {
