@@ -555,8 +555,8 @@ export default function GalleryManagementView() {
   const handleForceGuideUpload = async (slotKey, slotLabel, file) => {
     if (!file) return;
     const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
-    if (isPdf && file.size > 10 * 1024 * 1024) {
-      showNotice('error', 'PDF file must be 10 MB or smaller.');
+    if (isPdf && file.size > 2 * 1024 * 1024) {
+      showNotice('error', 'PDF file must be 2 MB or smaller.');
       return;
     }
     setUploadingForceKey(slotKey);
@@ -568,6 +568,10 @@ export default function GalleryManagementView() {
       if (!isPdf) {
         const origKB = Math.round(file.size / 1024);
         const compressed = await compressImage(file, COMPRESSION_PROFILES.PARADE_PHOTO);
+        if (compressed.size > 2 * 1024 * 1024) {
+          showNotice('error', 'Compressed image exceeds 2 MB. Please choose a smaller image.');
+          return;
+        }
         const compKB = Math.round(compressed.size / 1024);
         uploadBody = compressed;
         mimeType = compressed.type || 'image/jpeg';
@@ -1715,7 +1719,7 @@ export default function GalleryManagementView() {
                         <span>
                           {item
                             ? item.fileName || (isPdf ? `${slot.label}.pdf` : `${slot.label} poster`)
-                            : 'Image or PDF (max 10 MB)'}
+                            : 'Image or PDF (max 2 MB)'}
                         </span>
                       </div>
                     </div>
