@@ -131,12 +131,64 @@ const refreshmentItemSchema = new mongoose.Schema(
   { collection: 'gallery_refreshment', timestamps: true }
 );
 
+const FORCE_GUIDE_SLOTS = ['ncc_structure', 'ncc_ranks', 'army_structure', 'army_ranks'];
+
+const forceGuideAssetSchema = new mongoose.Schema(
+  {
+    slotKey: {
+      type: String,
+      required: true,
+      unique: true,
+      enum: FORCE_GUIDE_SLOTS,
+    },
+    r2Key: { type: String, required: true, trim: true },
+    fileUrl: { type: String, required: true, trim: true },
+    fileType: { type: String, enum: ['image', 'pdf'], default: 'image' },
+    fileName: { type: String, default: '', trim: true, maxlength: 200 },
+    updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: null },
+  },
+  { collection: 'gallery_force_guide_assets', timestamps: true }
+);
+
+const forceGuideLeadershipSchema = new mongoose.Schema(
+  {
+    docKey: { type: String, required: true, unique: true, default: 'default' },
+    shared: {
+      defenceMinister: { type: String, default: '', trim: true, maxlength: 120 },
+      cds: { type: String, default: '', trim: true, maxlength: 120 },
+      coas: { type: String, default: '', trim: true, maxlength: 120 },
+      dgNcc: { type: String, default: '', trim: true, maxlength: 120 },
+      adgNer: { type: String, default: '', trim: true, maxlength: 120 },
+      groupCommander: { type: String, default: '', trim: true, maxlength: 120 },
+    },
+    units: {
+      '3AB': {
+        co: { type: String, default: '', trim: true, maxlength: 120 },
+        ao: { type: String, default: '', trim: true, maxlength: 120 },
+        sm: { type: String, default: '', trim: true, maxlength: 120 },
+        trgJco: { type: String, default: '', trim: true, maxlength: 120 },
+        trgGci: { type: String, default: '', trim: true, maxlength: 120 },
+      },
+      '62AB': {
+        co: { type: String, default: '', trim: true, maxlength: 120 },
+        ao: { type: String, default: '', trim: true, maxlength: 120 },
+        sm: { type: String, default: '', trim: true, maxlength: 120 },
+        trgGci: { type: String, default: '', trim: true, maxlength: 120 },
+      },
+    },
+    updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', default: null },
+  },
+  { collection: 'gallery_force_guide_leadership', timestamps: true }
+);
+
 const GalleryGlimpse = mongoose.model('GalleryGlimpse', galleryGlimpseSchema);
 const GalleryCamp = mongoose.model('GalleryCamp', galleryCampSchema);
 const GalleryReview = mongoose.model('GalleryReview', galleryReviewSchema);
 const TrainingVideo = mongoose.model('TrainingVideo', trainingVideoSchema);
 const DressGuideItem = mongoose.model('DressGuideItem', dressGuideItemSchema);
 const RefreshmentItem = mongoose.model('RefreshmentItem', refreshmentItemSchema);
+const ForceGuideAsset = mongoose.model('ForceGuideAsset', forceGuideAssetSchema);
+const ForceGuideLeadership = mongoose.model('ForceGuideLeadership', forceGuideLeadershipSchema);
 
 module.exports = {
   GalleryGlimpse,
@@ -145,8 +197,11 @@ module.exports = {
   TrainingVideo,
   DressGuideItem,
   RefreshmentItem,
+  ForceGuideAsset,
+  ForceGuideLeadership,
   TRAINING_VIDEO_CATEGORIES,
   DRESS_GUIDE_WINGS,
   DRESS_GUIDE_TYPES,
   REFRESHMENT_SLOTS,
+  FORCE_GUIDE_SLOTS,
 };

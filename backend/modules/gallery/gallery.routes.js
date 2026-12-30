@@ -49,4 +49,10 @@ router.get('/refreshment', ...galleryAdmin, galleryController.listRefreshment);
 router.put('/refreshment/:slotKey', ...galleryAdmin, galleryController.saveRefreshmentItem);
 router.delete('/refreshment/:slotKey', ...galleryAdmin, galleryController.deleteRefreshmentItem);
 
+// Force Guide (4 poster/PDF slots + Shared & Unit HQ leadership)
+router.get('/force-guide', authenticate, galleryController.getForceGuide);
+router.put('/force-guide/assets/:slotKey', ...galleryAdmin, galleryController.saveForceGuideAsset);
+router.delete('/force-guide/assets/:slotKey', ...galleryAdmin, galleryController.deleteForceGuideAsset);
+router.put('/force-guide/leadership', ...galleryAdmin, galleryController.saveForceGuideLeadership);
+
 module.exports = router;

@@ -139,6 +139,35 @@ const galleryApi = {
     const res = await api.delete(`/api/gallery/refreshment/${slotKey}`);
     return res.data;
   },
+
+  // Force Guide (4 poster/PDF slots + Shared & Unit HQ leadership)
+  getForceGuide: async () => {
+    const res = await api.get('/api/gallery/force-guide');
+    return (
+      res.data?.data || {
+        assets: [],
+        leadership: {
+          shared: { defenceMinister: '', cds: '', coas: '', dgNcc: '', adgNer: '', groupCommander: '' },
+          units: {
+            '3AB': { co: '', ao: '', sm: '', trgJco: '', trgGci: '' },
+            '62AB': { co: '', ao: '', sm: '', trgGci: '' },
+          },
+        },
+      }
+    );
+  },
+  saveForceGuideAsset: async (slotKey, payload) => {
+    const res = await api.put(`/api/gallery/force-guide/assets/${slotKey}`, payload);
+    return res.data;
+  },
+  deleteForceGuideAsset: async (slotKey) => {
+    const res = await api.delete(`/api/gallery/force-guide/assets/${slotKey}`);
+    return res.data;
+  },
+  saveForceGuideLeadership: async (payload) => {
+    const res = await api.put('/api/gallery/force-guide/leadership', payload);
+    return res.data;
+  },
 };
 
 export default galleryApi;

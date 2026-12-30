@@ -6,10 +6,13 @@ const {
   TrainingVideo,
   DressGuideItem,
   RefreshmentItem,
+  ForceGuideAsset,
+  ForceGuideLeadership,
   TRAINING_VIDEO_CATEGORIES,
   DRESS_GUIDE_WINGS,
   DRESS_GUIDE_TYPES,
   REFRESHMENT_SLOTS,
+  FORCE_GUIDE_SLOTS,
 } = require('./gallery.model');
 const { getPresignedUploadUrl, getPublicUrl, deleteFile } = require('../../shared/storage');
 
@@ -48,9 +51,11 @@ function extractYouTubeId(input = '') {
 }
 
 function extFromMime(mimeType = 'image/jpeg', fileName = '') {
-  if (mimeType === 'image/png') return 'png';
-  if (mimeType === 'image/webp') return 'webp';
-  const match = String(fileName).toLowerCase().match(/\.(jpe?g|png|webp)$/);
+  const mime = String(mimeType).toLowerCase();
+  if (mime === 'application/pdf') return 'pdf';
+  if (mime === 'image/png') return 'png';
+  if (mime === 'image/webp') return 'webp';
+  const match = String(fileName).toLowerCase().match(/\.(jpe?g|png|webp|pdf)$/);
   if (match) return match[1] === 'jpeg' ? 'jpg' : match[1];
   return 'jpg';
 }
@@ -108,16 +113,24 @@ async function getPublicShowcase() {
   };
 }
 
-// ── Presigned R2 Upload URL for Gallery Images ──────────────────────────────
+// ── Presigned R2 Upload URL for Gallery Images (and Force Guide PDFs) ───────
 async function createGalleryUploadUrl({ folder = 'glimpses', campSlug = 'camp', mimeType = 'image/jpeg', fileName = '' }) {
-  const allowedMimes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
-  if (!allowedMimes.includes(String(mimeType).toLowerCase())) {
-    const err = new Error('Only JPG, PNG, or WebP images are allowed.');
+  const normMime = String(mimeType).toLowerCase();
+  const allowedMimes =
+    folder === 'force_guide'
+      ? ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'application/pdf']
+      : ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
+  if (!allowedMimes.includes(normMime)) {
+    const err = new Error(
+      folder === 'force_guide'
+        ? 'Only JPG, PNG, WebP images or PDF files are allowed.'
+        : 'Only JPG, PNG, or WebP images are allowed.'
+    );
     err.statusCode = 400;
     throw err;
   }
 
-  const ext = extFromMime(mimeType, fileName);
+  const ext = extFromMime(normMime, fileName);
   const id = crypto.randomUUID();
   const safeSlug = String(campSlug || 'camp').toLowerCase().replace(/[^a-z0-9-_]/g, '') || 'camp';
   const r2Key =
@@ -127,9 +140,11 @@ async function createGalleryUploadUrl({ folder = 'glimpses', campSlug = 'camp', 
       ? `site-assets/dress/${safeSlug}-${id}.${ext}`
       : folder === 'refreshment'
       ? `site-assets/refreshment/${safeSlug}-${id}.${ext}`
+      : folder === 'force_guide'
+      ? `site-assets/force-guide/${safeSlug}-${id}.${ext}`
       : `site-assets/glimpses/${id}.${ext}`;
 
-  return getPresignedUploadUrl(r2Key, mimeType, 120);
+  return getPresignedUploadUrl(r2Key, normMime, 120);
 }
 
 // ── Tab 1: Glimpses ─────────────────────────────────────────────────────────
@@ -678,6 +693,150 @@ async function deleteRefreshmentItem(slotKey) {
   return { success: true, message: 'Refreshment image removed.' };
 }
 
+// ── Force Guide (4 Poster/PDF Slots + Shared & Unit HQ Leadership) ──────────
+function normalizeForceGuideLeadership(doc) {
+  const s = doc?.shared || {};
+  const u3 = doc?.units?.['3AB'] || {};
+  const u62 = doc?.units?.['62AB'] || {};
+  return {
+    shared: {
+      defenceMinister: s.defenceMinister || '',
+      cds: s.cds || '',
+      coas: s.coas || '',
+      dgNcc: s.dgNcc || '',
+      adgNer: s.adgNer || '',
+      groupCommander: s.groupCommander || '',
+    },
+    units: {
+      '3AB': {
+        co: u3.co || '',
+        ao: u3.ao || '',
+        sm: u3.sm || '',
+        trgJco: u3.trgJco || '',
+        trgGci: u3.trgGci || '',
+      },
+      '62AB': {
+        co: u62.co || '',
+        ao: u62.ao || '',
+        sm: u62.sm || '',
+        trgGci: u62.trgGci || '',
+      },
+    },
+    updatedAt: doc?.updatedAt || null,
+  };
+}
+
+async function getForceGuide({ unit = null } = {}) {
+  const [assets, leadershipDoc] = await Promise.all([
+    ForceGuideAsset.find().sort({ slotKey: 1 }).lean(),
+    ForceGuideLeadership.findOne({ docKey: 'default' }).lean(),
+  ]);
+  const full = normalizeForceGuideLeadership(leadershipDoc);
+  if (unit === '3AB' || unit === '62AB') {
+    return {
+      assets,
+      leadership: {
+        shared: full.shared,
+        unit: full.units[unit],
+        unitCode: unit,
+        updatedAt: full.updatedAt,
+      },
+    };
+  }
+  return { assets, leadership: full };
+}
+
+async function upsertForceGuideAsset({ slotKey, r2Key, fileUrl, fileType, fileName }, user) {
+  const normSlot = String(slotKey || '').trim().toLowerCase();
+  if (!FORCE_GUIDE_SLOTS.includes(normSlot)) {
+    const err = new Error(`Force Guide slot must be one of: ${FORCE_GUIDE_SLOTS.join(', ')}.`);
+    err.statusCode = 400;
+    throw err;
+  }
+  if (!r2Key || !fileUrl) {
+    const err = new Error('Uploaded file key and URL are required.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const normType =
+    fileType === 'pdf' || String(r2Key).toLowerCase().endsWith('.pdf') ? 'pdf' : 'image';
+
+  const existing = await ForceGuideAsset.findOne({ slotKey: normSlot });
+  if (existing && existing.r2Key && existing.r2Key !== r2Key) {
+    await safeDeleteR2(existing.r2Key);
+  }
+
+  return ForceGuideAsset.findOneAndUpdate(
+    { slotKey: normSlot },
+    {
+      $set: {
+        slotKey: normSlot,
+        r2Key: String(r2Key).trim(),
+        fileUrl: String(fileUrl).trim(),
+        fileType: normType,
+        fileName: String(fileName || '').trim().slice(0, 200),
+        updatedBy: user?._id || null,
+      },
+    },
+    { upsert: true, new: true, runValidators: true }
+  ).lean();
+}
+
+async function deleteForceGuideAsset(slotKey) {
+  const normSlot = String(slotKey || '').trim().toLowerCase();
+  const deleted = await ForceGuideAsset.findOneAndDelete({ slotKey: normSlot });
+  if (!deleted) {
+    const err = new Error('Force Guide file not found.');
+    err.statusCode = 404;
+    throw err;
+  }
+  await safeDeleteR2(deleted.r2Key);
+  return { success: true, message: 'Force Guide file removed.' };
+}
+
+async function updateForceGuideLeadership(payload = {}, user) {
+  const cleanStr = (v) => String(v ?? '').trim().slice(0, 120);
+  const existing = await ForceGuideLeadership.findOne({ docKey: 'default' }).lean();
+  const current = normalizeForceGuideLeadership(existing);
+
+  const nextShared = { ...current.shared };
+  if (payload.shared && typeof payload.shared === 'object') {
+    for (const k of ['defenceMinister', 'cds', 'coas', 'dgNcc', 'adgNer', 'groupCommander']) {
+      if (payload.shared[k] !== undefined) nextShared[k] = cleanStr(payload.shared[k]);
+    }
+  }
+
+  const next3AB = { ...current.units['3AB'] };
+  if (payload.units?.['3AB'] && typeof payload.units['3AB'] === 'object') {
+    for (const k of ['co', 'ao', 'sm', 'trgJco', 'trgGci']) {
+      if (payload.units['3AB'][k] !== undefined) next3AB[k] = cleanStr(payload.units['3AB'][k]);
+    }
+  }
+
+  const next62AB = { ...current.units['62AB'] };
+  if (payload.units?.['62AB'] && typeof payload.units['62AB'] === 'object') {
+    for (const k of ['co', 'ao', 'sm', 'trgGci']) {
+      if (payload.units['62AB'][k] !== undefined) next62AB[k] = cleanStr(payload.units['62AB'][k]);
+    }
+  }
+
+  const saved = await ForceGuideLeadership.findOneAndUpdate(
+    { docKey: 'default' },
+    {
+      $set: {
+        docKey: 'default',
+        shared: nextShared,
+        units: { '3AB': next3AB, '62AB': next62AB },
+        updatedBy: user?._id || null,
+      },
+    },
+    { upsert: true, new: true, runValidators: true }
+  ).lean();
+
+  return normalizeForceGuideLeadership(saved);
+}
+
 module.exports = {
   MAX_FEATURED_REVIEWS,
   MAX_VIDEOS_PER_CATEGORY,
@@ -685,6 +844,7 @@ module.exports = {
   DRESS_GUIDE_WINGS,
   DRESS_GUIDE_TYPES,
   REFRESHMENT_SLOTS,
+  FORCE_GUIDE_SLOTS,
   getPublicShowcase,
   createGalleryUploadUrl,
   // Glimpses
@@ -718,4 +878,9 @@ module.exports = {
   listRefreshmentItems,
   upsertRefreshmentItem,
   deleteRefreshmentItem,
+  // Force Guide
+  getForceGuide,
+  upsertForceGuideAsset,
+  deleteForceGuideAsset,
+  updateForceGuideLeadership,
 };

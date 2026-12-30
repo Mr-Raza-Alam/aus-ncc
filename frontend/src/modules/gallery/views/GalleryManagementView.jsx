@@ -36,8 +36,48 @@ const REFRESHMENT_SLOTS = [
 
 const MAX_CAMP_DESC_CHARS = 1500;
 
+const TAB_GROUPS = [
+  { key: 'landing', label: 'Landing Page', defaultTab: 'glimpses', tabs: ['glimpses', 'refreshment', 'camps', 'reviews'] },
+  { key: 'field', label: 'Field Guide', defaultTab: 'dress', tabs: ['dress', 'videos'] },
+  { key: 'force', label: 'Force Guide', defaultTab: 'fg_ncc', tabs: ['fg_ncc', 'fg_army'] },
+];
+
+const FORCE_GUIDE_NCC_SLOTS = [
+  { key: 'ncc_structure', label: 'NCC Structure', desc: 'Directorates, Groups & Battalion chart (image or PDF).' },
+  { key: 'ncc_ranks', label: 'NCC Ranks', desc: 'NCC cadet rank hierarchy & insignia (image or PDF).' },
+];
+
+const FORCE_GUIDE_ARMY_SLOTS = [
+  { key: 'army_structure', label: 'Army Structure', desc: 'Indian Army command & formation chart (image or PDF).' },
+  { key: 'army_ranks', label: 'Army Ranks', desc: 'Commissioned, JCO & NCO ranks with insignia (image or PDF).' },
+];
+
+const EMPTY_FORCE_LEADERSHIP = {
+  shared: {
+    defenceMinister: '',
+    cds: '',
+    coas: '',
+    dgNcc: '',
+    adgNer: '',
+    groupCommander: '',
+  },
+  units: {
+    '3AB': { co: '', ao: '', sm: '', trgJco: '', trgGci: '' },
+    '62AB': { co: '', ao: '', sm: '', trgGci: '' },
+  },
+};
+
 export default function GalleryManagementView() {
-  const [activeTab, setActiveTab] = useUrlTab('glimpses', ['glimpses', 'camps', 'reviews', 'videos', 'dress', 'refreshment']);
+  const [activeTab, setActiveTab] = useUrlTab('glimpses', [
+    'glimpses',
+    'refreshment',
+    'camps',
+    'reviews',
+    'dress',
+    'videos',
+    'fg_ncc',
+    'fg_army',
+  ]);
   const [loading, setLoading] = useState(true);
   const [banner, setBanner] = useState(null);
 
@@ -48,6 +88,11 @@ export default function GalleryManagementView() {
   const [videos, setVideos] = useState([]);
   const [dressItems, setDressItems] = useState([]);
   const [refreshmentItems, setRefreshmentItems] = useState([]);
+  const [forceAssets, setForceAssets] = useState([]);
+  const [forceLeadership, setForceLeadership] = useState(EMPTY_FORCE_LEADERSHIP);
+  const [forceUnitTab, setForceUnitTab] = useState('3AB'); // '3AB' | '62AB'
+  const [uploadingForceKey, setUploadingForceKey] = useState('');
+  const [savingLeadership, setSavingLeadership] = useState(false);
   const [dressWingTab, setDressWingTab] = useState('SD'); // 'SD' | 'SW'
   const [uploadingDressKey, setUploadingDressKey] = useState('');
   const [uploadingRefreshmentKey, setUploadingRefreshmentKey] = useState('');
@@ -112,13 +157,14 @@ export default function GalleryManagementView() {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [gList, cList, rRes, vList, dList, refList] = await Promise.all([
+      const [gList, cList, rRes, vList, dList, refList, fgRes] = await Promise.all([
         galleryApi.listGlimpses(),
         galleryApi.listCamps(),
         galleryApi.listReviews('all'),
         galleryApi.listTrainingVideos('All').catch(() => []),
         galleryApi.listDressGuide().catch(() => []),
         galleryApi.listRefreshment().catch(() => []),
+        galleryApi.getForceGuide().catch(() => ({ assets: [], leadership: EMPTY_FORCE_LEADERSHIP })),
       ]);
       setGlimpses(gList);
       setCamps(cList);
@@ -126,6 +172,14 @@ export default function GalleryManagementView() {
       setVideos(vList);
       setDressItems(Array.isArray(dList) ? dList : []);
       setRefreshmentItems(Array.isArray(refList) ? refList : []);
+      setForceAssets(Array.isArray(fgRes?.assets) ? fgRes.assets : []);
+      setForceLeadership({
+        shared: { ...EMPTY_FORCE_LEADERSHIP.shared, ...(fgRes?.leadership?.shared || {}) },
+        units: {
+          '3AB': { ...EMPTY_FORCE_LEADERSHIP.units['3AB'], ...(fgRes?.leadership?.units?.['3AB'] || {}) },
+          '62AB': { ...EMPTY_FORCE_LEADERSHIP.units['62AB'], ...(fgRes?.leadership?.units?.['62AB'] || {}) },
+        },
+      });
       setFeaturedCount(rRes.featuredCount || 0);
       setMaxFeatured(rRes.maxFeatured || 20);
     } catch (err) {
@@ -495,6 +549,63 @@ export default function GalleryManagementView() {
     }
   };
 
+  const handleForceGuideUpload = async (slotKey, slotLabel, file) => {
+    if (!file) return;
+    const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+    if (isPdf && file.size > 10 * 1024 * 1024) {
+      showNotice('error', 'PDF file must be 10 MB or smaller.');
+      return;
+    }
+    setUploadingForceKey(slotKey);
+    try {
+      let uploadBody = file;
+      let mimeType = 'application/pdf';
+      let summaryNote = `${Math.round(file.size / 1024)} KB PDF`;
+
+      if (!isPdf) {
+        const origKB = Math.round(file.size / 1024);
+        const compressed = await compressImage(file, COMPRESSION_PROFILES.PARADE_PHOTO);
+        const compKB = Math.round(compressed.size / 1024);
+        uploadBody = compressed;
+        mimeType = compressed.type || 'image/jpeg';
+        summaryNote = `${origKB} KB → ${compKB} KB`;
+      }
+
+      const { uploadUrl, r2Key, publicUrl } = await galleryApi.getUploadUrl({
+        folder: 'force_guide',
+        campSlug: slotKey,
+        mimeType,
+        fileName: uploadBody.name || file.name,
+      });
+      await galleryApi.uploadToPresignedUrl(uploadUrl, uploadBody, mimeType);
+      await galleryApi.saveForceGuideAsset(slotKey, {
+        r2Key,
+        fileUrl: publicUrl,
+        fileType: isPdf ? 'pdf' : 'image',
+        fileName: file.name,
+      });
+      showNotice('success', `${slotLabel} saved (${summaryNote}).`);
+      loadAll();
+    } catch (err) {
+      showNotice('error', err.response?.data?.message || err.message || 'Failed to upload Force Guide file.');
+    } finally {
+      setUploadingForceKey('');
+    }
+  };
+
+  const handleSaveForceLeadership = async (e) => {
+    if (e && e.preventDefault) e.preventDefault();
+    setSavingLeadership(true);
+    try {
+      await galleryApi.saveForceGuideLeadership(forceLeadership);
+      showNotice('success', 'Leadership details saved.');
+    } catch (err) {
+      showNotice('error', err.response?.data?.message || err.message || 'Failed to save leadership details.');
+    } finally {
+      setSavingLeadership(false);
+    }
+  };
+
   // ── Shared Delete Handler ─────────────────────────────────────────────────
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
@@ -512,6 +623,8 @@ export default function GalleryManagementView() {
         await galleryApi.deleteDressGuideItem(deleteTarget.wing, deleteTarget.dressType);
       } else if (deleteTarget.type === 'refreshment') {
         await galleryApi.deleteRefreshmentItem(deleteTarget.slotKey);
+      } else if (deleteTarget.type === 'force_guide') {
+        await galleryApi.deleteForceGuideAsset(deleteTarget.slotKey);
       }
       showNotice('success', `"${deleteTarget.label}" deleted.`);
       setDeleteTarget(null);
@@ -562,63 +675,65 @@ export default function GalleryManagementView() {
         <div>
           <h1 className="gallery-title">Gallery &amp; Public Showcase</h1>
           <p className="gallery-subtitle">
-            Manage live Landing Page photos, Camp &amp; Adventure cards, and featured Cadet Reviews (stored on Cloudflare R2).
+            Manage Landing Page content, Cadet Field Guide, and Force Guide (NCC &amp; Army structure, ranks, and leadership) on Cloudflare R2.
           </p>
         </div>
         <div className="gallery-stats-row">
           <span className="gallery-stat-pill">Glimpses: <strong>{glimpses.filter((g) => g.isVisible).length}</strong></span>
           <span className="gallery-stat-pill">Camps: <strong>{camps.filter((c) => c.isVisible).length}</strong></span>
+          <span className="gallery-stat-pill">Force Guide: <strong>{forceAssets.length} / 4</strong></span>
           <span className={`gallery-stat-pill${featuredCount >= maxFeatured ? ' pill-warn' : ''}`}>
             Featured Reviews: <strong>{featuredCount} / {maxFeatured}</strong>
           </span>
         </div>
       </div>
 
-      {/* Tabs */}
-      <div className="gallery-tabs-bar">
-        <button
-          type="button"
-          className={`gallery-tab-btn${activeTab === 'glimpses' ? ' active' : ''}`}
-          onClick={() => { setActiveTab('glimpses'); setSearch(''); }}
-        >
-          📸 Glimpses Gallery ({glimpses.length})
-        </button>
-        <button
-          type="button"
-          className={`gallery-tab-btn${activeTab === 'camps' ? ' active' : ''}`}
-          onClick={() => { setActiveTab('camps'); setSearch(''); }}
-        >
-          ⛺ Camps &amp; Adventure ({camps.length})
-        </button>
-        <button
-          type="button"
-          className={`gallery-tab-btn${activeTab === 'reviews' ? ' active' : ''}`}
-          onClick={() => { setActiveTab('reviews'); setSearch(''); }}
-        >
-          💬 Cadet Reviews ({reviews.length})
-        </button>
-        <button
-          type="button"
-          className={`gallery-tab-btn${activeTab === 'videos' ? ' active' : ''}`}
-          onClick={() => { setActiveTab('videos'); setSearch(''); }}
-        >
-          🎬 Training Videos ({videos.length})
-        </button>
-        <button
-          type="button"
-          className={`gallery-tab-btn${activeTab === 'dress' ? ' active' : ''}`}
-          onClick={() => { setActiveTab('dress'); setSearch(''); }}
-        >
-          Dress Guide ({dressItems.length} / 6)
-        </button>
-        <button
-          type="button"
-          className={`gallery-tab-btn${activeTab === 'refreshment' ? ' active' : ''}`}
-          onClick={() => { setActiveTab('refreshment'); setSearch(''); }}
-        >
-          Refreshment ({refreshmentItems.length} / 3)
-        </button>
-      </div>
+      {/* 3-Group Scalable Tabs */}
+      {(() => {
+        const activeGroupObj = TAB_GROUPS.find((g) => g.tabs.includes(activeTab)) || TAB_GROUPS[0];
+        const subTabMeta = {
+          glimpses: `Glimpses (${glimpses.length})`,
+          refreshment: `Refreshment (${refreshmentItems.length} / 3)`,
+          camps: `Camps (${camps.length})`,
+          reviews: `Reviews (${reviews.length})`,
+          dress: `Dress Guide (${dressItems.length} / 6)`,
+          videos: `Videos (${videos.length})`,
+          fg_ncc: `NCC (${forceAssets.filter((a) => a.slotKey.startsWith('ncc_')).length} / 2)`,
+          fg_army: `Army (${forceAssets.filter((a) => a.slotKey.startsWith('army_')).length} / 2)`,
+        };
+        return (
+          <div className="gallery-nav-stack">
+            <div className="gallery-tabs-bar" role="tablist" aria-label="Gallery sections">
+              {TAB_GROUPS.map((group) => (
+                <button
+                  key={group.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeGroupObj.key === group.key}
+                  className={`gallery-tab-btn${activeGroupObj.key === group.key ? ' active' : ''}`}
+                  onClick={() => { setActiveTab(group.defaultTab); setSearch(''); }}
+                >
+                  {group.label}
+                </button>
+              ))}
+            </div>
+            <div className="gallery-subtabs-bar" role="tablist" aria-label={`${activeGroupObj.label} sections`}>
+              {activeGroupObj.tabs.map((tabKey) => (
+                <button
+                  key={tabKey}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === tabKey}
+                  className={`gallery-subtab-btn${activeTab === tabKey ? ' active' : ''}`}
+                  onClick={() => { setActiveTab(tabKey); setSearch(''); }}
+                >
+                  {subTabMeta[tabKey]}
+                </button>
+              ))}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* ── TAB 1: GLIMPSES GALLERY ── */}
       {activeTab === 'glimpses' && (
@@ -1524,19 +1639,322 @@ export default function GalleryManagementView() {
         );
       })()}
 
-      {/* ── MODAL: Dress Poster Full Preview ── */}
+      {/* ── FORCE GUIDE: NCC & ARMY (Posters/PDFs + Shared & Unit HQ Leadership) ── */}
+      {(activeTab === 'fg_ncc' || activeTab === 'fg_army') && (() => {
+        const isNcc = activeTab === 'fg_ncc';
+        const slots = isNcc ? FORCE_GUIDE_NCC_SLOTS : FORCE_GUIDE_ARMY_SLOTS;
+        const assetMap = new Map(forceAssets.map((a) => [a.slotKey, a]));
+
+        const updateShared = (field, value) => {
+          setForceLeadership((prev) => ({
+            ...prev,
+            shared: { ...prev.shared, [field]: value },
+          }));
+        };
+
+        const updateUnitStaff = (unitCode, field, value) => {
+          setForceLeadership((prev) => ({
+            ...prev,
+            units: {
+              ...prev.units,
+              [unitCode]: { ...prev.units[unitCode], [field]: value },
+            },
+          }));
+        };
+
+        return (
+          <div className="dg-admin-wrap">
+            <div className="dg-slots-grid fg-assets-grid">
+              {slots.map((slot) => {
+                const item = assetMap.get(slot.key);
+                const isUploading = uploadingForceKey === slot.key;
+                const isPdf = item?.fileType === 'pdf';
+                return (
+                  <div key={slot.key} className="dg-slot-card">
+                    <div className="dg-slot-head">
+                      <strong>{slot.label}</strong>
+                      <span className={`dg-slot-status ${item ? 'ready' : ''}`}>
+                        {item ? (isPdf ? 'PDF' : 'Image') : 'Empty'}
+                      </span>
+                    </div>
+                    <p style={{ margin: 0, fontSize: '0.78rem', color: '#64748b', lineHeight: 1.4 }}>
+                      {slot.desc}
+                    </p>
+
+                    <div className="dg-slot-preview">
+                      {item ? (
+                        isPdf ? (
+                          <button
+                            type="button"
+                            className="fg-pdf-card-btn"
+                            onClick={() => setPreviewDress({ ...item, label: slot.label })}
+                          >
+                            <span className="fg-pdf-badge">PDF</span>
+                            <span className="fg-pdf-name">{item.fileName || `${slot.label}.pdf`}</span>
+                            <span className="fg-pdf-hint">Click to preview</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="dg-slot-img-btn"
+                            onClick={() => setPreviewDress({ ...item, label: slot.label })}
+                            title="Click to preview full image"
+                          >
+                            <img src={item.fileUrl} alt={slot.label} loading="lazy" />
+                          </button>
+                        )
+                      ) : (
+                        <div className="dg-slot-empty">No poster or PDF uploaded yet</div>
+                      )}
+                    </div>
+
+                    <div className="dg-slot-actions">
+                      <label className={`dg-upload-label${isUploading ? ' disabled' : ''}`}>
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp,application/pdf"
+                          hidden
+                          disabled={isUploading}
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            e.target.value = '';
+                            if (file) handleForceGuideUpload(slot.key, slot.label, file);
+                          }}
+                        />
+                        {isUploading ? 'Uploading…' : item ? 'Replace' : 'Upload Poster / PDF'}
+                      </label>
+                      {item && (
+                        <button
+                          type="button"
+                          className="dg-remove-btn"
+                          disabled={isUploading}
+                          onClick={() =>
+                            setDeleteTarget({
+                              type: 'force_guide',
+                              slotKey: slot.key,
+                              label: slot.label,
+                            })
+                          }
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <form className="fg-leadership-card" onSubmit={handleSaveForceLeadership}>
+              <div className="fg-leadership-head">
+                <div>
+                  <h3>{isNcc ? 'NCC Chain of Command (Shared)' : 'National & Army Leadership (Shared)'}</h3>
+                  <p>
+                    {isNcc
+                      ? 'Shared across both units. Enter rank and name together (e.g., Lt Gen Gurbirpal Singh).'
+                      : 'Shared across both units. Update whenever a new office-holder takes charge.'}
+                  </p>
+                </div>
+                <button type="submit" className="btn btn-primary" disabled={savingLeadership}>
+                  {savingLeadership ? 'Saving…' : isNcc ? 'Save NCC Leadership' : 'Save Army Leadership'}
+                </button>
+              </div>
+
+              {isNcc ? (
+                <>
+                  <div className="fg-fields-grid">
+                    <div className="form-group">
+                      <label className="form-label">DG NCC (New Delhi)</label>
+                      <input
+                        type="text"
+                        className="form-input"
+                        maxLength={120}
+                        placeholder="Rank & Name"
+                        value={forceLeadership.shared.dgNcc}
+                        onChange={(e) => updateShared('dgNcc', e.target.value)}
+                      />
+                    </div>
+                    <div className="form-group">
+                      <label className="form-label">ADG (NER Directorate)</label>
+                      <input
+                        type="text"
+                        className="form-input"
+                        maxLength={120}
+                        placeholder="Rank & Name"
+                        value={forceLeadership.shared.adgNer}
+                        onChange={(e) => updateShared('adgNer', e.target.value)}
+                      />
+                    </div>
+                    <div className="form-group">
+                      <label className="form-label">Group Commander (Silchar)</label>
+                      <input
+                        type="text"
+                        className="form-input"
+                        maxLength={120}
+                        placeholder="Rank & Name"
+                        value={forceLeadership.shared.groupCommander}
+                        onChange={(e) => updateShared('groupCommander', e.target.value)}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="fg-unit-divider">
+                    <strong>Battalion HQ Staff (Unit-Specific)</strong>
+                    <div className="dg-subtabs" role="tablist" aria-label="Battalion HQ unit">
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={forceUnitTab === '3AB'}
+                        className={`dg-subtab-btn${forceUnitTab === '3AB' ? ' active' : ''}`}
+                        onClick={() => setForceUnitTab('3AB')}
+                      >
+                        3 Assam Bn (5)
+                      </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={forceUnitTab === '62AB'}
+                        className={`dg-subtab-btn${forceUnitTab === '62AB' ? ' active' : ''}`}
+                        onClick={() => setForceUnitTab('62AB')}
+                      >
+                        62 Assam Bn (4)
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="fg-fields-grid">
+                    <div className="form-group">
+                      <label className="form-label">Commanding Officer (CO)</label>
+                      <input
+                        type="text"
+                        className="form-input"
+                        maxLength={120}
+                        placeholder="Rank & Name"
+                        value={forceLeadership.units[forceUnitTab].co}
+                        onChange={(e) => updateUnitStaff(forceUnitTab, 'co', e.target.value)}
+                      />
+                    </div>
+                    <div className="form-group">
+                      <label className="form-label">Administrative Officer (AO)</label>
+                      <input
+                        type="text"
+                        className="form-input"
+                        maxLength={120}
+                        placeholder="Rank & Name"
+                        value={forceLeadership.units[forceUnitTab].ao}
+                        onChange={(e) => updateUnitStaff(forceUnitTab, 'ao', e.target.value)}
+                      />
+                    </div>
+                    <div className="form-group">
+                      <label className="form-label">Subedar Major (SM)</label>
+                      <input
+                        type="text"
+                        className="form-input"
+                        maxLength={120}
+                        placeholder="Rank & Name"
+                        value={forceLeadership.units[forceUnitTab].sm}
+                        onChange={(e) => updateUnitStaff(forceUnitTab, 'sm', e.target.value)}
+                      />
+                    </div>
+                    {forceUnitTab === '3AB' && (
+                      <div className="form-group">
+                        <label className="form-label">Training JCO (Trg. JCO)</label>
+                        <input
+                          type="text"
+                          className="form-input"
+                          maxLength={120}
+                          placeholder="Rank & Name"
+                          value={forceLeadership.units['3AB'].trgJco}
+                          onChange={(e) => updateUnitStaff('3AB', 'trgJco', e.target.value)}
+                        />
+                      </div>
+                    )}
+                    <div className="form-group">
+                      <label className="form-label">Training GCI (Trg. GCI)</label>
+                      <input
+                        type="text"
+                        className="form-input"
+                        maxLength={120}
+                        placeholder="Name"
+                        value={forceLeadership.units[forceUnitTab].trgGci}
+                        onChange={(e) => updateUnitStaff(forceUnitTab, 'trgGci', e.target.value)}
+                      />
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <div className="fg-fields-grid">
+                  <div className="form-group">
+                    <label className="form-label">Defence Minister</label>
+                    <input
+                      type="text"
+                      className="form-input"
+                      maxLength={120}
+                      placeholder="Full Name"
+                      value={forceLeadership.shared.defenceMinister}
+                      onChange={(e) => updateShared('defenceMinister', e.target.value)}
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Chief of Defence Staff (CDS)</label>
+                    <input
+                      type="text"
+                      className="form-input"
+                      maxLength={120}
+                      placeholder="Rank & Name"
+                      value={forceLeadership.shared.cds}
+                      onChange={(e) => updateShared('cds', e.target.value)}
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Chief of the Army Staff (COAS)</label>
+                    <input
+                      type="text"
+                      className="form-input"
+                      maxLength={120}
+                      placeholder="Rank & Name"
+                      value={forceLeadership.shared.coas}
+                      onChange={(e) => updateShared('coas', e.target.value)}
+                    />
+                  </div>
+                </div>
+              )}
+            </form>
+          </div>
+        );
+      })()}
+
+      {/* ── MODAL: Dress Poster / Force Guide Full Preview ── */}
       <Modal
         isOpen={Boolean(previewDress)}
         onClose={() => setPreviewDress(null)}
-        title={previewDress?.label || 'Dress Poster'}
+        title={previewDress?.label || 'Preview'}
       >
         {previewDress && (
           <div style={{ textAlign: 'center' }}>
-            <img
-              src={previewDress.fileUrl}
-              alt={previewDress.label}
-              style={{ maxWidth: '100%', maxHeight: '72vh', borderRadius: '8px', border: '1px solid #e2e8f0' }}
-            />
+            {previewDress.fileType === 'pdf' ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', alignItems: 'center' }}>
+                <iframe
+                  src={previewDress.fileUrl}
+                  title={previewDress.label}
+                  style={{ width: '100%', height: '65vh', border: '1px solid #e2e8f0', borderRadius: '8px' }}
+                />
+                <a
+                  href={previewDress.fileUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn btn-outline"
+                >
+                  Open Full PDF →
+                </a>
+              </div>
+            ) : (
+              <img
+                src={previewDress.fileUrl}
+                alt={previewDress.label}
+                style={{ maxWidth: '100%', maxHeight: '72vh', borderRadius: '8px', border: '1px solid #e2e8f0' }}
+              />
+            )}
           </div>
         )}
       </Modal>
