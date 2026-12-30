@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../shared/auth/AuthContext';
 import { goBackOrFallback } from '../../shared/utils/navigation';
@@ -14,8 +14,8 @@ const SERVICE_TITLES = {
   '/dashboard/attendance': 'Attendance Board',
   '/dashboard/attendance/session': 'Live Attendance Session',
   '/dashboard/attendance/roster': 'Cadet Directory',
-  '/dashboard/refreshment': 'Refreshment Ledger',
-  '/dashboard/attendance/refreshment': 'Refreshment Ledger',
+  '/dashboard/refreshment': 'Class Record',
+  '/dashboard/attendance/refreshment': 'Class Record',
   '/dashboard/reports': 'Attendance Reports',
   '/dashboard/attendance/reports': 'Attendance Reports',
   '/dashboard/attendance/promote': 'Yearly Promotion',
@@ -32,7 +32,7 @@ const SERVICE_TITLES = {
 };
 
 export default function Layout({ children }) {
-  const { isAdmin } = useAuth();
+  const { isAdmin, isLeadAdmin, activeUnit } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const [hideMobileHint, setHideMobileHint] = useState(() => {
@@ -96,7 +96,7 @@ export default function Layout({ children }) {
               )}
             </div>
           )}
-          {children}
+          <Fragment key={isLeadAdmin ? activeUnit : 'unit'}>{children}</Fragment>
         </div>
       </main>
       <Footer />
