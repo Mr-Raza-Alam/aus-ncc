@@ -807,15 +807,18 @@ async function updateForceGuideLeadership(payload = {}, user) {
     }
   }
 
+  const isLead = user?.roles?.includes('lead_admin');
+  const callerUnit = user?.unit === '62AB' ? '62AB' : '3AB';
+
   const next3AB = { ...current.units['3AB'] };
-  if (payload.units?.['3AB'] && typeof payload.units['3AB'] === 'object') {
+  if ((isLead || callerUnit === '3AB') && payload.units?.['3AB'] && typeof payload.units['3AB'] === 'object') {
     for (const k of ['co', 'ao', 'sm', 'trgJco', 'trgGci']) {
       if (payload.units['3AB'][k] !== undefined) next3AB[k] = cleanStr(payload.units['3AB'][k]);
     }
   }
 
   const next62AB = { ...current.units['62AB'] };
-  if (payload.units?.['62AB'] && typeof payload.units['62AB'] === 'object') {
+  if ((isLead || callerUnit === '62AB') && payload.units?.['62AB'] && typeof payload.units['62AB'] === 'object') {
     for (const k of ['co', 'ao', 'sm', 'trgGci']) {
       if (payload.units['62AB'][k] !== undefined) next62AB[k] = cleanStr(payload.units['62AB'][k]);
     }
