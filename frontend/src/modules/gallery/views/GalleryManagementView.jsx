@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import Modal from '../../../components/Modal/Modal';
 import Loader from '../../../components/Loader/Loader';
+import { useAuth } from '../../../shared/auth/AuthContext';
 import { compressImage, COMPRESSION_PROFILES } from '../../../shared/utils/mediaCompressor';
 import { useUrlTab } from '../../../shared/utils/navigation';
 import galleryApi from '../services/galleryApi';
@@ -68,6 +69,9 @@ const EMPTY_FORCE_LEADERSHIP = {
 };
 
 export default function GalleryManagementView() {
+  const { user, activeUnit } = useAuth();
+  const isLeadAdmin = user?.roles?.includes('lead_admin') ?? false;
+  const currentUnit = isLeadAdmin ? (activeUnit || user?.unit || '3AB') : (user?.unit || '3AB');
   const [activeTab, setActiveTab] = useUrlTab('glimpses', [
     'glimpses',
     'refreshment',
@@ -90,7 +94,6 @@ export default function GalleryManagementView() {
   const [refreshmentItems, setRefreshmentItems] = useState([]);
   const [forceAssets, setForceAssets] = useState([]);
   const [forceLeadership, setForceLeadership] = useState(EMPTY_FORCE_LEADERSHIP);
-  const [forceUnitTab, setForceUnitTab] = useState('3AB'); // '3AB' | '62AB'
   const [uploadingForceKey, setUploadingForceKey] = useState('');
   const [savingLeadership, setSavingLeadership] = useState(false);
   const [dressWingTab, setDressWingTab] = useState('SD'); // 'SD' | 'SW'
@@ -597,7 +600,13 @@ export default function GalleryManagementView() {
     if (e && e.preventDefault) e.preventDefault();
     setSavingLeadership(true);
     try {
-      await galleryApi.saveForceGuideLeadership(forceLeadership);
+      const payload = isLeadAdmin
+        ? forceLeadership
+        : {
+            shared: forceLeadership.shared,
+            units: { [currentUnit]: forceLeadership.units[currentUnit] },
+          };
+      await galleryApi.saveForceGuideLeadership(payload);
       showNotice('success', 'Leadership details saved.');
     } catch (err) {
       showNotice('error', err.response?.data?.message || err.message || 'Failed to save leadership details.');
@@ -1670,43 +1679,37 @@ export default function GalleryManagementView() {
                 const isUploading = uploadingForceKey === slot.key;
                 const isPdf = item?.fileType === 'pdf';
                 return (
-                  <div key={slot.key} className="dg-slot-card">
+                  <div key={slot.key} className="fg-asset-card">
                     <div className="dg-slot-head">
                       <strong>{slot.label}</strong>
                       <span className={`dg-slot-status ${item ? 'ready' : ''}`}>
-                        {item ? (isPdf ? 'PDF' : 'Image') : 'Empty'}
+                        {item ? (isPdf ? 'PDF' : 'Poster') : 'Not uploaded'}
                       </span>
                     </div>
-                    <p style={{ margin: 0, fontSize: '0.78rem', color: '#64748b', lineHeight: 1.4 }}>
-                      {slot.desc}
-                    </p>
+                    <p className="fg-asset-desc">{slot.desc}</p>
 
-                    <div className="dg-slot-preview">
-                      {item ? (
-                        isPdf ? (
-                          <button
-                            type="button"
-                            className="fg-pdf-card-btn"
-                            onClick={() => setPreviewDress({ ...item, label: slot.label })}
-                          >
-                            <span className="fg-pdf-badge">PDF</span>
-                            <span className="fg-pdf-name">{item.fileName || `${slot.label}.pdf`}</span>
-                            <span className="fg-pdf-hint">Click to preview</span>
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            className="dg-slot-img-btn"
-                            onClick={() => setPreviewDress({ ...item, label: slot.label })}
-                            title="Click to preview full image"
-                          >
-                            <img src={item.fileUrl} alt={slot.label} loading="lazy" />
-                          </button>
-                        )
+                    {item && (
+                      isPdf ? (
+                        <button
+                          type="button"
+                          className="fg-pdf-row"
+                          onClick={() => setPreviewDress({ ...item, label: slot.label, isForceGuide: true })}
+                        >
+                          <span className="fg-pdf-badge">PDF</span>
+                          <span className="fg-pdf-name">{item.fileName || `${slot.label}.pdf`}</span>
+                          <span className="fg-pdf-open-txt">View →</span>
+                        </button>
                       ) : (
-                        <div className="dg-slot-empty">No poster or PDF uploaded yet</div>
-                      )}
-                    </div>
+                        <button
+                          type="button"
+                          className="fg-image-thumb-btn"
+                          onClick={() => setPreviewDress({ ...item, label: slot.label, isForceGuide: true })}
+                          title="Click to open poster at original proportions"
+                        >
+                          <img src={item.fileUrl} alt={slot.label} loading="lazy" />
+                        </button>
+                      )
+                    )}
 
                     <div className="dg-slot-actions">
                       <label className={`dg-upload-label${isUploading ? ' disabled' : ''}`}>
@@ -1799,27 +1802,14 @@ export default function GalleryManagementView() {
                   </div>
 
                   <div className="fg-unit-divider">
-                    <strong>Battalion HQ Staff (Unit-Specific)</strong>
-                    <div className="dg-subtabs" role="tablist" aria-label="Battalion HQ unit">
-                      <button
-                        type="button"
-                        role="tab"
-                        aria-selected={forceUnitTab === '3AB'}
-                        className={`dg-subtab-btn${forceUnitTab === '3AB' ? ' active' : ''}`}
-                        onClick={() => setForceUnitTab('3AB')}
-                      >
-                        3 Assam Bn (5)
-                      </button>
-                      <button
-                        type="button"
-                        role="tab"
-                        aria-selected={forceUnitTab === '62AB'}
-                        className={`dg-subtab-btn${forceUnitTab === '62AB' ? ' active' : ''}`}
-                        onClick={() => setForceUnitTab('62AB')}
-                      >
-                        62 Assam Bn (4)
-                      </button>
-                    </div>
+                    <strong>
+                      {currentUnit === '62AB'
+                        ? '62 Assam Girls Bn HQ Staff (SW — 4 Slots)'
+                        : '3 Assam Bn HQ Staff (SD + SW — 5 Slots)'}
+                    </strong>
+                    <span className="fg-unit-badge">
+                      {isLeadAdmin ? `Editing active unit: ${currentUnit} (switch in top bar)` : `Unit: ${currentUnit}`}
+                    </span>
                   </div>
 
                   <div className="fg-fields-grid">
@@ -1830,8 +1820,8 @@ export default function GalleryManagementView() {
                         className="form-input"
                         maxLength={120}
                         placeholder="Rank & Name"
-                        value={forceLeadership.units[forceUnitTab].co}
-                        onChange={(e) => updateUnitStaff(forceUnitTab, 'co', e.target.value)}
+                        value={forceLeadership.units[currentUnit].co}
+                        onChange={(e) => updateUnitStaff(currentUnit, 'co', e.target.value)}
                       />
                     </div>
                     <div className="form-group">
@@ -1841,8 +1831,8 @@ export default function GalleryManagementView() {
                         className="form-input"
                         maxLength={120}
                         placeholder="Rank & Name"
-                        value={forceLeadership.units[forceUnitTab].ao}
-                        onChange={(e) => updateUnitStaff(forceUnitTab, 'ao', e.target.value)}
+                        value={forceLeadership.units[currentUnit].ao}
+                        onChange={(e) => updateUnitStaff(currentUnit, 'ao', e.target.value)}
                       />
                     </div>
                     <div className="form-group">
@@ -1852,11 +1842,11 @@ export default function GalleryManagementView() {
                         className="form-input"
                         maxLength={120}
                         placeholder="Rank & Name"
-                        value={forceLeadership.units[forceUnitTab].sm}
-                        onChange={(e) => updateUnitStaff(forceUnitTab, 'sm', e.target.value)}
+                        value={forceLeadership.units[currentUnit].sm}
+                        onChange={(e) => updateUnitStaff(currentUnit, 'sm', e.target.value)}
                       />
                     </div>
-                    {forceUnitTab === '3AB' && (
+                    {currentUnit === '3AB' && (
                       <div className="form-group">
                         <label className="form-label">Training JCO (Trg. JCO)</label>
                         <input
@@ -1876,8 +1866,8 @@ export default function GalleryManagementView() {
                         className="form-input"
                         maxLength={120}
                         placeholder="Name"
-                        value={forceLeadership.units[forceUnitTab].trgGci}
-                        onChange={(e) => updateUnitStaff(forceUnitTab, 'trgGci', e.target.value)}
+                        value={forceLeadership.units[currentUnit].trgGci}
+                        onChange={(e) => updateUnitStaff(currentUnit, 'trgGci', e.target.value)}
                       />
                     </div>
                   </div>
@@ -1947,6 +1937,24 @@ export default function GalleryManagementView() {
                 >
                   Open Full PDF →
                 </a>
+              </div>
+            ) : previewDress.isForceGuide ? (
+              <div className="fg-preview-scroll">
+                <img
+                  src={previewDress.fileUrl}
+                  alt={previewDress.label}
+                  className="fg-preview-full-img"
+                />
+                <div style={{ marginTop: '10px' }}>
+                  <a
+                    href={previewDress.fileUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn btn-outline"
+                  >
+                    Open Original Size →
+                  </a>
+                </div>
               </div>
             ) : (
               <img
