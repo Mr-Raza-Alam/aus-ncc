@@ -204,7 +204,7 @@ async function sendCadetRegistrationOtp({ regimentalNo, name, email, unit }) {
   }
 
   // Verify pre-record name matches
-  if (cadet.name && cadet.name.trim().toLowerCase() !== name.trim().toLowerCase()) {
+  if (cadet.name && normalizeName(cadet.name) !== normalizeName(name)) {
     const err = new Error(
       'Cadet Name does not match our unit pre-record for this Regimental No. Please verify or contact your CTO.'
     );
@@ -278,7 +278,7 @@ async function registerCadet({ regimentalNo, name, department, email, password, 
     throw err;
   }
 
-  if (cadet.name && cadet.name.trim().toLowerCase() !== name.trim().toLowerCase()) {
+  if (cadet.name && normalizeName(cadet.name) !== normalizeName(name)) {
     const err = new Error(
       'Cadet Name does not match our unit pre-record for this Regimental No. Please verify or contact your CTO.'
     );
@@ -336,6 +336,13 @@ async function findUnitCadetByRegNo(unit, rawRegt, includePassword = false) {
   });
   if (includePassword) query = query.select('+password');
   return query;
+}
+
+/**
+ * Collapses repeated spaces and lowercases names for comparison.
+ */
+function normalizeName(str) {
+  return String(str || '').trim().replace(/\s+/g, ' ').toLowerCase();
 }
 
 /**

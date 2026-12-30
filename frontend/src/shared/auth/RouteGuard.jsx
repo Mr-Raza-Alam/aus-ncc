@@ -6,7 +6,7 @@ import Loader from '../../components/Loader/Loader';
  * PrivateRoute – redirects unauthenticated users to /login.
  */
 export function PrivateRoute({ children }) {
-  const { isAuthenticated, loading } = useAuth();
+  const { isAuthenticated, isCadet, isAdmin, user, loading } = useAuth();
   const location = useLocation();
 
   if (loading) {
@@ -15,6 +15,17 @@ export function PrivateRoute({ children }) {
 
   if (!isAuthenticated) {
     return <Navigate to="/login" state={{ from: location }} replace />;
+  }
+
+  // Keep cadets who have not finished mandatory onboarding from bypassing /onboarding via URL bar
+  if (
+    isCadet &&
+    !isAdmin &&
+    user?.profileCompleted === false &&
+    location.pathname !== '/onboarding' &&
+    location.pathname !== '/change-password'
+  ) {
+    return <Navigate to="/onboarding" replace />;
   }
 
   return children;
