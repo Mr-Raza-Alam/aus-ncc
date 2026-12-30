@@ -37,6 +37,7 @@ function campStatusLabel(st) {
 export default function CadetNominationsView() {
   const { user } = useAuth();
   const isFirstYear = String(user?.year) === '1' || user?.year === 1;
+  const is62AB = (user?.unit || '3AB') === '62AB';
 
   const [subTab, setSubTab] = useState(isFirstYear ? 'events' : 'camps'); // 'camps' | 'events'
   const [loading, setLoading] = useState(true);
@@ -329,7 +330,7 @@ export default function CadetNominationsView() {
                           <td>{camp.location || '—'}</td>
                           <td>
                             <div>{totalVac || '—'}</div>
-                            {camp.vacancies && (
+                            {!is62AB && camp.vacancies && (
                               <div className="cnom-sub-cell">
                                 SD: {camp.vacancies.sd || 0} / SW: {camp.vacancies.sw || 0}
                               </div>

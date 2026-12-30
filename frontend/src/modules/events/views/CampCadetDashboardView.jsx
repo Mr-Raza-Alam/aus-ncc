@@ -32,6 +32,7 @@ function formatDate(d) {
 
 export default function CampCadetDashboardView({ onBanner = () => {} }) {
   const { user } = useAuth();
+  const is62AB = (user?.unit || '3AB') === '62AB';
   const [notices, setNotices] = useState([]);
   const [myClaims, setMyClaims] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -464,13 +465,21 @@ export default function CampCadetDashboardView({ onBanner = () => {} }) {
                     <div className="camp-meta-row">
                       <span>🎯</span>
                       <div className="camp-vacancies-badge-wrap">
-                        <span className="camp-vacancy-chip">SD: {n.vacancies?.sd || 0}</span>
-                        <span className="camp-vacancy-chip" style={{ background: '#fce7f3', color: '#9d174d' }}>
-                          SW: {n.vacancies?.sw || 0}
-                        </span>
-                        <span className="camp-vacancy-chip" style={{ background: '#f1f5f9', color: '#334155' }}>
-                          Total: {n.vacancies?.total || 0}
-                        </span>
+                        {is62AB ? (
+                          <span className="camp-vacancy-chip" style={{ background: '#f1f5f9', color: '#334155' }}>
+                            Vacancies: {Number(n.vacancies?.total) || ((Number(n.vacancies?.sd) || 0) + (Number(n.vacancies?.sw) || 0))}
+                          </span>
+                        ) : (
+                          <>
+                            <span className="camp-vacancy-chip">SD: {n.vacancies?.sd || 0}</span>
+                            <span className="camp-vacancy-chip" style={{ background: '#fce7f3', color: '#9d174d' }}>
+                              SW: {n.vacancies?.sw || 0}
+                            </span>
+                            <span className="camp-vacancy-chip" style={{ background: '#f1f5f9', color: '#334155' }}>
+                              Total: {n.vacancies?.total || 0}
+                            </span>
+                          </>
+                        )}
                       </div>
                     </div>
                     {(n.votingDeadline || n.applicationDeadline) && (

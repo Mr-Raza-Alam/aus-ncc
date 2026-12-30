@@ -139,9 +139,13 @@ async function createCampNotice(data, user) {
   const diffTime = Math.abs(end - start);
   const durationDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1 || 10;
 
-  const sdVac = Number(data.vacancies?.sd || 0);
-  const swVac = Number(data.vacancies?.sw || 0);
-  const totalVac = Number(data.vacancies?.total || (sdVac + swVac));
+  const isGirlsUnit = unit === '62AB';
+  const rawSd = Number(data.vacancies?.sd || 0);
+  const rawSw = Number(data.vacancies?.sw || 0);
+  const rawTotal = Number(data.vacancies?.total || 0);
+  const sdVac = isGirlsUnit ? 0 : Math.max(0, rawSd);
+  const swVac = isGirlsUnit ? Math.max(0, rawSw || rawTotal) : Math.max(0, rawSw);
+  const totalVac = isGirlsUnit ? swVac : Math.max(0, rawTotal || sdVac + swVac);
 
   const notice = await CampNotice.create({
     unit,
@@ -228,9 +232,13 @@ async function updateCampNotice(id, data, user) {
   });
 
   if (data.vacancies) {
-    const sd = Number(data.vacancies.sd || 0);
-    const sw = Number(data.vacancies.sw || 0);
-    notice.vacancies = { sd, sw, total: sd + sw };
+    const isGirlsUnit = notice.unit === '62AB';
+    const rawSd = Number(data.vacancies.sd || 0);
+    const rawSw = Number(data.vacancies.sw || 0);
+    const rawTotal = Number(data.vacancies.total || 0);
+    const sd = isGirlsUnit ? 0 : Math.max(0, rawSd);
+    const sw = isGirlsUnit ? Math.max(0, rawSw || rawTotal) : Math.max(0, rawSw);
+    notice.vacancies = { sd, sw, total: isGirlsUnit ? sw : sd + sw };
   }
 
   if (notice.startDate && notice.endDate) {

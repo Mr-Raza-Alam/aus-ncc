@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { eventsApi } from '../services/eventsApi';
+import { useAuth } from '../../../shared/auth/AuthContext';
 import Pagination from '../../../components/Pagination/Pagination';
 import WingFilter from '../../../components/WingFilter/WingFilter';
 import { formatDateIST, formatDateTimeIST } from '../../../shared/utils/dateTime';
@@ -131,6 +132,8 @@ const EMPTY_NOTICE = {
 };
 
 export default function CampAdminDashboardView({ onBanner = () => {} }) {
+  const { user, activeUnit } = useAuth();
+  const is62AB = (activeUnit || user?.unit || '3AB') === '62AB';
   const [activeTab, setActiveTab] = useState('notices'); // 'notices' | 'records' | 'claims' | 'honour'
   const [overview, setOverview] = useState(null);
 
@@ -339,12 +342,20 @@ export default function CampAdminDashboardView({ onBanner = () => {} }) {
       if (endIso) updates.endDate = endIso;
     }
 
-    const sdMatch = text.match(/(?:SD|Boys|Senior Division)[:\s-]*(\d+)/i);
-    const swMatch = text.match(/(?:SW|Girls|Senior Wing)[:\s-]*(\d+)/i);
-    updates.vacancies = {
-      sd: sdMatch ? parseInt(sdMatch[1], 10) : (Number(noticeForm.vacancies?.sd) || 0),
-      sw: swMatch ? parseInt(swMatch[1], 10) : (Number(noticeForm.vacancies?.sw) || 0),
-    };
+    if (is62AB) {
+      const swMatch = text.match(/(?:SW|Girls|Senior Wing|Vacanc(?:y|ies)|Slots?)[:\s-]*(\d+)/i);
+      updates.vacancies = {
+        sd: 0,
+        sw: swMatch ? parseInt(swMatch[1], 10) : (Number(noticeForm.vacancies?.sw) || 0),
+      };
+    } else {
+      const sdMatch = text.match(/(?:SD|Boys|Senior Division)[:\s-]*(\d+)/i);
+      const swMatch = text.match(/(?:SW|Girls|Senior Wing)[:\s-]*(\d+)/i);
+      updates.vacancies = {
+        sd: sdMatch ? parseInt(sdMatch[1], 10) : (Number(noticeForm.vacancies?.sd) || 0),
+        sw: swMatch ? parseInt(swMatch[1], 10) : (Number(noticeForm.vacancies?.sw) || 0),
+      };
+    }
 
     setNoticeForm((prev) => ({ ...prev, ...updates }));
     onBanner('success', 'Fields filled from circular text — review before saving.');
@@ -353,7 +364,10 @@ export default function CampAdminDashboardView({ onBanner = () => {} }) {
   // ── Create / Edit / Delete Camp Notice ─────────────────────────────────────
   const openCreateModal = () => {
     setEditingNoticeId(null);
-    setNoticeForm(EMPTY_NOTICE);
+    setNoticeForm({
+      ...EMPTY_NOTICE,
+      vacancies: is62AB ? { sd: 0, sw: 6 } : { sd: 4, sw: 2 },
+    });
     setNotifyCampByEmail(false);
     setShowPasteBar(false);
     setRawCircularText('');
@@ -361,6 +375,9 @@ export default function CampAdminDashboardView({ onBanner = () => {} }) {
   };
 
   const openEditModal = (notice) => {
+    const existingSd = Number(notice.vacancies?.sd) || 0;
+    const existingSw = Number(notice.vacancies?.sw) || 0;
+    const existingTotal = Number(notice.vacancies?.total) || (existingSd + existingSw);
     setEditingNoticeId(notice._id);
     setNoticeForm({
       title: notice.title || '',
@@ -368,10 +385,9 @@ export default function CampAdminDashboardView({ onBanner = () => {} }) {
       location: notice.location || 'Silchar',
       startDate: toDateInput(notice.startDate),
       endDate: toDateInput(notice.endDate),
-      vacancies: {
-        sd: Number(notice.vacancies?.sd) || 0,
-        sw: Number(notice.vacancies?.sw) || 0,
-      },
+      vacancies: is62AB
+        ? { sd: 0, sw: existingTotal }
+        : { sd: existingSd, sw: existingSw },
       eligibleYears: notice.eligibleYears || ['2nd Year', '3rd Year'],
       eligibleCert: notice.eligibleCert || 'all',
       instructions: notice.instructions || '',
@@ -389,13 +405,13 @@ export default function CampAdminDashboardView({ onBanner = () => {} }) {
       return;
     }
 
-    const sd = Number(noticeForm.vacancies.sd) || 0;
-    const sw = Number(noticeForm.vacancies.sw) || 0;
+    const sd = is62AB ? 0 : Math.max(0, Number(noticeForm.vacancies.sd) || 0);
+    const sw = Math.max(0, Number(noticeForm.vacancies.sw) || 0);
     const payload = {
       ...noticeForm,
       title: noticeForm.title.trim(),
       location: noticeForm.location.trim() || 'Silchar',
-      vacancies: { sd, sw, total: sd + sw },
+      vacancies: { sd, sw, total: is62AB ? sw : sd + sw },
     };
 
     setSavingNotice(true);
@@ -884,7 +900,7 @@ export default function CampAdminDashboardView({ onBanner = () => {} }) {
                             {formatDate(n.startDate)} – {formatDate(n.endDate)}
                           </td>
                           <td style={{ whiteSpace: 'nowrap', fontSize: '0.84rem', fontVariantNumeric: 'tabular-nums' }}>
-                            SD {sdVac} · SW {swVac}
+                            {is62AB ? (Number(n.vacancies?.total) || (sdVac + swVac)) : `SD ${sdVac} · SW ${swVac}`}
                           </td>
                           <td style={{ whiteSpace: 'nowrap' }}>
                             <button
@@ -1720,32 +1736,50 @@ export default function CampAdminDashboardView({ onBanner = () => {} }) {
                 </div>
 
                 <div className="form-row">
-                  <div className="form-group">
-                    <label className="form-label">SD Slots</label>
-                    <input
-                      type="number"
-                      min="0"
-                      className="form-input"
-                      value={noticeForm.vacancies.sd}
-                      onChange={(e) => setNoticeForm({
-                        ...noticeForm,
-                        vacancies: { ...noticeForm.vacancies, sd: e.target.value },
-                      })}
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label className="form-label">SW Slots</label>
-                    <input
-                      type="number"
-                      min="0"
-                      className="form-input"
-                      value={noticeForm.vacancies.sw}
-                      onChange={(e) => setNoticeForm({
-                        ...noticeForm,
-                        vacancies: { ...noticeForm.vacancies, sw: e.target.value },
-                      })}
-                    />
-                  </div>
+                  {is62AB ? (
+                    <div className="form-group">
+                      <label className="form-label">Vacancies</label>
+                      <input
+                        type="number"
+                        min="0"
+                        className="form-input"
+                        value={noticeForm.vacancies.sw}
+                        onChange={(e) => setNoticeForm({
+                          ...noticeForm,
+                          vacancies: { sd: 0, sw: e.target.value },
+                        })}
+                      />
+                    </div>
+                  ) : (
+                    <>
+                      <div className="form-group">
+                        <label className="form-label">SD Slots</label>
+                        <input
+                          type="number"
+                          min="0"
+                          className="form-input"
+                          value={noticeForm.vacancies.sd}
+                          onChange={(e) => setNoticeForm({
+                            ...noticeForm,
+                            vacancies: { ...noticeForm.vacancies, sd: e.target.value },
+                          })}
+                        />
+                      </div>
+                      <div className="form-group">
+                        <label className="form-label">SW Slots</label>
+                        <input
+                          type="number"
+                          min="0"
+                          className="form-input"
+                          value={noticeForm.vacancies.sw}
+                          onChange={(e) => setNoticeForm({
+                            ...noticeForm,
+                            vacancies: { ...noticeForm.vacancies, sw: e.target.value },
+                          })}
+                        />
+                      </div>
+                    </>
+                  )}
                   <div className="form-group">
                     <label className="form-label">Certificate</label>
                     <select
