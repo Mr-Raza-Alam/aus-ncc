@@ -9,6 +9,7 @@ const AttendanceSession = require('../attendance/models/session.model');
 const { logAudit } = require('../../shared/audit');
 const { uploadFile } = require('../../shared/storage');
 const { issueOtp, verifyOtp } = require('../../shared/otp');
+const { isStrongPassword, PASSWORD_RULE_MESSAGE } = require('../../shared/passwordRule');
 const {
   sendOtpEmail,
   sendCandidateSelectionEmail,
@@ -156,8 +157,8 @@ async function registerApplicant({
     throw err;
   }
 
-  if (password.length < 6) {
-    const err = new Error('Password must be at least 6 characters.');
+  if (!isStrongPassword(password)) {
+    const err = new Error(PASSWORD_RULE_MESSAGE);
     err.statusCode = 400;
     throw err;
   }
@@ -361,8 +362,8 @@ async function resetCandidatePasswordWithToken({ resetToken, newPassword }) {
     err.statusCode = 400;
     throw err;
   }
-  if (!newPassword || newPassword.length < 6) {
-    const err = new Error('New password must be at least 6 characters.');
+  if (!isStrongPassword(newPassword)) {
+    const err = new Error(PASSWORD_RULE_MESSAGE);
     err.statusCode = 400;
     err.field = 'newPassword';
     throw err;
@@ -409,8 +410,8 @@ async function resetCandidatePassword({ identifier, dob, newPassword, unit = '3A
     throw err;
   }
 
-  if (newPassword.length < 6) {
-    const err = new Error('New password must be at least 6 characters.');
+  if (!isStrongPassword(newPassword)) {
+    const err = new Error(PASSWORD_RULE_MESSAGE);
     err.statusCode = 400;
     throw err;
   }

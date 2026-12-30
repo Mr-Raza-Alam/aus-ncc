@@ -2,6 +2,13 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import vendorApi from '../services/vendorApi';
 import { goBackOrFallback } from '../../../shared/utils/navigation';
+import {
+  STRONG_PASSWORD_REGEX,
+  PASSWORD_RULE_MESSAGE,
+  OTP_VALIDITY_SECONDS,
+  formatCountdown,
+} from '../../../shared/utils/passwordRule';
+import PasswordRuleField from '../../../components/PasswordRuleField/PasswordRuleField';
 import InstitutionalTopbar from '../../../components/Navbar/InstitutionalTopbar';
 import './VendorAuthView.css';
 
@@ -25,6 +32,8 @@ export default function VendorRegisterView() {
   const [otp, setOtp] = useState('');
   const [otpInfo, setOtpInfo] = useState('');
   const [resendTimer, setResendTimer] = useState(0);
+  const [otpExpirySec, setOtpExpirySec] = useState(0);
+  const [ruleOpenSignal, setRuleOpenSignal] = useState(0);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -34,6 +43,12 @@ export default function VendorRegisterView() {
     const t = setTimeout(() => setResendTimer((prev) => prev - 1), 1000);
     return () => clearTimeout(t);
   }, [resendTimer]);
+
+  useEffect(() => {
+    if (!otpStep || otpExpirySec <= 0) return undefined;
+    const t = setTimeout(() => setOtpExpirySec((prev) => prev - 1), 1000);
+    return () => clearTimeout(t);
+  }, [otpStep, otpExpirySec]);
 
   const handleChange = (e) => {
     setForm({ ...form, [e.target.name]: e.target.value });
@@ -55,8 +70,9 @@ export default function VendorRegisterView() {
       return;
     }
 
-    if (form.password.length < 6) {
-      setError('Password must be at least 6 characters.');
+    if (!STRONG_PASSWORD_REGEX.test(form.password)) {
+      setError(PASSWORD_RULE_MESSAGE);
+      setRuleOpenSignal((n) => n + 1);
       return;
     }
 
@@ -72,6 +88,7 @@ export default function VendorRegisterView() {
       setOtp('');
       setOtpInfo(res.message || `4-digit OTP sent to ${form.email.trim()}.`);
       setResendTimer(60);
+      setOtpExpirySec(OTP_VALIDITY_SECONDS);
     } catch (err) {
       setError(err.response?.data?.message || 'Could not send verification OTP.');
     } finally {
@@ -197,27 +214,25 @@ export default function VendorRegisterView() {
               </div>
 
               <div className="form-row-2">
-                <div className="form-group">
-                  <label className="form-label">Password *</label>
-                  <input
-                    type="password"
-                    name="password"
-                    className="form-input"
-                    placeholder="Secret Passcode"
-                    required
-                    value={form.password}
-                    onChange={handleChange}
-                    disabled={loading}
-                  />
-                </div>
+                <PasswordRuleField
+                  id="vendor-reg-password"
+                  name="password"
+                  label="Create Password"
+                  value={form.password}
+                  onChange={handleChange}
+                  disabled={loading}
+                  inputClassName="form-input"
+                  labelClassName="form-label"
+                  openSignal={ruleOpenSignal}
+                />
 
                 <div className="form-group">
-                  <label className="form-label">Confirm *</label>
+                  <label className="form-label">Confirm Password *</label>
                   <input
                     type="password"
                     name="confirm"
                     className="form-input"
-                    placeholder="Re-enter Password"
+                    placeholder="Re-enter password"
                     required
                     value={form.confirm}
                     onChange={handleChange}
@@ -256,12 +271,21 @@ export default function VendorRegisterView() {
                   autoFocus
                   disabled={loading}
                 />
-                <small className="form-help-text">
-                  Code sent to <strong>{form.email}</strong> (valid for 5 minutes).
-                </small>
+                {otpExpirySec > 0 ? (
+                  <small className="form-help-text">
+                    Code sent to <strong>{form.email}</strong> · OTP expires in{' '}
+                    <strong style={{ color: otpExpirySec <= 60 ? '#b45309' : '#1a237e', fontVariantNumeric: 'tabular-nums' }}>
+                      {formatCountdown(otpExpirySec)}
+                    </strong>
+                  </small>
+                ) : (
+                  <small role="alert" className="form-help-text" style={{ color: '#b91c1c', fontWeight: 600 }}>
+                    OTP has expired. Please resend OTP.
+                  </small>
+                )}
               </div>
 
-              <button type="submit" className="btn-vendor-primary" disabled={loading}>
+              <button type="submit" className="btn-vendor-primary" disabled={loading || otpExpirySec <= 0}>
                 {loading ? 'Verifying & Registering...' : 'Verify OTP & Continue →'}
               </button>
 

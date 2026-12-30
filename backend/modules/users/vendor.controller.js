@@ -4,6 +4,7 @@ const Vendor = require('./vendor.model');
 const VendorContact = require('./vendorContact.model');
 const VendorRefreshmentReport = require('./vendorRefreshmentReport.model');
 const { issueOtp, verifyOtp } = require('../../shared/otp');
+const { isStrongPassword, PASSWORD_RULE_MESSAGE } = require('../../shared/passwordRule');
 const {
   sendOtpEmail,
   sendVendorWelcomeEmail,
@@ -101,6 +102,10 @@ exports.registerVendor = async (req, res) => {
 
     if (!otp) {
       return res.status(400).json({ success: false, message: '4-digit Email OTP is required to register.' });
+    }
+
+    if (!isStrongPassword(password)) {
+      return res.status(400).json({ success: false, message: PASSWORD_RULE_MESSAGE });
     }
 
     const cleanEmail = email.toLowerCase().trim();
@@ -692,11 +697,11 @@ exports.resetPasswordWithAadhaar = async (req, res) => {
     const { resetToken, identifier, aadhaarNo, newPassword } = req.body;
 
     if (resetToken) {
-      if (!newPassword || newPassword.length < 6) {
+      if (!isStrongPassword(newPassword)) {
         return res.status(400).json({
           success: false,
           field: 'newPassword',
-          message: 'New password must be at least 6 characters long.',
+          message: PASSWORD_RULE_MESSAGE,
         });
       }
 

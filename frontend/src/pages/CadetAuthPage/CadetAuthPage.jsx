@@ -1,23 +1,17 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../shared/auth/AuthContext';
 import { goBackOrFallback } from '../../shared/utils/navigation';
+import {
+  STRONG_PASSWORD_REGEX,
+  PASSWORD_RULE_MESSAGE,
+  OTP_VALIDITY_SECONDS,
+  formatCountdown,
+} from '../../shared/utils/passwordRule';
 import FormInput from '../../components/FormInput/FormInput';
+import PasswordRuleField from '../../components/PasswordRuleField/PasswordRuleField';
 import InstitutionalTopbar from '../../components/Navbar/InstitutionalTopbar';
 import './CadetAuthPage.css';
-
-const STRONG_PASSWORD_REGEX =
-  /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@_#$!%*&-])[A-Za-z\d@_#$!%*&-]{8,}$/;
-const PASSWORD_RULE_MESSAGE =
-  'Password must be at least 8 characters and include uppercase, lowercase, a number, and a symbol (@ _ # $ ! % * & -).';
-const OTP_VALIDITY_SECONDS = 5 * 60;
-
-function formatCountdown(sec) {
-  const safe = Math.max(0, sec);
-  const mins = Math.floor(safe / 60);
-  const rem = safe % 60;
-  return `${mins}:${String(rem).padStart(2, '0')}`;
-}
 
 export default function CadetAuthPage() {
   const [authMode, setAuthMode] = useState('register'); // 'register' or 'login'
@@ -28,8 +22,7 @@ export default function CadetAuthPage() {
   const [otpInfo, setOtpInfo] = useState('');
   const [resendTimer, setResendTimer] = useState(0);
   const [otpExpirySec, setOtpExpirySec] = useState(0);
-  const [showRule, setShowRule] = useState(false);
-  const ruleWrapRef = useRef(null);
+  const [ruleOpenSignal, setRuleOpenSignal] = useState(0);
 
   // Registration form fields
   const [regimentalNo, setRegimentalNo] = useState('');
@@ -95,24 +88,6 @@ export default function CadetAuthPage() {
     return () => clearTimeout(t);
   }, [otpStep, otpExpirySec]);
 
-  useEffect(() => {
-    if (!showRule) return undefined;
-    const handleOutside = (e) => {
-      if (ruleWrapRef.current && !ruleWrapRef.current.contains(e.target)) {
-        setShowRule(false);
-      }
-    };
-    const handleKey = (e) => {
-      if (e.key === 'Escape') setShowRule(false);
-    };
-    document.addEventListener('mousedown', handleOutside);
-    document.addEventListener('keydown', handleKey);
-    return () => {
-      document.removeEventListener('mousedown', handleOutside);
-      document.removeEventListener('keydown', handleKey);
-    };
-  }, [showRule]);
-
   const unitDisplayName = preferredUnit === '62AB' ? '62 Assam Bn NCC' : '3 Assam Bn NCC';
 
   const handleSendOtp = async (e) => {
@@ -132,7 +107,7 @@ export default function CadetAuthPage() {
 
     if (!STRONG_PASSWORD_REGEX.test(password)) {
       setError(PASSWORD_RULE_MESSAGE);
-      setShowRule(true);
+      setRuleOpenSignal((n) => n + 1);
       return;
     }
 
@@ -351,55 +326,15 @@ export default function CadetAuthPage() {
                 />
 
                 <div className="cadet-form-grid-2">
-                  <div className="form-group cadet-pw-group" ref={ruleWrapRef}>
-                    <div className="cadet-pw-label-row">
-                      <label htmlFor="field-password" className="form-label" style={{ marginBottom: 0 }}>
-                        Create Password<span className="required">*</span>
-                      </label>
-                      <button
-                        type="button"
-                        className="cadet-pw-rule-btn"
-                        aria-expanded={showRule}
-                        onClick={() => setShowRule((prev) => !prev)}
-                      >
-                        Rule
-                      </button>
-                    </div>
-                    <input
-                      id="field-password"
-                      name="password"
-                      type="password"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="e.g. Ncc@2026"
-                      className="form-control"
-                      required
-                      disabled={loading}
-                    />
-                    {showRule && (
-                      <div className="cadet-pw-rule-popover" role="dialog" aria-label="Password rules">
-                        <div className="cadet-pw-rule-head">
-                          <strong>Password Rules</strong>
-                          <button
-                            type="button"
-                            aria-label="Close password rules"
-                            onClick={() => setShowRule(false)}
-                          >
-                            ×
-                          </button>
-                        </div>
-                        <ul>
-                          <li className={password.length >= 8 ? 'ok' : ''}>Minimum 8 characters</li>
-                          <li className={/[A-Z]/.test(password) ? 'ok' : ''}>1 uppercase letter (A–Z)</li>
-                          <li className={/[a-z]/.test(password) ? 'ok' : ''}>1 lowercase letter (a–z)</li>
-                          <li className={/\d/.test(password) ? 'ok' : ''}>1 number (0–9)</li>
-                          <li className={/[@_#$!%*&-]/.test(password) ? 'ok' : ''}>1 symbol (@ _ # $ ! % * &amp; -)</li>
-                          <li className={password && !/[^A-Za-z\d@_#$!%*&-]/.test(password) ? 'ok' : ''}>No spaces or other symbols</li>
-                        </ul>
-                        <div className="cadet-pw-rule-ex">Example: <code>Ncc@2026</code></div>
-                      </div>
-                    )}
-                  </div>
+                  <PasswordRuleField
+                    id="field-password"
+                    name="password"
+                    label="Create Password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    disabled={loading}
+                    openSignal={ruleOpenSignal}
+                  />
 
                   <FormInput
                     label="Confirm Password"
