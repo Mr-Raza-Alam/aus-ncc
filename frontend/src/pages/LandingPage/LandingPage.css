@@ -1015,6 +1015,43 @@
   border-color: #002147;
 }
 
+.camp-social-icon-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.camp-social-icon-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #334155;
+}
+
+.camp-social-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  color: #ffffff;
+  text-decoration: none;
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+
+.camp-social-icon-btn:hover {
+  transform: translateY(-1px);
+  opacity: 0.92;
+}
+
+.camp-social-icon-btn.instagram {
+  background: linear-gradient(135deg, #f58529 0%, #dd2a7b 55%, #8134af 100%);
+}
+
+.camp-social-icon-btn.twitter {
+  background: #0f172a;
+}
+
 .camp-social-coming-soon {
   display: inline-flex;
   align-items: center;

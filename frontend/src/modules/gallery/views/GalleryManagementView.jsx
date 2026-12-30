@@ -131,7 +131,6 @@ export default function GalleryManagementView() {
   const [campForm, setCampForm] = useState({
     title: '',
     subtitle: '',
-    badge: '',
     desc: '',
     instagram: '',
     twitter: '',
@@ -289,7 +288,6 @@ export default function GalleryManagementView() {
     setCampForm({
       title: camp.title || '',
       subtitle: camp.subtitle || '',
-      badge: camp.badge || '',
       desc: camp.desc || '',
       instagram: camp.socialLinks?.instagram || '',
       twitter: camp.socialLinks?.twitter || '',
@@ -303,7 +301,6 @@ export default function GalleryManagementView() {
     setCampForm({
       title: '',
       subtitle: '',
-      badge: '',
       desc: '',
       instagram: '',
       twitter: '',
@@ -334,7 +331,6 @@ export default function GalleryManagementView() {
       const payload = {
         title: campForm.title.trim(),
         subtitle: campForm.subtitle.trim(),
-        badge: campForm.badge.trim(),
         desc: campForm.desc.trim(),
         socialLinks: {
           instagram: campForm.instagram.trim(),
@@ -658,8 +654,7 @@ export default function GalleryManagementView() {
     (c) =>
       !q ||
       c.title?.toLowerCase().includes(q) ||
-      c.subtitle?.toLowerCase().includes(q) ||
-      c.badge?.toLowerCase().includes(q)
+      c.subtitle?.toLowerCase().includes(q)
   );
   const filteredReviews = reviews.filter((r) => {
     const matchStatus = reviewStatusFilter === 'all' || r.status === reviewStatusFilter;
@@ -875,7 +870,6 @@ export default function GalleryManagementView() {
               <div key={camp._id} className={`camp-admin-card${!camp.isVisible ? ' is-hidden' : ''}`}>
                 <div className="camp-admin-cover">
                   <img src={camp.coverUrl} alt={camp.title} loading="lazy" />
-                  {camp.badge && <span className="camp-admin-badge">{camp.badge}</span>}
                 </div>
                 <div className="camp-admin-body">
                   <div className="camp-admin-head">
@@ -893,10 +887,12 @@ export default function GalleryManagementView() {
                   <div className="camp-admin-actions">
                     <button
                       type="button"
-                      className="btn btn-outline"
+                      className="g-icon-btn"
+                      title="Edit camp"
+                      aria-label={`Edit ${camp.title}`}
                       onClick={() => openEditCamp(camp)}
                     >
-                      ✏️ Edit Details &amp; Links
+                      ✏️
                     </button>
                     <button
                       type="button"
@@ -1276,27 +1272,15 @@ export default function GalleryManagementView() {
         title={editingCamp ? `Edit Camp: ${editingCamp.title}` : 'Add Camp & Adventure Card'}
       >
         <form onSubmit={handleSaveCamp} className="gallery-modal-form">
-          <div className="gallery-form-2col">
-            <div className="form-group">
-              <label className="form-label">Camp Title *</label>
-              <input
-                type="text"
-                className="form-input"
-                required
-                value={campForm.title}
-                onChange={(e) => setCampForm((p) => ({ ...p, title: e.target.value }))}
-              />
-            </div>
-            <div className="form-group">
-              <label className="form-label">Badge</label>
-              <input
-                type="text"
-                className="form-input"
-                placeholder="e.g. National Pride"
-                value={campForm.badge}
-                onChange={(e) => setCampForm((p) => ({ ...p, badge: e.target.value }))}
-              />
-            </div>
+          <div className="form-group">
+            <label className="form-label">Camp Title *</label>
+            <input
+              type="text"
+              className="form-input"
+              required
+              value={campForm.title}
+              onChange={(e) => setCampForm((p) => ({ ...p, title: e.target.value }))}
+            />
           </div>
           <div className="form-group">
             <label className="form-label">Subtitle / Location</label>

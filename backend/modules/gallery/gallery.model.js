@@ -17,7 +17,6 @@ const galleryCampSchema = new mongoose.Schema(
     slug: { type: String, required: true, unique: true, trim: true, lowercase: true },
     title: { type: String, required: true, trim: true, maxlength: 100 },
     subtitle: { type: String, default: '', trim: true, maxlength: 120 },
-    badge: { type: String, default: '', trim: true, maxlength: 40 },
     desc: { type: String, default: '', trim: true, maxlength: 1500 },
     coverR2Key: { type: String, default: null, trim: true },
     coverUrl: { type: String, required: true, trim: true },

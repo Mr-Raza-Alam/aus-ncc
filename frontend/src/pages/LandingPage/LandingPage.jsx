@@ -62,7 +62,6 @@ const POPULAR_CAMPS = [
     title: 'Republic Day Camp (RDC)',
     subtitle: 'Apex National Camp • New Delhi',
     desc: 'The pinnacle of NCC training held in New Delhi every January. Cadets compete for Prime Minister’s Rally, Kartavya Path March, and Youth Exchange Programme (YEP) selection.',
-    badge: 'National Pride',
     img: '/glimpses/ncc_pic2.jpeg',
     gallery: ['/glimpses/ncc_pic2.jpeg', '/glimpses/ncc_pic1.jpeg'],
     socialLinks: { instagram: '', twitter: '' },
@@ -72,7 +71,6 @@ const POPULAR_CAMPS = [
     title: 'Thal Sainik Camp (TSC)',
     subtitle: 'Tactical Army Training • New Delhi',
     desc: 'Rigorous competition in obstacle crossing, map reading, judging distance, firing (.22 Deliberate & Snap), and tent pitching representing the Directorate.',
-    badge: 'Combat Skills',
     img: '/glimpses/g9.jpeg',
     gallery: ['/glimpses/g9.jpeg', '/glimpses/g11.jpeg'],
     socialLinks: { instagram: '', twitter: '' },
@@ -82,7 +80,6 @@ const POPULAR_CAMPS = [
     title: 'Advance Leadership Camp (ALC)',
     subtitle: 'Personality & SSB Prep',
     desc: 'Fosters officer-like qualities (OLQs), public speaking, group discussions, and psychological testing tailored for Services Selection Board clearance.',
-    badge: 'Leadership',
     img: '/glimpses/g6.jpeg',
     gallery: ['/glimpses/g6.jpeg', '/glimpses/ncc_pic12.jpeg'],
     socialLinks: { instagram: '', twitter: '' },
@@ -92,7 +89,6 @@ const POPULAR_CAMPS = [
     title: 'IMA / OTA Attachment Camp',
     subtitle: 'Military Academy Immersion',
     desc: 'Live alongside gentleman cadets and regular Army regiments for 10-15 days to experience active operational routines, weaponry, and mess traditions.',
-    badge: 'Army Life',
     img: '/glimpses/ncc_pic10.jpeg',
     gallery: ['/glimpses/ncc_pic10.jpeg', '/glimpses/g10.jpeg'],
     socialLinks: { instagram: '', twitter: '' },
@@ -102,7 +98,6 @@ const POPULAR_CAMPS = [
     title: 'Paragliding & Para Jumping',
     subtitle: 'PTS Agra • Airborne Qualification',
     desc: 'Prestigious training at the Paratroopers Training School (PTS), Agra. Cadets complete 5 live parachute jumps to earn coveted Indian Army Para Wings.',
-    badge: 'Adventure High',
     img: '/glimpses/g12.jpeg',
     gallery: ['/glimpses/g12.jpeg', '/glimpses/g13.jpeg'],
     socialLinks: { instagram: '', twitter: '' },
@@ -112,7 +107,6 @@ const POPULAR_CAMPS = [
     title: 'Trekking & Mountaineering Camp',
     subtitle: 'Himalayan & River Expedition',
     desc: 'Expeditions across Himalayan terrains and basic/advanced mountaineering courses at premier institutes (HMI Darjeeling, NIM Uttarkashi).',
-    badge: 'Expedition',
     img: '/glimpses/ncc_pic4.jpeg',
     gallery: ['/glimpses/ncc_pic4.jpeg', '/glimpses/ncc_pic11.jpeg'],
     socialLinks: { instagram: '', twitter: '' },
@@ -865,14 +859,39 @@ export default function LandingPage() {
                 </div>
                 <div className="camp-modal-header-actions">
                   {activeCampModal.socialLinks?.instagram || activeCampModal.socialLinks?.twitter ? (
-                    <a
-                      href={activeCampModal.socialLinks.instagram || activeCampModal.socialLinks.twitter}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="camp-social-view-more-btn"
-                    >
-                      View More →
-                    </a>
+                    <div className="camp-social-icon-group">
+                      <span className="camp-social-icon-label">View More:</span>
+                      {activeCampModal.socialLinks.instagram && (
+                        <a
+                          href={activeCampModal.socialLinks.instagram}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="camp-social-icon-btn instagram"
+                          title="View on Instagram"
+                          aria-label="View on Instagram"
+                        >
+                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <rect x="2" y="2" width="20" height="20" rx="5" ry="5" />
+                            <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+                            <line x1="17.5" y1="6.5" x2="17.51" y2="6.5" />
+                          </svg>
+                        </a>
+                      )}
+                      {activeCampModal.socialLinks.twitter && (
+                        <a
+                          href={activeCampModal.socialLinks.twitter}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="camp-social-icon-btn twitter"
+                          title="View on X"
+                          aria-label="View on X"
+                        >
+                          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                            <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+                          </svg>
+                        </a>
+                      )}
+                    </div>
                   ) : (
                     <span className="camp-social-coming-soon">
                       View More (Coming Soon)

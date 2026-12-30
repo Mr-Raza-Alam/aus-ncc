@@ -91,7 +91,6 @@ async function getPublicShowcase() {
       id: c.slug || c._id,
       title: c.title,
       subtitle: c.subtitle,
-      badge: c.badge,
       desc: c.desc,
       img: c.coverUrl,
       gallery: (c.gallery || []).map((item) => item.fileUrl),
@@ -252,7 +251,6 @@ async function createCamp(payload) {
     slug,
     title: String(payload.title || '').trim(),
     subtitle: String(payload.subtitle || '').trim(),
-    badge: String(payload.badge || '').trim(),
     desc: String(payload.desc || '').trim(),
     coverR2Key: payload.coverR2Key || null,
     coverUrl,
@@ -274,7 +272,7 @@ async function updateCamp(id, payload) {
     throw err;
   }
 
-  ['title', 'subtitle', 'badge', 'desc'].forEach((field) => {
+  ['title', 'subtitle', 'desc'].forEach((field) => {
     if (payload[field] !== undefined) camp[field] = String(payload[field]).trim();
   });
 
@@ -287,9 +285,27 @@ async function updateCamp(id, payload) {
   }
 
   if (payload.coverR2Key && payload.coverR2Key !== camp.coverR2Key) {
-    await safeDeleteR2(camp.coverR2Key);
+    const oldCoverKey = camp.coverR2Key;
+    const oldCoverUrl = camp.coverUrl;
+    const nextCoverUrl = payload.coverUrl || getPublicUrl(payload.coverR2Key);
+
     camp.coverR2Key = payload.coverR2Key;
-    camp.coverUrl = payload.coverUrl || getPublicUrl(payload.coverR2Key);
+    camp.coverUrl = nextCoverUrl;
+
+    // Keep popup gallery synced when the old cover photo is also listed inside gallery[]
+    for (const g of camp.gallery || []) {
+      if ((oldCoverKey && g.r2Key === oldCoverKey) || (oldCoverUrl && g.fileUrl === oldCoverUrl)) {
+        g.r2Key = payload.coverR2Key;
+        g.fileUrl = nextCoverUrl;
+      }
+    }
+
+    const oldStillUsedInGallery = (camp.gallery || []).some(
+      (g) => (oldCoverKey && g.r2Key === oldCoverKey) || (oldCoverUrl && g.fileUrl === oldCoverUrl)
+    );
+    if (oldCoverKey && !oldStillUsedInGallery) {
+      await safeDeleteR2(oldCoverKey);
+    }
   }
 
   if (Array.isArray(payload.addGalleryImages) && payload.addGalleryImages.length > 0) {
@@ -305,8 +321,16 @@ async function updateCamp(id, payload) {
     const target = payload.removeGalleryKeyOrUrl;
     const match = camp.gallery.find((g) => g.r2Key === target || g.fileUrl === target);
     if (match) {
-      await safeDeleteR2(match.r2Key);
       camp.gallery = camp.gallery.filter((g) => g !== match);
+      const stillUsedByCover =
+        (match.r2Key && match.r2Key === camp.coverR2Key) ||
+        (match.fileUrl && match.fileUrl === camp.coverUrl);
+      const stillUsedInGallery = (camp.gallery || []).some(
+        (g) => match.r2Key && g.r2Key === match.r2Key
+      );
+      if (match.r2Key && !stillUsedByCover && !stillUsedInGallery) {
+        await safeDeleteR2(match.r2Key);
+      }
     }
   }
 
