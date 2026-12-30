@@ -1222,3 +1222,244 @@ ul.ch-clean-list li::marker {
   border-color: #eab308;
   color: #854d0e;
 }
+
+/* ── Force Guide Button, Side Popover & Full-Screen Viewer ── */
+.ch-force-wrap {
+  position: relative;
+  width: 100%;
+}
+
+.ch-force-btn.active {
+  background: #eef2ff;
+  border-color: #1a237e;
+}
+
+.ch-fg-mobile-backdrop {
+  display: none;
+}
+
+.ch-fg-popover {
+  position: absolute;
+  left: calc(100% + 14px);
+  bottom: -6px;
+  width: 320px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+  box-shadow: 0 18px 40px rgba(15, 23, 42, 0.22);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  z-index: 1200;
+  text-align: left;
+}
+
+.ch-fg-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.ch-fg-head strong {
+  font-size: 0.96rem;
+  color: #1a237e;
+}
+
+.ch-fg-close {
+  border: none;
+  background: #f1f5f9;
+  color: #334155;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 0.82rem;
+}
+
+.ch-fg-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  background: #f1f5f9;
+  padding: 3px;
+  border-radius: 8px;
+}
+
+.ch-fg-tab {
+  border: none;
+  background: transparent;
+  color: #475569;
+  font-size: 0.8rem;
+  font-weight: 700;
+  padding: 6px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.ch-fg-tab.active {
+  background: #1a237e;
+  color: #ffffff;
+}
+
+.ch-fg-loading {
+  padding: 16px 8px;
+  text-align: center;
+  font-size: 0.82rem;
+  color: #64748b;
+}
+
+.ch-fg-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ch-fg-doc-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.ch-fg-doc-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 9px 10px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #eef2ff;
+  color: #1a237e;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.15s ease;
+}
+
+.ch-fg-doc-btn:hover:not(:disabled) {
+  border-color: #1a237e;
+  background: #e0e7ff;
+}
+
+.ch-fg-doc-btn.empty {
+  background: #f8fafc;
+  border-style: dashed;
+  color: #94a3b8;
+  cursor: default;
+}
+
+.ch-fg-doc-title {
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.ch-fg-doc-meta {
+  font-size: 0.7rem;
+  font-weight: 600;
+  opacity: 0.85;
+}
+
+.ch-fg-section-label {
+  font-size: 0.7rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: #64748b;
+  margin-top: 2px;
+}
+
+.ch-fg-leader-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+
+.ch-fg-leader-list div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 0.76rem;
+}
+
+.ch-fg-leader-list span {
+  color: #64748b;
+  flex-shrink: 0;
+}
+
+.ch-fg-leader-list strong {
+  color: #0f172a;
+  font-weight: 600;
+  text-align: right;
+  word-break: break-word;
+}
+
+.ch-fg-viewer-card {
+  max-width: 780px;
+  width: 100%;
+}
+
+.ch-fg-viewer-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.ch-fg-viewer-frame {
+  width: 100%;
+  height: 68vh;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+}
+
+.ch-fg-viewer-img {
+  max-width: 100%;
+  max-height: 70vh;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  object-fit: contain;
+}
+
+.ch-fg-open-link {
+  display: inline-block;
+  padding: 8px 16px;
+  border-radius: 8px;
+  border: 1px solid #1a237e;
+  color: #1a237e;
+  text-decoration: none;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.ch-fg-open-link:hover {
+  background: #eef2ff;
+}
+
+@media (max-width: 900px) {
+  .ch-fg-mobile-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.45);
+    z-index: 2030;
+  }
+
+  .ch-fg-popover {
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    bottom: auto;
+    transform: translate(-50%, -50%);
+    width: min(92vw, 360px);
+    max-height: 82vh;
+    overflow-y: auto;
+    z-index: 2040;
+  }
+}

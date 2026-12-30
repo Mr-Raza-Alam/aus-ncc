@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useAuth } from '../../../shared/auth/AuthContext';
 import api from '../../../shared/api/axios';
 import { eventsApi } from '../../events/services/eventsApi';
@@ -81,6 +81,30 @@ export default function CadetHomeDashboardView({ onTabChange = () => {} }) {
 
   const [songOpen, setSongOpen] = useState(false);
   const [notebookOpen, setNotebookOpen] = useState(false);
+  const [forceOpen, setForceOpen] = useState(false);
+  const [forceTab, setForceTab] = useState('ncc'); // 'ncc' | 'army'
+  const [forceData, setForceData] = useState(null);
+  const [forceLoading, setForceLoading] = useState(false);
+  const [forcePreview, setForcePreview] = useState(null);
+  const forceWrapRef = useRef(null);
+
+  useEffect(() => {
+    if (!forceOpen) return undefined;
+    const handleOutside = (e) => {
+      if (forceWrapRef.current && !forceWrapRef.current.contains(e.target)) {
+        setForceOpen(false);
+      }
+    };
+    const handleKey = (e) => {
+      if (e.key === 'Escape') setForceOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [forceOpen]);
   const [notes, setNotes] = useState([]);
   const [notesLoading, setNotesLoading] = useState(false);
   const [noteForm, setNoteForm] = useState(() => ({
@@ -466,6 +490,152 @@ export default function CadetHomeDashboardView({ onTabChange = () => {} }) {
                 <span className="ch-song-btn-sub">Reflection Diary</span>
               </button>
             )}
+
+            <div className="ch-force-wrap" ref={forceWrapRef}>
+              <button
+                type="button"
+                className={`ch-song-btn ch-force-btn${forceOpen ? ' active' : ''}`}
+                aria-expanded={forceOpen}
+                onClick={async () => {
+                  const next = !forceOpen;
+                  setForceOpen(next);
+                  if (next && !forceData && !forceLoading) {
+                    setForceLoading(true);
+                    try {
+                      const data = await galleryApi.getForceGuide();
+                      setForceData(data);
+                    } catch {
+                      setForceData({ assets: [], leadership: { shared: {}, unit: {}, unitCode: user?.unit || '3AB' } });
+                    } finally {
+                      setForceLoading(false);
+                    }
+                  }
+                }}
+                title="View NCC & Army structure, ranks, and current leadership"
+              >
+                <span>Force Guide</span>
+                <span className="ch-song-btn-sub">NCC &amp; Army</span>
+              </button>
+
+              {forceOpen && (() => {
+                const assetMap = new Map((forceData?.assets || []).map((a) => [a.slotKey, a]));
+                const shared = forceData?.leadership?.shared || {};
+                const unitStaff = forceData?.leadership?.unit || {};
+                const unitCode = forceData?.leadership?.unitCode || user?.unit || '3AB';
+                const is62AB = unitCode === '62AB';
+
+                const renderDocBtn = (slotKey, label) => {
+                  const item = assetMap.get(slotKey);
+                  return (
+                    <button
+                      type="button"
+                      key={slotKey}
+                      className={`ch-fg-doc-btn${item ? '' : ' empty'}`}
+                      disabled={!item}
+                      onClick={() => {
+                        if (!item) return;
+                        setForceOpen(false);
+                        setForcePreview({ ...item, label });
+                      }}
+                    >
+                      <span className="ch-fg-doc-title">{label}</span>
+                      <span className="ch-fg-doc-meta">
+                        {item ? (item.fileType === 'pdf' ? 'View PDF →' : 'View Poster →') : 'Pending upload'}
+                      </span>
+                    </button>
+                  );
+                };
+
+                return (
+                  <>
+                    <div
+                      className="ch-fg-mobile-backdrop"
+                      onClick={() => setForceOpen(false)}
+                      aria-hidden="true"
+                    />
+                    <div className="ch-fg-popover" role="dialog" aria-label="Force Guide">
+                      <div className="ch-fg-head">
+                        <strong>Force Guide</strong>
+                        <button
+                          type="button"
+                          className="ch-fg-close"
+                          aria-label="Close Force Guide"
+                          onClick={() => setForceOpen(false)}
+                        >
+                          ✕
+                        </button>
+                      </div>
+
+                      <div className="ch-fg-tabs" role="tablist">
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={forceTab === 'ncc'}
+                          className={`ch-fg-tab${forceTab === 'ncc' ? ' active' : ''}`}
+                          onClick={() => setForceTab('ncc')}
+                        >
+                          NCC
+                        </button>
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={forceTab === 'army'}
+                          className={`ch-fg-tab${forceTab === 'army' ? ' active' : ''}`}
+                          onClick={() => setForceTab('army')}
+                        >
+                          Army
+                        </button>
+                      </div>
+
+                      {forceLoading ? (
+                        <div className="ch-fg-loading">Loading Force Guide…</div>
+                      ) : forceTab === 'ncc' ? (
+                        <div className="ch-fg-body">
+                          <div className="ch-fg-doc-row">
+                            {renderDocBtn('ncc_structure', 'Structure')}
+                            {renderDocBtn('ncc_ranks', 'Ranks')}
+                          </div>
+
+                          <div className="ch-fg-section-label">Chain of Command</div>
+                          <div className="ch-fg-leader-list">
+                            <div><span>DG NCC</span><strong>{shared.dgNcc || '—'}</strong></div>
+                            <div><span>ADG (NER)</span><strong>{shared.adgNer || '—'}</strong></div>
+                            <div><span>Group Cdr.</span><strong>{shared.groupCommander || '—'}</strong></div>
+                          </div>
+
+                          <div className="ch-fg-section-label">
+                            {is62AB ? '62 Assam Bn HQ' : '3 Assam Bn HQ'}
+                          </div>
+                          <div className="ch-fg-leader-list">
+                            <div><span>CO</span><strong>{unitStaff.co || '—'}</strong></div>
+                            <div><span>AO</span><strong>{unitStaff.ao || '—'}</strong></div>
+                            <div><span>SM</span><strong>{unitStaff.sm || '—'}</strong></div>
+                            {!is62AB && (
+                              <div><span>Trg. JCO</span><strong>{unitStaff.trgJco || '—'}</strong></div>
+                            )}
+                            <div><span>Trg. GCI</span><strong>{unitStaff.trgGci || '—'}</strong></div>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="ch-fg-body">
+                          <div className="ch-fg-doc-row">
+                            {renderDocBtn('army_structure', 'Structure')}
+                            {renderDocBtn('army_ranks', 'Ranks')}
+                          </div>
+
+                          <div className="ch-fg-section-label">Top Leadership</div>
+                          <div className="ch-fg-leader-list">
+                            <div><span>Defence Minister</span><strong>{shared.defenceMinister || '—'}</strong></div>
+                            <div><span>CDS</span><strong>{shared.cds || '—'}</strong></div>
+                            <div><span>COAS</span><strong>{shared.coas || '—'}</strong></div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </>
+                );
+              })()}
+            </div>
 
             <button
               type="button"
@@ -1051,6 +1221,65 @@ export default function CadetHomeDashboardView({ onTabChange = () => {} }) {
               </button>
             </div>
           </form>
+        </div>
+      )}
+      {forcePreview && (
+        <div className="ch-modal-backdrop" onClick={() => setForcePreview(null)}>
+          <div
+            className="ch-modal-card ch-fg-viewer-card"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-label={forcePreview.label}
+          >
+            <div className="ch-modal-head">
+              <div>
+                <h3>{forcePreview.label}</h3>
+                <p>{forcePreview.fileType === 'pdf' ? 'Official PDF document' : 'Official reference poster'}</p>
+              </div>
+              <button
+                type="button"
+                className="ch-modal-close"
+                onClick={() => setForcePreview(null)}
+              >
+                ✕
+              </button>
+            </div>
+
+            {forcePreview.fileType === 'pdf' ? (
+              <div className="ch-fg-viewer-body">
+                <iframe
+                  src={forcePreview.fileUrl}
+                  title={forcePreview.label}
+                  className="ch-fg-viewer-frame"
+                />
+                <a
+                  href={forcePreview.fileUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="ch-fg-open-link"
+                >
+                  Open Full PDF →
+                </a>
+              </div>
+            ) : (
+              <div className="ch-fg-viewer-body">
+                <img
+                  src={forcePreview.fileUrl}
+                  alt={forcePreview.label}
+                  className="ch-fg-viewer-img"
+                />
+                <a
+                  href={forcePreview.fileUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="ch-fg-open-link"
+                >
+                  Open Full Image →
+                </a>
+              </div>
+            )}
+          </div>
         </div>
       )}
     </div>
