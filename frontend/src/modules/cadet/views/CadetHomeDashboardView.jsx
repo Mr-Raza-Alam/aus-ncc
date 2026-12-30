@@ -8,13 +8,7 @@ import { compressImage, COMPRESSION_PROFILES } from '../../../shared/utils/media
 import { formatDateIST, getTodayISTIso } from '../../../shared/utils/dateTime';
 import './CadetHomeDashboardView.css';
 
-const CADET_QUOTES = [
-  'Daily discipline shapes true character.',
-  'Punctuality is the first lesson of leadership.',
-  'Character, turnout, and teamwork define an NCC cadet.',
-  'Be ready, be respectful, and give your best on every parade.',
-  'Small disciplined habits build extraordinary leaders.',
-];
+const CADET_QUOTE = 'Character, punctuality, and teamwork define an NCC cadet.';
 
 const CARDINAL_PRINCIPLES = [
   'Obey with a smile.',
@@ -137,10 +131,7 @@ export default function CadetHomeDashboardView({ onTabChange = () => {} }) {
     latestNotices: [],
   });
 
-  const dailyQuote = useMemo(() => {
-    const dayIdx = Math.floor(Date.now() / (24 * 60 * 60 * 1000)) % CADET_QUOTES.length;
-    return CADET_QUOTES[dayIdx];
-  }, []);
+  const dailyQuote = CADET_QUOTE;
 
   const loadSnapshot = useCallback(async () => {
     const [attMeRes, activeParadeRes, testsRes, campsRes, eventsRes, myRevRes] = await Promise.allSettled([
@@ -596,16 +587,14 @@ export default function CadetHomeDashboardView({ onTabChange = () => {} }) {
                             {renderDocBtn('ncc_ranks', 'Ranks')}
                           </div>
 
-                          <div className="ch-fg-section-label">Chain of Command</div>
+                          <div className="ch-fg-section-label">NCC Leader</div>
                           <div className="ch-fg-leader-list">
                             <div><span>DG NCC</span><strong>{shared.dgNcc || '—'}</strong></div>
                             <div><span>ADG (NER)</span><strong>{shared.adgNer || '—'}</strong></div>
                             <div><span>Group Cdr.</span><strong>{shared.groupCommander || '—'}</strong></div>
                           </div>
 
-                          <div className="ch-fg-section-label">
-                            {is62AB ? '62 Assam Bn HQ' : '3 Assam Bn HQ'}
-                          </div>
+                          <div className="ch-fg-section-label">Unit Staff</div>
                           <div className="ch-fg-leader-list">
                             <div><span>CO</span><strong>{unitStaff.co || '—'}</strong></div>
                             <div><span>AO</span><strong>{unitStaff.ao || '—'}</strong></div>
@@ -623,7 +612,7 @@ export default function CadetHomeDashboardView({ onTabChange = () => {} }) {
                             {renderDocBtn('army_ranks', 'Ranks')}
                           </div>
 
-                          <div className="ch-fg-section-label">Top Leadership</div>
+                          <div className="ch-fg-section-label">Top Leaders</div>
                           <div className="ch-fg-leader-list">
                             <div><span>Defence Minister</span><strong>{shared.defenceMinister || '—'}</strong></div>
                             <div><span>CDS</span><strong>{shared.cds || '—'}</strong></div>
