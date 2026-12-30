@@ -69,6 +69,21 @@ async function safeDeleteR2(r2Key) {
   }
 }
 
+async function isR2KeyReferenced(r2Key, { excludeGlimpseId = null, excludeCampId = null } = {}) {
+  if (!r2Key) return false;
+  const glimpseQuery = { r2Key };
+  if (excludeGlimpseId) glimpseQuery._id = { $ne: excludeGlimpseId };
+
+  const campQuery = { $or: [{ coverR2Key: r2Key }, { 'gallery.r2Key': r2Key }] };
+  if (excludeCampId) campQuery._id = { $ne: excludeCampId };
+
+  const [inGlimpses, inCamps] = await Promise.all([
+    GalleryGlimpse.exists(glimpseQuery),
+    GalleryCamp.exists(campQuery),
+  ]);
+  return Boolean(inGlimpses || inCamps);
+}
+
 // ── Public Showcase (Landing Page — No Auth Required) ───────────────────────
 async function getPublicShowcase() {
   const [glimpses, camps, reviews, refreshmentItems] = await Promise.all([
@@ -182,14 +197,18 @@ async function updateGlimpse(id, payload) {
   if (payload.isVisible !== undefined) item.isVisible = Boolean(payload.isVisible);
   if (payload.order !== undefined) item.order = Number(payload.order);
 
-  // Replace image in R2 — delete old file first
+  // Replace image in R2 — update DB first, then delete old file only if unreferenced elsewhere
+  let oldR2KeyToDelete = null;
   if (payload.r2Key && payload.r2Key !== item.r2Key) {
-    await safeDeleteR2(item.r2Key);
+    oldR2KeyToDelete = item.r2Key;
     item.r2Key = payload.r2Key;
     item.fileUrl = payload.fileUrl || getPublicUrl(payload.r2Key);
   }
 
   await item.save();
+  if (oldR2KeyToDelete && !(await isR2KeyReferenced(oldR2KeyToDelete))) {
+    await safeDeleteR2(oldR2KeyToDelete);
+  }
   return item;
 }
 
@@ -223,8 +242,11 @@ async function deleteGlimpse(id) {
     throw err;
   }
 
-  await safeDeleteR2(item.r2Key);
+  const oldKey = item.r2Key;
   await GalleryGlimpse.findByIdAndDelete(id);
+  if (oldKey && !(await isR2KeyReferenced(oldKey))) {
+    await safeDeleteR2(oldKey);
+  }
   return { success: true, message: 'Glimpse photo deleted.' };
 }
 
@@ -284,6 +306,8 @@ async function updateCamp(id, payload) {
     };
   }
 
+  const keysPendingDelete = new Set();
+
   if (payload.coverR2Key && payload.coverR2Key !== camp.coverR2Key) {
     const oldCoverKey = camp.coverR2Key;
     const oldCoverUrl = camp.coverUrl;
@@ -293,18 +317,20 @@ async function updateCamp(id, payload) {
     camp.coverUrl = nextCoverUrl;
 
     // Keep popup gallery synced when the old cover photo is also listed inside gallery[]
+    let galleryTouched = false;
     for (const g of camp.gallery || []) {
       if ((oldCoverKey && g.r2Key === oldCoverKey) || (oldCoverUrl && g.fileUrl === oldCoverUrl)) {
         g.r2Key = payload.coverR2Key;
         g.fileUrl = nextCoverUrl;
+        galleryTouched = true;
       }
     }
+    if (galleryTouched) {
+      camp.markModified('gallery');
+    }
 
-    const oldStillUsedInGallery = (camp.gallery || []).some(
-      (g) => (oldCoverKey && g.r2Key === oldCoverKey) || (oldCoverUrl && g.fileUrl === oldCoverUrl)
-    );
-    if (oldCoverKey && !oldStillUsedInGallery) {
-      await safeDeleteR2(oldCoverKey);
+    if (oldCoverKey) {
+      keysPendingDelete.add(oldCoverKey);
     }
   }
 
@@ -322,19 +348,18 @@ async function updateCamp(id, payload) {
     const match = camp.gallery.find((g) => g.r2Key === target || g.fileUrl === target);
     if (match) {
       camp.gallery = camp.gallery.filter((g) => g !== match);
-      const stillUsedByCover =
-        (match.r2Key && match.r2Key === camp.coverR2Key) ||
-        (match.fileUrl && match.fileUrl === camp.coverUrl);
-      const stillUsedInGallery = (camp.gallery || []).some(
-        (g) => match.r2Key && g.r2Key === match.r2Key
-      );
-      if (match.r2Key && !stillUsedByCover && !stillUsedInGallery) {
-        await safeDeleteR2(match.r2Key);
+      if (match.r2Key) {
+        keysPendingDelete.add(match.r2Key);
       }
     }
   }
 
   await camp.save();
+  for (const key of keysPendingDelete) {
+    if (!(await isR2KeyReferenced(key))) {
+      await safeDeleteR2(key);
+    }
+  }
   return camp;
 }
 
@@ -346,14 +371,18 @@ async function deleteCamp(id) {
     throw err;
   }
 
-  await safeDeleteR2(camp.coverR2Key);
+  const keysToCheck = new Set();
+  if (camp.coverR2Key) keysToCheck.add(camp.coverR2Key);
   for (const g of camp.gallery || []) {
-    if (g.r2Key && g.r2Key !== camp.coverR2Key) {
-      await safeDeleteR2(g.r2Key);
-    }
+    if (g.r2Key) keysToCheck.add(g.r2Key);
   }
 
   await GalleryCamp.findByIdAndDelete(id);
+  for (const key of keysToCheck) {
+    if (!(await isR2KeyReferenced(key))) {
+      await safeDeleteR2(key);
+    }
+  }
   return { success: true, message: 'Camp card deleted.' };
 }
 

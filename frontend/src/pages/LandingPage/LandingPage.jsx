@@ -272,7 +272,7 @@ export default function LandingPage() {
       .then((data) => {
         if (cancelled || !data) return;
         if (Array.isArray(data.glimpses) && data.glimpses.length > 0) setLiveGlimpses(data.glimpses);
-        if (Array.isArray(data.camps) && data.camps.length > 0) setLiveCamps(data.camps);
+        if (Array.isArray(data.camps)) setLiveCamps(data.camps);
         if (Array.isArray(data.reviews) && data.reviews.length > 0) setLiveReviews(data.reviews);
         if (Array.isArray(data.refreshment) && data.refreshment.length > 0) {
           const map = {};
@@ -788,7 +788,11 @@ export default function LandingPage() {
             </button>
 
             <div className="camps-horizontal-track" ref={campsTrackRef}>
-              {liveCamps.map((camp, idx) => (
+              {liveCamps.length === 0 ? (
+                <p style={{ color: '#64748b', fontSize: '0.92rem', padding: '24px 0', margin: '0 auto' }}>
+                  No camps published right now.
+                </p>
+              ) : liveCamps.map((camp, idx) => (
                 <div
                   key={camp.id}
                   className="camp-showcase-card clickable-camp-card camp-carousel-card"

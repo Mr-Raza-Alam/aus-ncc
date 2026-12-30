@@ -137,6 +137,17 @@ export default function GalleryManagementView() {
     coverFile: null,
   });
   const [savingCamp, setSavingCamp] = useState(false);
+  const [coverPreviewUrl, setCoverPreviewUrl] = useState('');
+
+  useEffect(() => {
+    if (!campForm.coverFile) {
+      setCoverPreviewUrl('');
+      return undefined;
+    }
+    const url = URL.createObjectURL(campForm.coverFile);
+    setCoverPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [campForm.coverFile]);
 
   // Tab 3: Add Review modal
   const [showAddReview, setShowAddReview] = useState(false);
@@ -355,21 +366,40 @@ export default function GalleryManagementView() {
     }
   };
 
+  const handleReplaceCampCoverImmediate = async (camp, file) => {
+    if (!camp || !file) return;
+    setUploading(true);
+    try {
+      const uploaded = await compressAndUploadImage(file, 'camps', camp.slug || camp.title);
+      const res = await galleryApi.updateCamp(camp._id, {
+        coverR2Key: uploaded.r2Key,
+        coverUrl: uploaded.fileUrl,
+      });
+      if (res?.data) {
+        setEditingCamp(res.data);
+      }
+      await loadAll();
+      showNotice('success', 'Camp cover photo updated!');
+    } catch (err) {
+      showNotice('error', err.response?.data?.message || err.message);
+    } finally {
+      setUploading(false);
+    }
+  };
+
   const handleAddExtraCampPhoto = async (camp, file) => {
     if (!file) return;
     setUploading(true);
     try {
       const uploaded = await compressAndUploadImage(file, 'camps', camp.slug);
-      await galleryApi.updateCamp(camp._id, {
+      const res = await galleryApi.updateCamp(camp._id, {
         addGalleryImages: [uploaded],
       });
+      if (res?.data) {
+        setEditingCamp(res.data);
+      }
+      await loadAll();
       showNotice('success', 'Gallery photo added to camp popup.');
-      loadAll();
-      setEditingCamp((prev) =>
-        prev && prev._id === camp._id
-          ? { ...prev, gallery: [...(prev.gallery || []), uploaded] }
-          : prev
-      );
     } catch (err) {
       showNotice('error', err.response?.data?.message || err.message);
     } finally {
@@ -378,14 +408,19 @@ export default function GalleryManagementView() {
   };
 
   const handleRemoveExtraCampPhoto = async (camp, img) => {
+    setUploading(true);
     try {
       const keyOrUrl = img.r2Key || img.fileUrl;
       const res = await galleryApi.updateCamp(camp._id, { removeGalleryKeyOrUrl: keyOrUrl });
-      setEditingCamp(res.data);
-      loadAll();
+      if (res?.data) {
+        setEditingCamp(res.data);
+      }
+      await loadAll();
       showNotice('success', 'Photo removed from camp gallery.');
     } catch (err) {
       showNotice('error', err.response?.data?.message || err.message);
+    } finally {
+      setUploading(false);
     }
   };
 
@@ -1329,27 +1364,88 @@ export default function GalleryManagementView() {
               />
             </div>
           </div>
-          <div className="form-group">
-            <label className="form-label">
-              {editingCamp ? 'Replace Cover Photo (optional)' : 'Cover Photo *'}
-            </label>
-            <input
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              onChange={(e) => setCampForm((p) => ({ ...p, coverFile: e.target.files?.[0] || null }))}
-            />
+          <div className="camp-extra-gallery">
+            <div className="camp-extra-head">
+              <span className="form-label" style={{ margin: 0 }}>
+                {editingCamp ? 'Card Cover Photo' : 'Card Cover Photo *'}
+              </span>
+              <label
+                className="btn btn-outline"
+                style={{
+                  fontSize: '0.75rem',
+                  padding: '4px 10px',
+                  cursor: uploading || savingCamp ? 'not-allowed' : 'pointer',
+                  opacity: uploading || savingCamp ? 0.6 : 1,
+                }}
+              >
+                {uploading && editingCamp
+                  ? 'Uploading…'
+                  : editingCamp
+                  ? 'Replace Cover'
+                  : coverPreviewUrl
+                  ? 'Change Cover'
+                  : 'Choose Cover'}
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  style={{ display: 'none' }}
+                  disabled={uploading || savingCamp}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = '';
+                    if (!f) return;
+                    if (editingCamp) {
+                      handleReplaceCampCoverImmediate(editingCamp, f);
+                    } else {
+                      setCampForm((p) => ({ ...p, coverFile: f }));
+                    }
+                  }}
+                />
+              </label>
+            </div>
+            <div className="camp-cover-row">
+              {editingCamp ? (
+                editingCamp.coverUrl ? (
+                  <div className="camp-cover-thumb">
+                    <img src={editingCamp.coverUrl} alt={editingCamp.title || 'Camp cover'} />
+                  </div>
+                ) : (
+                  <span style={{ fontSize: '0.78rem', color: '#64748b' }}>No cover photo uploaded.</span>
+                )
+              ) : coverPreviewUrl ? (
+                <div className="camp-cover-thumb">
+                  <img src={coverPreviewUrl} alt="Selected camp cover preview" />
+                </div>
+              ) : (
+                <span style={{ fontSize: '0.78rem', color: '#64748b' }}>No cover selected yet.</span>
+              )}
+              <span style={{ fontSize: '0.76rem', color: '#64748b', lineHeight: 1.35 }}>
+                {editingCamp
+                  ? 'Updates immediately on the camp card & synced popup slot.'
+                  : 'Uploaded when you click Save Camp Card.'}
+              </span>
+            </div>
           </div>
 
           {editingCamp && (
             <div className="camp-extra-gallery">
               <div className="camp-extra-head">
                 <span className="form-label" style={{ margin: 0 }}>Popup Gallery Photos ({editingCamp.gallery?.length || 0})</span>
-                <label className="btn btn-outline" style={{ fontSize: '0.75rem', padding: '4px 10px', cursor: 'pointer' }}>
-                  + Add Photo
+                <label
+                  className="btn btn-outline"
+                  style={{
+                    fontSize: '0.75rem',
+                    padding: '4px 10px',
+                    cursor: uploading || savingCamp ? 'not-allowed' : 'pointer',
+                    opacity: uploading || savingCamp ? 0.6 : 1,
+                  }}
+                >
+                  {uploading ? 'Busy…' : '+ Add Photo'}
                   <input
                     type="file"
                     accept="image/jpeg,image/png,image/webp"
                     style={{ display: 'none' }}
+                    disabled={uploading || savingCamp}
                     onChange={(e) => {
                       const f = e.target.files?.[0];
                       e.target.value = '';
@@ -1360,11 +1456,12 @@ export default function GalleryManagementView() {
               </div>
               <div className="camp-extra-strip">
                 {(editingCamp.gallery || []).map((g, i) => (
-                  <div key={i} className="camp-extra-thumb">
+                  <div key={g.r2Key || g.fileUrl || i} className="camp-extra-thumb">
                     <img src={g.fileUrl} alt={`Camp ${i + 1}`} />
                     <button
                       type="button"
                       title="Remove photo"
+                      disabled={uploading || savingCamp}
                       onClick={() => handleRemoveExtraCampPhoto(editingCamp, g)}
                     >
                       ✕
@@ -1376,7 +1473,7 @@ export default function GalleryManagementView() {
           )}
 
           <div className="gallery-modal-footer">
-            <button type="button" className="btn btn-outline" onClick={() => setShowCampModal(false)}>Cancel</button>
+            <button type="button" className="btn btn-outline" disabled={savingCamp || uploading} onClick={() => setShowCampModal(false)}>Cancel</button>
             <button type="submit" className="btn btn-primary" disabled={savingCamp || uploading}>
               {savingCamp ? 'Saving…' : 'Save Camp Card'}
             </button>
