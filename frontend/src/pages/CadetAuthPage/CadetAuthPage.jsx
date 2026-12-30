@@ -1,10 +1,23 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../shared/auth/AuthContext';
 import { goBackOrFallback } from '../../shared/utils/navigation';
 import FormInput from '../../components/FormInput/FormInput';
 import InstitutionalTopbar from '../../components/Navbar/InstitutionalTopbar';
 import './CadetAuthPage.css';
+
+const STRONG_PASSWORD_REGEX =
+  /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@_#$!%*&-])[A-Za-z\d@_#$!%*&-]{8,}$/;
+const PASSWORD_RULE_MESSAGE =
+  'Password must be at least 8 characters and include uppercase, lowercase, a number, and a symbol (@ _ # $ ! % * & -).';
+const OTP_VALIDITY_SECONDS = 5 * 60;
+
+function formatCountdown(sec) {
+  const safe = Math.max(0, sec);
+  const mins = Math.floor(safe / 60);
+  const rem = safe % 60;
+  return `${mins}:${String(rem).padStart(2, '0')}`;
+}
 
 export default function CadetAuthPage() {
   const [authMode, setAuthMode] = useState('register'); // 'register' or 'login'
@@ -14,6 +27,9 @@ export default function CadetAuthPage() {
   const [otp, setOtp] = useState('');
   const [otpInfo, setOtpInfo] = useState('');
   const [resendTimer, setResendTimer] = useState(0);
+  const [otpExpirySec, setOtpExpirySec] = useState(0);
+  const [showRule, setShowRule] = useState(false);
+  const ruleWrapRef = useRef(null);
 
   // Registration form fields
   const [regimentalNo, setRegimentalNo] = useState('');
@@ -73,6 +89,30 @@ export default function CadetAuthPage() {
     return () => clearTimeout(t);
   }, [resendTimer]);
 
+  useEffect(() => {
+    if (!otpStep || otpExpirySec <= 0) return undefined;
+    const t = setTimeout(() => setOtpExpirySec((prev) => prev - 1), 1000);
+    return () => clearTimeout(t);
+  }, [otpStep, otpExpirySec]);
+
+  useEffect(() => {
+    if (!showRule) return undefined;
+    const handleOutside = (e) => {
+      if (ruleWrapRef.current && !ruleWrapRef.current.contains(e.target)) {
+        setShowRule(false);
+      }
+    };
+    const handleKey = (e) => {
+      if (e.key === 'Escape') setShowRule(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [showRule]);
+
   const unitDisplayName = preferredUnit === '62AB' ? '62 Assam Bn NCC' : '3 Assam Bn NCC';
 
   const handleSendOtp = async (e) => {
@@ -90,8 +130,9 @@ export default function CadetAuthPage() {
       return;
     }
 
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters.');
+    if (!STRONG_PASSWORD_REGEX.test(password)) {
+      setError(PASSWORD_RULE_MESSAGE);
+      setShowRule(true);
       return;
     }
 
@@ -107,6 +148,7 @@ export default function CadetAuthPage() {
       setOtp('');
       setOtpInfo(res.message || `4-digit OTP sent to ${email.trim()}.`);
       setResendTimer(60);
+      setOtpExpirySec(OTP_VALIDITY_SECONDS);
     } catch (err) {
       setError(err.response?.data?.message || err.message || 'Could not send verification OTP.');
     } finally {
@@ -309,19 +351,58 @@ export default function CadetAuthPage() {
                 />
 
                 <div className="cadet-form-grid-2">
-                  <FormInput
-                    label="Password *"
-                    name="password"
-                    type="password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Create password"
-                    required
-                    disabled={loading}
-                  />
+                  <div className="form-group cadet-pw-group" ref={ruleWrapRef}>
+                    <div className="cadet-pw-label-row">
+                      <label htmlFor="field-password" className="form-label" style={{ marginBottom: 0 }}>
+                        Create Password<span className="required">*</span>
+                      </label>
+                      <button
+                        type="button"
+                        className="cadet-pw-rule-btn"
+                        aria-expanded={showRule}
+                        onClick={() => setShowRule((prev) => !prev)}
+                      >
+                        Rule
+                      </button>
+                    </div>
+                    <input
+                      id="field-password"
+                      name="password"
+                      type="password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="e.g. Ncc@2026"
+                      className="form-control"
+                      required
+                      disabled={loading}
+                    />
+                    {showRule && (
+                      <div className="cadet-pw-rule-popover" role="dialog" aria-label="Password rules">
+                        <div className="cadet-pw-rule-head">
+                          <strong>Password Rules</strong>
+                          <button
+                            type="button"
+                            aria-label="Close password rules"
+                            onClick={() => setShowRule(false)}
+                          >
+                            ×
+                          </button>
+                        </div>
+                        <ul>
+                          <li className={password.length >= 8 ? 'ok' : ''}>Minimum 8 characters</li>
+                          <li className={/[A-Z]/.test(password) ? 'ok' : ''}>1 uppercase letter (A–Z)</li>
+                          <li className={/[a-z]/.test(password) ? 'ok' : ''}>1 lowercase letter (a–z)</li>
+                          <li className={/\d/.test(password) ? 'ok' : ''}>1 number (0–9)</li>
+                          <li className={/[@_#$!%*&-]/.test(password) ? 'ok' : ''}>1 symbol (@ _ # $ ! % * &amp; -)</li>
+                          <li className={password && !/[^A-Za-z\d@_#$!%*&-]/.test(password) ? 'ok' : ''}>No spaces or other symbols</li>
+                        </ul>
+                        <div className="cadet-pw-rule-ex">Example: <code>Ncc@2026</code></div>
+                      </div>
+                    )}
+                  </div>
 
                   <FormInput
-                    label="Confirm Password *"
+                    label="Confirm Password"
                     name="confirmPassword"
                     type="password"
                     value={confirmPassword}
@@ -355,14 +436,23 @@ export default function CadetAuthPage() {
                   disabled={loading}
                 />
 
-                <p style={{ fontSize: '0.82rem', color: '#64748b', marginTop: '-6px', marginBottom: '14px' }}>
-                  Verification code sent to <strong>{email}</strong> (valid for 5 minutes).
-                </p>
+                {otpExpirySec > 0 ? (
+                  <p style={{ fontSize: '0.82rem', color: '#475569', marginTop: '-6px', marginBottom: '14px' }}>
+                    Code sent to <strong>{email}</strong> · OTP expires in{' '}
+                    <strong style={{ color: otpExpirySec <= 60 ? '#b45309' : '#1a237e', fontVariantNumeric: 'tabular-nums' }}>
+                      {formatCountdown(otpExpirySec)}
+                    </strong>
+                  </p>
+                ) : (
+                  <p role="alert" style={{ fontSize: '0.82rem', fontWeight: 600, color: '#b91c1c', marginTop: '-6px', marginBottom: '14px' }}>
+                    OTP has expired. Please resend OTP.
+                  </p>
+                )}
 
                 <button
                   type="submit"
                   className="btn btn-primary btn-block btn-lg"
-                  disabled={loading}
+                  disabled={loading || otpExpirySec <= 0}
                 >
                   {loading ? 'Verifying & Activating…' : 'Verify OTP & Continue →'}
                 </button>

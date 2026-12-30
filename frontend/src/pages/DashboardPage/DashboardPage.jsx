@@ -1,5 +1,5 @@
-import { useState, useRef } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { useState, useRef, useEffect } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../shared/auth/AuthContext';
 import CadetPortalView from '../../modules/cadet/views/CadetPortalView';
 import adminsApi from '../AdminVendorManagement/adminsApi';
@@ -16,7 +16,23 @@ function getInitials(name) {
 export default function DashboardPage() {
   const { user, updateUser, isAdmin, isLeadAdmin, isCTO, isSUOAdmin, isCadet, hasServiceAccess, activeUnit } = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
   const [flashMessage, setFlashMessage] = useState(location.state?.flashMessage || '');
+
+  // Strip flashMessage from browser history immediately so refreshing never replays it
+  useEffect(() => {
+    if (location.state?.flashMessage) {
+      setFlashMessage(location.state.flashMessage);
+      navigate(location.pathname, { replace: true, state: {} });
+    }
+  }, [location.pathname, location.state, navigate]);
+
+  // Auto-dismiss flash banner after 6 seconds
+  useEffect(() => {
+    if (!flashMessage) return undefined;
+    const timer = setTimeout(() => setFlashMessage(''), 6000);
+    return () => clearTimeout(timer);
+  }, [flashMessage]);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [photoError, setPhotoError] = useState('');
   const avatarInputRef = useRef(null);

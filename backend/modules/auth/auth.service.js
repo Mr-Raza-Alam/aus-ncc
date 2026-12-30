@@ -5,6 +5,11 @@ const { issueOtp, verifyOtp } = require('../../shared/otp');
 const { sendOtpEmail } = require('../../shared/mailer');
 const { logAudit } = require('../../shared/audit');
 
+const STRONG_PASSWORD_REGEX =
+  /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@_#$!%*&-])[A-Za-z\d@_#$!%*&-]{8,}$/;
+const PASSWORD_RULE_MESSAGE =
+  'Password must be at least 8 characters and include uppercase, lowercase, a number, and a symbol (@ _ # $ ! % * & -).';
+
 /**
  * Generates a signed JWT for the given user (Admin or Cadet).
  */
@@ -137,8 +142,8 @@ async function changePassword({ userId, currentPassword, newPassword }) {
     throw err;
   }
 
-  if (newPassword.length < 6) {
-    const err = new Error('New password must be at least 6 characters.');
+  if (!STRONG_PASSWORD_REGEX.test(newPassword)) {
+    const err = new Error(PASSWORD_RULE_MESSAGE);
     err.statusCode = 400;
     throw err;
   }
@@ -250,6 +255,12 @@ async function registerCadet({ regimentalNo, name, department, email, password, 
 
   if (!otp) {
     const err = new Error('4-digit Email OTP is required to activate your cadet account.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  if (!STRONG_PASSWORD_REGEX.test(password)) {
+    const err = new Error(PASSWORD_RULE_MESSAGE);
     err.statusCode = 400;
     throw err;
   }

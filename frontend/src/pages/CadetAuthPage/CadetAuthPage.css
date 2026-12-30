@@ -1,3 +1,101 @@
+.cadet-pw-group {
+  position: relative;
+}
+
+.cadet-pw-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.cadet-pw-rule-btn {
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: #1d4ed8;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.cadet-pw-rule-btn:hover {
+  color: #1e40af;
+}
+
+.cadet-pw-rule-popover {
+  position: absolute;
+  top: 26px;
+  left: 0;
+  z-index: 40;
+  width: 248px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.16);
+  padding: 10px 12px;
+  font-size: 0.76rem;
+  color: #334155;
+}
+
+.cadet-pw-rule-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+  color: #0f172a;
+}
+
+.cadet-pw-rule-head button {
+  border: none;
+  background: transparent;
+  color: #64748b;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 2px;
+}
+
+.cadet-pw-rule-popover ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cadet-pw-rule-popover li::before {
+  content: '○ ';
+  color: #94a3b8;
+  font-weight: 700;
+}
+
+.cadet-pw-rule-popover li.ok {
+  color: #15803d;
+  font-weight: 600;
+}
+
+.cadet-pw-rule-popover li.ok::before {
+  content: '✓ ';
+  color: #16a34a;
+}
+
+.cadet-pw-rule-ex {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid #e2e8f0;
+  color: #64748b;
+}
+
+.cadet-pw-rule-ex code {
+  font-weight: 700;
+  color: #1a237e;
+}
+
 .cadet-auth-page {
   min-height: 100vh;
   display: flex;

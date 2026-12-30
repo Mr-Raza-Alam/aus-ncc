@@ -75,7 +75,7 @@ async function verifyOtp({ email, purpose, otp }) {
 
   if (new Date(record.expiresAt).getTime() < Date.now()) {
     await OtpToken.deleteOne({ _id: record._id });
-    const err = new Error('OTP has expired (5-minute limit). Please request a new code.');
+    const err = new Error('OTP has expired. Please resend OTP.');
     err.statusCode = 400;
     throw err;
   }
