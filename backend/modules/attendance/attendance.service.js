@@ -27,12 +27,6 @@ function getTrainingYearSessionFilter(unit, settings) {
   return filter;
 }
 
-function isSessionEligibleForCadet(session, cadetCreatedAt) {
-  if (!cadetCreatedAt) return true;
-  const sessionTime = new Date(session.closedAt || session.startTime).getTime();
-  return sessionTime >= new Date(cadetCreatedAt).getTime();
-}
-
 async function finalizeClosedSession(
   session,
   { closedAt = new Date(), declaredPresentCount, sessionCategory, nerUploaded = false, changedBy = null, autoClosed = false } = {}
@@ -765,11 +759,11 @@ async function manualMarkAttendance({ sessionId, userId, status = 'P', reason = 
 }
 
 // ── 5. Analytics & Reports ──────────────────────────────────────────
-async function getCadetPersonalAttendance(user, { showAll = false } = {}) {
+async function getCadetPersonalAttendance(user, { showAll = false, scope = 'current' } = {}) {
   const { _id: userId, unit } = user;
   const [settings, cadetDoc] = await Promise.all([
     getOrCreateSettings(unit),
-    Cadet.findById(userId).select('createdAt status year alumniAt attendanceHistoryClearedAt').lean(),
+    Cadet.findById(userId).select('status year alumniAt attendanceHistoryClearedAt').lean(),
   ]);
 
   const isAlumni =
@@ -778,22 +772,17 @@ async function getCadetPersonalAttendance(user, { showAll = false } = {}) {
     user.status === 'alumni' ||
     user.year === 'alumni';
 
-  const sessionQuery = isAlumni
+  const useAllTenure = isAlumni || scope === 'all';
+  const sessionQuery = useAllTenure
     ? { unit, status: 'closed' }
     : getTrainingYearSessionFilter(unit, settings);
 
   const allSessions = await AttendanceSession.find(sessionQuery).sort({ startTime: -1 });
-  const cadetCreatedAt = cadetDoc?.createdAt || user.createdAt;
   const alumniAtMs = isAlumni && cadetDoc?.alumniAt ? new Date(cadetDoc.alumniAt).getTime() : null;
 
-  const sessions = allSessions.filter((s) => {
-    if (!isSessionEligibleForCadet(s, cadetCreatedAt)) return false;
-    if (alumniAtMs) {
-      const sessionTime = new Date(s.closedAt || s.startTime).getTime();
-      if (sessionTime > alumniAtMs) return false;
-    }
-    return true;
-  });
+  const sessions = alumniAtMs
+    ? allSessions.filter((s) => new Date(s.closedAt || s.startTime).getTime() <= alumniAtMs)
+    : allSessions;
   const totalSessionsCount = sessions.length;
   const sessionIds = sessions.map((s) => s._id);
 
@@ -859,6 +848,8 @@ async function getCadetPersonalAttendance(user, { showAll = false } = {}) {
     tenurePercentage,
     minAttendancePercent: settings.minAttendancePercent,
     isEligible: tenurePercentage === null ? true : tenurePercentage >= settings.minAttendancePercent,
+    isAlumni,
+    scope: useAllTenure ? 'all' : 'current',
     attendanceHistoryClearedAt: clearedAt,
     hiddenHistoryCount,
     history: visibleHistory,
@@ -876,8 +867,9 @@ async function restoreMyAttendanceHistoryView(userId) {
   return { attendanceHistoryClearedAt: null };
 }
 
-async function getUnitAttendanceReports({ unit, year, search }) {
+async function getUnitAttendanceReports({ unit, year, search, scope = 'current' }) {
   const settings = await getOrCreateSettings(unit);
+  const useAllTenure = scope === 'all';
 
   const cadetQuery = { unit, status: 'active', roles: 'ncc-cdt' };
   if (year && year !== 'all') {
@@ -892,7 +884,9 @@ async function getUnitAttendanceReports({ unit, year, search }) {
   }
 
   const cadets = await Cadet.find(cadetQuery).sort({ year: 1, regimentalNo: 1 });
-  const sessions = await AttendanceSession.find(getTrainingYearSessionFilter(unit, settings));
+  const sessions = await AttendanceSession.find(
+    useAllTenure ? { unit, status: 'closed' } : getTrainingYearSessionFilter(unit, settings)
+  );
   const totalSessionsCount = sessions.length;
 
   const sessionIds = sessions.map((s) => s._id);
@@ -911,16 +905,11 @@ async function getUnitAttendanceReports({ unit, year, search }) {
     presentSessionSetByUser.get(uId).add(String(r.sessionId));
   });
 
+  // Uniform denominator Y across all cadets in the selected scope (resets on 1 April promotion)
   const report = cadets.map((c) => {
-    const eligibleSessions = sessions.filter((s) => isSessionEligibleForCadet(s, c.createdAt));
-    const eligibleSet = new Set(eligibleSessions.map((s) => String(s._id)));
     const userPresentSet = presentSessionSetByUser.get(String(c._id)) || new Set();
-    let attended = 0;
-    userPresentSet.forEach((sid) => {
-      if (eligibleSet.has(sid)) attended += 1;
-    });
-    const cadetTotal = eligibleSessions.length;
-    const percentage = cadetTotal === 0 ? null : Math.round((attended / cadetTotal) * 100);
+    const attended = userPresentSet.size;
+    const percentage = totalSessionsCount === 0 ? null : Math.round((attended / totalSessionsCount) * 100);
     return {
       userId: c._id,
       name: c.name,
@@ -930,7 +919,7 @@ async function getUnitAttendanceReports({ unit, year, search }) {
       gender: c.gender,
       department: c.department,
       attended,
-      totalSessionsHeld: cadetTotal,
+      totalSessionsHeld: totalSessionsCount,
       percentage,
       isFlagged: percentage !== null && percentage < settings.minAttendancePercent,
     };
@@ -938,6 +927,7 @@ async function getUnitAttendanceReports({ unit, year, search }) {
 
   return {
     unit,
+    scope: useAllTenure ? 'all' : 'current',
     totalSessionsHeld: totalSessionsCount,
     minAttendancePercent: settings.minAttendancePercent,
     cadetCount: cadets.length,
@@ -958,12 +948,11 @@ async function adjustCadetAttendanceCount({ unit, userId, targetAttended, change
   }
 
   const settings = await getOrCreateSettings(unit);
-  const allYearSessions = await AttendanceSession.find(
+  const closedSessions = await AttendanceSession.find(
     getTrainingYearSessionFilter(unit, settings)
   )
     .sort({ startTime: -1, createdAt: -1 })
     .lean();
-  const closedSessions = allYearSessions.filter((s) => isSessionEligibleForCadet(s, cadet.createdAt));
   const totalSessionsHeld = closedSessions.length;
 
   const target = Math.floor(Number(targetAttended));

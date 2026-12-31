@@ -4,8 +4,7 @@ const Applicant = require('./models/applicant.model');
 const SelectionSettings = require('./models/selectionSettings.model');
 const RankCandidate = require('./models/rankCandidate.model');
 const Cadet = require('../users/cadet.model');
-const AttendanceRecord = require('../attendance/models/record.model');
-const AttendanceSession = require('../attendance/models/session.model');
+const { getUnitAttendanceReports } = require('../attendance/attendance.service');
 const { logAudit } = require('../../shared/audit');
 const { uploadFile } = require('../../shared/storage');
 const { issueOtp, verifyOtp } = require('../../shared/otp');
@@ -1522,21 +1521,14 @@ async function syncRankCandidates(unit = '3AB', cycleYear = '2026-2027') {
   const settings = await getSelectionSettings(unit, cycleYear);
   const p2Activities = settings.p2R1Activities || [];
 
-  const closedSessions = await AttendanceSession.find({ unit, status: 'closed' }).catch(() => []);
-  const totalClosedSessions = closedSessions.length;
-  const closedSessionIds = closedSessions.map((s) => s._id);
+  // Single source of truth: reuse Attendance Report's current training-year calculation
+  const reportRes = await getUnitAttendanceReports({ unit, year: 2, scope: 'current' });
+  const attdMap = new Map(
+    (reportRes?.report || []).map((r) => [String(r.userId), r.percentage])
+  );
 
   for (const cadet of cadets) {
-    let attdPct = null;
-    if (totalClosedSessions > 0) {
-      const attendedCount = await AttendanceRecord.countDocuments({
-        unit,
-        sessionId: { $in: closedSessionIds },
-        userId: cadet._id,
-        status: 'P',
-      }).catch(() => 0);
-      attdPct = Math.round((attendedCount / totalClosedSessions) * 100);
-    }
+    const attdPct = attdMap.has(String(cadet._id)) ? attdMap.get(String(cadet._id)) : null;
 
     const cadetCamps = Array.isArray(cadet.camps) && cadet.camps.length > 0
       ? cadet.camps.join(', ')

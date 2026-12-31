@@ -532,7 +532,8 @@ async function manualMark(req, res) {
 async function getMyAttendance(req, res) {
   try {
     const showAll = req.query.showAll === 'true' || req.query.showAll === '1';
-    const result = await attendanceService.getCadetPersonalAttendance(req.user, { showAll });
+    const scope = req.query.scope === 'all' ? 'all' : 'current';
+    const result = await attendanceService.getCadetPersonalAttendance(req.user, { showAll, scope });
     res.json({ success: true, data: result });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message || 'Failed to load attendance history.' });
@@ -615,11 +616,13 @@ async function getUnitReports(req, res) {
   try {
     const targetUnit = getTargetUnit(req);
     const { year, search } = req.query;
+    const scope = req.query.scope === 'all' ? 'all' : 'current';
 
     const result = await attendanceService.getUnitAttendanceReports({
       unit: targetUnit,
       year,
       search,
+      scope,
     });
 
     res.json({ success: true, data: result });
@@ -656,10 +659,12 @@ async function exportReports(req, res) {
   try {
     const targetUnit = getTargetUnit(req);
     const { year } = req.query;
+    const scope = req.query.scope === 'all' ? 'all' : 'current';
 
     const result = await attendanceService.getUnitAttendanceReports({
       unit: targetUnit,
       year,
+      scope,
     });
 
     // Format as CSV
@@ -677,14 +682,15 @@ async function exportReports(req, res) {
         `"${r.department || ''}"`,
         r.attended,
         r.totalSessionsHeld,
-        `${r.percentage}%`,
-        r.isFlagged ? 'INELIGIBLE (<75%)' : 'ELIGIBLE',
+        r.percentage === null ? '—' : `${r.percentage}%`,
+        r.percentage === null ? 'NO CLASSES YET' : r.isFlagged ? 'INELIGIBLE (<75%)' : 'ELIGIBLE',
       ]);
     });
 
+    const scopeTag = scope === 'all' ? 'All_Tenure' : 'Current_Year';
     const csvContent = rows.map((e) => e.join(',')).join('\n');
     res.setHeader('Content-Type', 'text/csv');
-    res.setHeader('Content-Disposition', `attachment; filename=NCC_${targetUnit}_Attendance_Report.csv`);
+    res.setHeader('Content-Disposition', `attachment; filename=NCC_${targetUnit}_Attendance_${scopeTag}.csv`);
     res.send(csvContent);
   } catch (err) {
     res.status(500).json({ success: false, message: err.message || 'Failed to export reports.' });

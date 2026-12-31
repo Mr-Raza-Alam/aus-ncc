@@ -9,6 +9,7 @@ const REPORTS_PAGE_SIZE = 10;
 export default function AttendanceReportsView() {
   const [loading, setLoading] = useState(true);
   const [reportData, setReportData] = useState(null);
+  const [scope, setScope] = useState('current'); // 'current' | 'all'
   const [yearFilter, setYearFilter] = useState('all');
   const [search, setSearch] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
@@ -22,7 +23,7 @@ export default function AttendanceReportsView() {
   const fetchReports = useCallback(async () => {
     try {
       const res = await api.get('/api/attendance/reports', {
-        params: { year: yearFilter, search },
+        params: { year: yearFilter, search, scope },
       });
       setReportData(res.data.data);
     } catch (err) {
@@ -30,7 +31,7 @@ export default function AttendanceReportsView() {
     } finally {
       setLoading(false);
     }
-  }, [yearFilter, search]);
+  }, [yearFilter, search, scope]);
 
   useEffect(() => {
     fetchReports();
@@ -38,20 +39,30 @@ export default function AttendanceReportsView() {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [yearFilter, search]);
+  }, [yearFilter, search, scope]);
+
+  const handleScopeChange = (nextScope) => {
+    if (nextScope === scope) return;
+    if (bulkEditing) {
+      setBulkEditing(false);
+      setDraftCounts({});
+    }
+    setScope(nextScope);
+  };
 
   const handleExportCSV = async () => {
     setExporting(true);
     try {
       const response = await api.get('/api/attendance/reports/export', {
-        params: { year: yearFilter },
+        params: { year: yearFilter, scope },
         responseType: 'blob',
       });
       const blob = new Blob([response.data], { type: 'text/csv' });
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `NCC_${reportData?.unit || 'Unit'}_Parade_Attendance_Report.csv`;
+      const scopeTag = scope === 'all' ? 'All_Tenure' : 'Current_Year';
+      a.download = `NCC_${reportData?.unit || 'Unit'}_Attendance_${scopeTag}.csv`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -173,7 +184,11 @@ export default function AttendanceReportsView() {
         <div className="card report-metric-card">
           <div className="metric-label">Total Parades Conducted</div>
           <div className="metric-val">{reportData?.totalSessionsHeld || 0}</div>
-          <div className="metric-hint">Official regular drill sessions</div>
+          <div className="metric-hint">
+            {scope === 'all'
+              ? 'All closed parades across tenure'
+              : 'Current training year since 1 April'}
+          </div>
         </div>
 
         <div className="card report-metric-card">
@@ -206,7 +221,24 @@ export default function AttendanceReportsView() {
           </div>
 
           <div className="reports-filters">
-            {bulkEditing && (
+            <div className="reports-scope-toggle" role="group" aria-label="Attendance scope">
+              <button
+                type="button"
+                className={`reports-scope-btn${scope === 'current' ? ' active' : ''}`}
+                onClick={() => handleScopeChange('current')}
+              >
+                This Year
+              </button>
+              <button
+                type="button"
+                className={`reports-scope-btn${scope === 'all' ? ' active' : ''}`}
+                onClick={() => handleScopeChange('all')}
+              >
+                All Tenure
+              </button>
+            </div>
+
+            {bulkEditing && scope === 'current' && (
               <>
                 <button
                   type="button"
@@ -268,8 +300,10 @@ export default function AttendanceReportsView() {
                 <th>Year</th>
                 <th>Department</th>
                 <th>
-                  {bulkEditing ? (
-                    <span>Parades</span>
+                  {bulkEditing || scope === 'all' ? (
+                    <span title={scope === 'all' ? 'Switch to This Year to edit parade counts' : undefined}>
+                      Parades
+                    </span>
                   ) : (
                     <button
                       type="button"

@@ -31,6 +31,7 @@ export default function CadetAttendanceView() {
   const [markError, setMarkError] = useState(null);
   const [historyPage, setHistoryPage] = useState(1);
   const [showAllHistory, setShowAllHistory] = useState(false);
+  const [tenureScope, setTenureScope] = useState('current'); // 'current' | 'all'
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [clearingHistory, setClearingHistory] = useState(false);
   const watchIdRef = useRef(null);
@@ -59,7 +60,7 @@ export default function CadetAttendanceView() {
     return () => clearTimeout(timer);
   }, [markResult]);
 
-  const fetchAttendanceData = useCallback(async (includeAll = showAllHistory) => {
+  const fetchAttendanceData = useCallback(async (includeAll = showAllHistory, scopeVal = tenureScope) => {
     try {
       try {
         const resActive = await api.get('/api/attendance/session/active');
@@ -70,7 +71,10 @@ export default function CadetAttendanceView() {
 
       try {
         const resMe = await api.get('/api/attendance/me', {
-          params: includeAll ? { showAll: 'true' } : undefined,
+          params: {
+            ...(includeAll ? { showAll: 'true' } : {}),
+            ...(scopeVal === 'all' ? { scope: 'all' } : {}),
+          },
         });
         setData(resMe.data.data);
       } catch (errMe) {
@@ -79,13 +83,19 @@ export default function CadetAttendanceView() {
     } finally {
       setLoading(false);
     }
-  }, [showAllHistory]);
+  }, [showAllHistory, tenureScope]);
 
   useEffect(() => {
-    fetchAttendanceData(showAllHistory);
-    const interval = setInterval(() => fetchAttendanceData(showAllHistory), 30000);
+    fetchAttendanceData(showAllHistory, tenureScope);
+    const interval = setInterval(() => fetchAttendanceData(showAllHistory, tenureScope), 30000);
     return () => clearInterval(interval);
-  }, [fetchAttendanceData, showAllHistory]);
+  }, [fetchAttendanceData, showAllHistory, tenureScope]);
+
+  const handleTenureScopeChange = (nextScope) => {
+    if (nextScope === tenureScope) return;
+    setTenureScope(nextScope);
+    setHistoryPage(1);
+  };
 
   const handleClearHistoryView = async () => {
     setClearingHistory(true);
@@ -365,12 +375,32 @@ export default function CadetAttendanceView() {
               {attended} / {total} Parades
             </span>
           </div>
-          <span
-            className={`ca-elig-pill ${!hasClasses ? '' : isEligible ? 'ok' : 'low'}`}
-            style={!hasClasses ? { background: '#f1f5f9', color: '#64748b' } : undefined}
-          >
-            {!hasClasses ? 'No Classes Yet' : isEligible ? 'Eligible' : `Need ${needed} more`}
-          </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            {!data?.isAlumni && (
+              <div className="ca-scope-toggle" role="group" aria-label="Attendance period">
+                <button
+                  type="button"
+                  className={`ca-scope-btn${tenureScope === 'current' ? ' active' : ''}`}
+                  onClick={() => handleTenureScopeChange('current')}
+                >
+                  This Year
+                </button>
+                <button
+                  type="button"
+                  className={`ca-scope-btn${tenureScope === 'all' ? ' active' : ''}`}
+                  onClick={() => handleTenureScopeChange('all')}
+                >
+                  All Tenure
+                </button>
+              </div>
+            )}
+            <span
+              className={`ca-elig-pill ${!hasClasses ? '' : isEligible ? 'ok' : 'low'}`}
+              style={!hasClasses ? { background: '#f1f5f9', color: '#64748b' } : undefined}
+            >
+              {!hasClasses ? 'No Classes Yet' : isEligible ? 'Eligible' : `Need ${needed} more`}
+            </span>
+          </div>
         </div>
         <div className="ca-progress-track">
           <div

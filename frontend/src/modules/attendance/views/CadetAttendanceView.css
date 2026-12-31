@@ -120,6 +120,31 @@
   opacity: 1;
 }
 
+.ca-scope-toggle {
+  display: inline-flex;
+  background: #e2e8f0;
+  border-radius: 7px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.ca-scope-btn {
+  border: none;
+  background: transparent;
+  color: #334155;
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ca-scope-btn.active {
+  background: #1a237e;
+  color: #ffffff;
+}
+
 .ca-alert.ok {
   background: #dcfce7;
   border: 1px solid #86efac;
