@@ -1527,7 +1527,7 @@ async function syncRankCandidates(unit = '3AB', cycleYear = '2026-2027') {
   const closedSessionIds = closedSessions.map((s) => s._id);
 
   for (const cadet of cadets) {
-    let attdPct = 80;
+    let attdPct = null;
     if (totalClosedSessions > 0) {
       const attendedCount = await AttendanceRecord.countDocuments({
         unit,
@@ -1588,6 +1588,14 @@ async function syncRankCandidates(unit = '3AB', cycleYear = '2026-2027') {
       await rc.save();
     }
   }
+
+  // Remove stale rank snapshots whose cadet is no longer an active 2nd-year cadet in this unit
+  const activeCadetIds = cadets.map((c) => c._id);
+  await RankCandidate.deleteMany({
+    unit,
+    cycleYear,
+    ...(activeCadetIds.length > 0 ? { cadetId: { $nin: activeCadetIds } } : {}),
+  });
 
   return RankCandidate.find({ unit, cycleYear }).sort({ totalMeritScore: -1 });
 }
@@ -1749,7 +1757,8 @@ async function saveRankAllocations({ allocations, unit = '3AB', cycleYear = '202
       candidate.achievements = item.achievements;
     }
     if (item.attendancePercentage !== undefined) {
-      candidate.attendancePercentage = Number(item.attendancePercentage) || 0;
+      candidate.attendancePercentage =
+        item.attendancePercentage === null ? null : Number(item.attendancePercentage) || 0;
     }
 
     if (user?._id && mongoose.isValidObjectId(user._id)) {

@@ -151,7 +151,7 @@ export default function RankSelectionTab({ unit = '3AB', cycleYear = '2026-2027'
             allocatedRank: c.allocatedRank || 'Cadet',
             camps: c.camps || '',
             achievements: c.achievements || '',
-            attendancePercentage: c.attendancePercentage ?? 80,
+            attendancePercentage: c.attendancePercentage ?? null,
           };
         });
 
@@ -837,10 +837,11 @@ export default function RankSelectionTab({ unit = '3AB', cycleYear = '2026-2027'
                       allocatedRank: c.allocatedRank || 'Cadet',
                       camps: c.camps || '',
                       achievements: c.achievements || '',
-                      attendancePercentage: c.attendancePercentage ?? 80,
+                      attendancePercentage: c.attendancePercentage ?? null,
                     };
 
-                    const isHighAttd = alloc.attendancePercentage >= 75;
+                    const hasAttd = alloc.attendancePercentage !== null && alloc.attendancePercentage !== undefined;
+                    const isHighAttd = hasAttd && alloc.attendancePercentage >= 75;
 
                     return (
                       <tr key={c._id} className={c.promulgated ? 'row-enrolled' : ''}>
@@ -858,12 +859,16 @@ export default function RankSelectionTab({ unit = '3AB', cycleYear = '2026-2027'
                               borderRadius: '4px',
                               fontSize: '0.82rem',
                               fontWeight: '700',
-                              background: isHighAttd ? '#dcfce7' : '#fef3c7',
-                              color: isHighAttd ? '#166534' : '#b45309',
+                              background: !hasAttd ? '#f1f5f9' : isHighAttd ? '#dcfce7' : '#fef3c7',
+                              color: !hasAttd ? '#64748b' : isHighAttd ? '#166534' : '#b45309',
                             }}
-                            title="Live parade attendance % synced from Service 01 Attendance Board"
+                            title={
+                              hasAttd
+                                ? 'Live parade attendance % synced from Attendance Board'
+                                : 'No closed classes recorded yet'
+                            }
                           >
-                            {alloc.attendancePercentage}%
+                            {hasAttd ? `${alloc.attendancePercentage}%` : '—'}
                           </span>
                         </td>
                         <td>
@@ -1456,7 +1461,7 @@ export default function RankSelectionTab({ unit = '3AB', cycleYear = '2026-2027'
                             {c.totalMeritScore}
                           </td>
                           <td style={{ padding: '6px 8px', textAlign: 'center', border: '1px solid #000' }}>
-                            {c.attendancePercentage}%
+                            {c.attendancePercentage == null ? '—' : `${c.attendancePercentage}%`}
                           </td>
                         </tr>
                       );

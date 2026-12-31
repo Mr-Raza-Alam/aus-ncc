@@ -63,7 +63,7 @@ const rankCandidateSchema = new mongoose.Schema(
     // Past Progress & Track Record
     attendancePercentage: {
       type: Number,
-      default: 80,
+      default: null,
     },
     camps: {
       type: String,
