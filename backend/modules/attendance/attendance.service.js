@@ -27,6 +27,64 @@ function getTrainingYearSessionFilter(unit, settings) {
   return filter;
 }
 
+function normalizeTargetYears(raw) {
+  if (!Array.isArray(raw) || raw.length === 0) return [1, 2, 3];
+  const valid = [...new Set(raw.map((y) => Number(y)).filter((y) => [1, 2, 3].includes(y)))].sort();
+  return valid.length > 0 ? valid : [1, 2, 3];
+}
+
+function sessionIncludesYear(session, year) {
+  const y = Number(year);
+  if (![1, 2, 3].includes(y)) return true;
+  return normalizeTargetYears(session?.targetYears).includes(y);
+}
+
+// NCC training year starts on 1 April (Apr-Dec = YYYY, Jan-Mar = YYYY - 1)
+function getTrainingYearStart(dateInput) {
+  const d = dateInput ? new Date(dateInput) : new Date();
+  if (Number.isNaN(d.getTime())) return new Date().getUTCFullYear();
+  // Shift to IST (+5:30) so 1 April midnight IST matches cleanly
+  const ist = new Date(d.getTime() + 5.5 * 60 * 60 * 1000);
+  const year = ist.getUTCFullYear();
+  const month = ist.getUTCMonth(); // 0 = Jan, 3 = Apr
+  return month >= 3 ? year : year - 1;
+}
+
+function getCadetStartTrainingYear(cadet) {
+  const currentTY = getTrainingYearStart(new Date());
+  const numYr = Number(cadet?.year);
+  if ([1, 2, 3].includes(numYr)) {
+    return currentTY - (numYr - 1);
+  }
+  if (cadet?.alumniAt) {
+    // Promoted to alumni after 31 March; final active year was the preceding training year
+    return getTrainingYearStart(cadet.alumniAt) - 3;
+  }
+  const match = String(cadet?.regimentalNo || '').match(/^[A-Z]{2}(\d{4})/i);
+  if (match) return Number(match[1]);
+  return currentTY - 2;
+}
+
+function isSessionInCadetTenure(session, cadet) {
+  const sDate = session?.closedAt || session?.startTime || session?.date;
+  const sTY = getTrainingYearStart(sDate);
+  const startTY = getCadetStartTrainingYear(cadet);
+  const cadetYrAtSession = sTY - startTY + 1;
+  if (cadetYrAtSession < 1 || cadetYrAtSession > 3) return false;
+  return sessionIncludesYear(session, cadetYrAtSession);
+}
+
+async function getActiveYearsForUnit(unit) {
+  const rawYears = await Cadet.distinct('year', {
+    unit,
+    status: 'active',
+    roles: 'ncc-cdt',
+    year: { $in: [1, 2, 3, '1', '2', '3'] },
+  });
+  const nums = [...new Set(rawYears.map((y) => Number(y)).filter((y) => [1, 2, 3].includes(y)))].sort();
+  return nums.length > 0 ? nums : [1, 2, 3];
+}
+
 async function finalizeClosedSession(
   session,
   { closedAt = new Date(), declaredPresentCount, sessionCategory, nerUploaded = false, changedBy = null, autoClosed = false } = {}
@@ -40,8 +98,9 @@ async function finalizeClosedSession(
     session.nerUploaded = true;
     if (!session.nerUploadedAt) session.nerUploadedAt = new Date();
   }
+  const years = normalizeTargetYears(session.targetYears);
   const [totalStrength, actualPresentCount] = await Promise.all([
-    Cadet.countDocuments({ unit: session.unit, status: 'active' }),
+    Cadet.countDocuments({ unit: session.unit, status: 'active', year: { $in: years } }),
     AttendanceRecord.countDocuments({ sessionId: session._id, status: 'P' }),
   ]);
   session.totalStrength = totalStrength;
@@ -334,6 +393,7 @@ async function openAttendanceSession({
   venue,
   sessionType = 'Ground Drill / Practical Parade',
   sessionCategory = 'casual',
+  targetYears,
   declaredPresentCount = 0,
   openedBy,
 }) {
@@ -374,11 +434,16 @@ async function openAttendanceSession({
   const now = new Date();
   const windowMins = settings.attendanceWindowMinutes || 30;
   const radius = venue?.radiusMeters || settings.geofenceRadiusMeters || 100;
+  const normalizedYears =
+    Array.isArray(targetYears) && targetYears.length > 0
+      ? normalizeTargetYears(targetYears)
+      : await getActiveYearsForUnit(unit);
 
   const session = await AttendanceSession.create({
     unit,
     date: getISTDateString(now),
     sessionType,
+    targetYears: normalizedYears,
     sessionCategory: sessionCategory === 'refreshment' ? 'refreshment' : 'casual',
     startTime: now,
     endTime: new Date(now.getTime() + windowMins * 60 * 1000),
@@ -401,7 +466,7 @@ async function openAttendanceSession({
     entity: 'AttendanceSession',
     entityId: session._id,
     changedBy: openedBy,
-    reason: `Opened ${sessionType} session at (${venue.lat}, ${venue.lng}) with radius ${radius}m for ${windowMins} minutes.`,
+    reason: `Opened ${sessionType} session for Year(s) ${normalizedYears.join(', ')} at (${venue.lat}, ${venue.lng}) with radius ${radius}m for ${windowMins} minutes.`,
   });
 
   return { alreadyOpen: false, session };
@@ -508,7 +573,7 @@ async function markNERUploaded({ sessionId, unit, user, nerRefNo = '' }) {
   return session;
 }
 
-async function getActiveSession(unit, requestingUserId = null) {
+async function getActiveSession(unit, requestingUser = null) {
   const session = await AttendanceSession.findOne({ unit, status: 'open' })
     .populate('openedBy', 'name designation');
 
@@ -523,11 +588,24 @@ async function getActiveSession(unit, requestingUserId = null) {
     return null;
   }
 
+  // Regular cadets outside this session's targetYears don't see a check-in button
+  const roles = Array.isArray(requestingUser?.roles) ? requestingUser.roles : [];
+  const isOfficer =
+    roles.includes('lead_admin') ||
+    roles.includes('cto') ||
+    roles.includes('suo') ||
+    requestingUser?.rank === 'SUO';
+  if (requestingUser && !isOfficer && !sessionIncludesYear(session, requestingUser.year)) {
+    return null;
+  }
+
+  const targetYears = normalizeTargetYears(session.targetYears);
+  const requestingUserId = requestingUser?._id || null;
   const isExpired = false;
 
   const [presentCount, totalCadets, myRecord] = await Promise.all([
     AttendanceRecord.countDocuments({ sessionId: session._id, status: 'P' }),
-    Cadet.countDocuments({ unit, status: 'active' }),
+    Cadet.countDocuments({ unit, status: 'active', year: { $in: targetYears } }),
     requestingUserId
       ? AttendanceRecord.findOne({
           sessionId: session._id,
@@ -546,6 +624,7 @@ async function getActiveSession(unit, requestingUserId = null) {
 
   return {
     ...session.toObject(),
+    targetYears,
     presentCount,
     totalCadets,
     recentRecords,
@@ -556,15 +635,18 @@ async function getActiveSession(unit, requestingUserId = null) {
 }
 
 async function getSessionLiveRoster({ sessionId, unit }) {
-  const session = await AttendanceSession.findOne({ _id: sessionId, unit }).select('_id status').lean();
+  const session = await AttendanceSession.findOne({ _id: sessionId, unit })
+    .select('_id status targetYears')
+    .lean();
   if (!session) {
     const err = new Error('Session not found in this unit.');
     err.statusCode = 404;
     throw err;
   }
 
+  const targetYears = normalizeTargetYears(session.targetYears);
   const [cadets, records] = await Promise.all([
-    Cadet.find({ unit, status: 'active', roles: 'ncc-cdt' })
+    Cadet.find({ unit, status: 'active', roles: 'ncc-cdt', year: { $in: targetYears } })
       .select('regimentalNo name year')
       .sort({ year: 1, regimentalNo: 1 })
       .lean(),
@@ -630,6 +712,14 @@ async function markCadetAttendanceGeo({ user, coords }) {
   if (!session) {
     const error = new Error('No active attendance session.');
     error.status = 409;
+    throw error;
+  }
+
+  // Rule 1b: Cadet's year must be targeted by this session
+  if (!sessionIncludesYear(session, user.year)) {
+    const targetYears = normalizeTargetYears(session.targetYears);
+    const error = new Error(`This attendance session is only for Year ${targetYears.join(', ')} cadets.`);
+    error.status = 403;
     throw error;
   }
 
@@ -779,10 +869,18 @@ async function getCadetPersonalAttendance(user, { showAll = false, scope = 'curr
 
   const allSessions = await AttendanceSession.find(sessionQuery).sort({ startTime: -1 });
   const alumniAtMs = isAlumni && cadetDoc?.alumniAt ? new Date(cadetDoc.alumniAt).getTime() : null;
+  const cadetInfo = {
+    year: cadetDoc?.year ?? user.year,
+    alumniAt: cadetDoc?.alumniAt || user.alumniAt,
+    regimentalNo: user.regimentalNo,
+  };
 
-  const sessions = alumniAtMs
-    ? allSessions.filter((s) => new Date(s.closedAt || s.startTime).getTime() <= alumniAtMs)
-    : allSessions;
+  const sessions = allSessions.filter((s) => {
+    if (alumniAtMs && new Date(s.closedAt || s.startTime).getTime() > alumniAtMs) return false;
+    return useAllTenure
+      ? isSessionInCadetTenure(s, cadetInfo)
+      : sessionIncludesYear(s, cadetInfo.year);
+  });
   const totalSessionsCount = sessions.length;
   const sessionIds = sessions.map((s) => s._id);
 
@@ -905,11 +1003,25 @@ async function getUnitAttendanceReports({ unit, year, search, scope = 'current' 
     presentSessionSetByUser.get(uId).add(String(r.sessionId));
   });
 
-  // Uniform denominator Y across all cadets in the selected scope (resets on 1 April promotion)
+  // Per-year uniform denominator Y (resets on 1 April promotion; handles Oct 1st-year arrival & special parades)
+  const yearTotals = {
+    1: sessions.filter((s) => (useAllTenure ? isSessionInCadetTenure(s, { year: 1 }) : sessionIncludesYear(s, 1))).length,
+    2: sessions.filter((s) => (useAllTenure ? isSessionInCadetTenure(s, { year: 2 }) : sessionIncludesYear(s, 2))).length,
+    3: sessions.filter((s) => (useAllTenure ? isSessionInCadetTenure(s, { year: 3 }) : sessionIncludesYear(s, 3))).length,
+  };
+
   const report = cadets.map((c) => {
+    const eligibleSessions = useAllTenure
+      ? sessions.filter((s) => isSessionInCadetTenure(s, c))
+      : sessions.filter((s) => sessionIncludesYear(s, c.year));
+    const eligibleSet = new Set(eligibleSessions.map((s) => String(s._id)));
     const userPresentSet = presentSessionSetByUser.get(String(c._id)) || new Set();
-    const attended = userPresentSet.size;
-    const percentage = totalSessionsCount === 0 ? null : Math.round((attended / totalSessionsCount) * 100);
+    let attended = 0;
+    userPresentSet.forEach((sid) => {
+      if (eligibleSet.has(sid)) attended += 1;
+    });
+    const cadetTotal = eligibleSessions.length;
+    const percentage = cadetTotal === 0 ? null : Math.round((attended / cadetTotal) * 100);
     return {
       userId: c._id,
       name: c.name,
@@ -919,7 +1031,7 @@ async function getUnitAttendanceReports({ unit, year, search, scope = 'current' 
       gender: c.gender,
       department: c.department,
       attended,
-      totalSessionsHeld: totalSessionsCount,
+      totalSessionsHeld: cadetTotal,
       percentage,
       isFlagged: percentage !== null && percentage < settings.minAttendancePercent,
     };
@@ -929,6 +1041,7 @@ async function getUnitAttendanceReports({ unit, year, search, scope = 'current' 
     unit,
     scope: useAllTenure ? 'all' : 'current',
     totalSessionsHeld: totalSessionsCount,
+    yearTotals,
     minAttendancePercent: settings.minAttendancePercent,
     cadetCount: cadets.length,
     report,
@@ -948,11 +1061,12 @@ async function adjustCadetAttendanceCount({ unit, userId, targetAttended, change
   }
 
   const settings = await getOrCreateSettings(unit);
-  const closedSessions = await AttendanceSession.find(
+  const allYearSessions = await AttendanceSession.find(
     getTrainingYearSessionFilter(unit, settings)
   )
     .sort({ startTime: -1, createdAt: -1 })
     .lean();
+  const closedSessions = allYearSessions.filter((s) => sessionIncludesYear(s, cadet.year));
   const totalSessionsHeld = closedSessions.length;
 
   const target = Math.floor(Number(targetAttended));
@@ -1363,6 +1477,7 @@ async function getSessionHistory(unit) {
       endTime: s.endTime,
       closedAt: s.closedAt,
       venueName: s.venue?.name || 'Assam University Parade Ground',
+      targetYears: normalizeTargetYears(s.targetYears),
       sessionCategory: s.sessionCategory || 'casual',
       typeLabel: s.sessionCategory === 'refreshment' ? 'R-day' : 'N-day',
       presentCount,
@@ -1385,7 +1500,11 @@ async function updateSessionStrength({ sessionId, unit, presentCount, changedBy 
 
   const maxStrength = session.totalStrength > 0
     ? session.totalStrength
-    : await Cadet.countDocuments({ unit, status: 'active' });
+    : await Cadet.countDocuments({
+        unit,
+        status: 'active',
+        year: { $in: normalizeTargetYears(session.targetYears) },
+      });
   const target = Math.floor(Number(presentCount));
   if (Number.isNaN(target) || target < 0 || target > maxStrength) {
     const err = new Error(`Present strength must be between 0 and ${maxStrength}.`);
@@ -1441,6 +1560,7 @@ async function deleteAttendanceSession({ sessionId, unit, changedBy }) {
 
 module.exports = {
   getOrCreateSettings,
+  getActiveYearsForUnit,
   validateAndImportRosterCSV,
   openAttendanceSession,
   extendAttendanceSession,

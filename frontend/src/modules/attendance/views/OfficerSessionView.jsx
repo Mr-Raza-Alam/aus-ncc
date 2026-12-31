@@ -28,6 +28,7 @@ export default function OfficerSessionView() {
   // Open session launch state
   const [sessionType, setSessionType] = useState('Ground Drill / Practical Parade');
   const [isRefreshmentDaySelected, setIsRefreshmentDaySelected] = useState('no');
+  const [targetYears, setTargetYears] = useState([1, 2, 3]);
   const [venueLat, setVenueLat] = useState(24.6865);
   const [venueLng, setVenueLng] = useState(92.7483);
   const [venueName, setVenueName] = useState('Assam University Parade Ground');
@@ -151,6 +152,9 @@ export default function OfficerSessionView() {
         if (s.geofenceRadiusMeters) setRadiusMeters(s.geofenceRadiusMeters);
         if (s.attendanceWindowMinutes) setWindowMinutes(s.attendanceWindowMinutes);
         if (s.nerPortalUrl) setNerPortalUrl(s.nerPortalUrl);
+        if (Array.isArray(s.activeYears) && s.activeYears.length > 0 && !session) {
+          setTargetYears(s.activeYears);
+        }
       }
     } catch (err) {
       console.error('Failed to load session:', err);
@@ -342,6 +346,7 @@ export default function OfficerSessionView() {
       const res = await api.post('/api/attendance/session/open', {
         sessionType,
         sessionCategory: isRefreshmentDaySelected === 'yes' ? 'refreshment' : 'casual',
+        targetYears,
         venue: {
           lat: Number(venueLat),
           lng: Number(venueLng),
@@ -638,6 +643,11 @@ export default function OfficerSessionView() {
                 <h2>Live Session Open</h2>
                 <div className="session-time-range">
                   Started: {formatTimeIST(activeSession.startTime)} • Closes: {formatTimeIST(activeSession.endTime)}{' '}
+                  {Array.isArray(activeSession.targetYears) && activeSession.targetYears.length > 0 && activeSession.targetYears.length < 3 && (
+                    <span style={{ fontWeight: 700, color: '#1a237e' }}>
+                      • Yr {activeSession.targetYears.join(', ')}{' '}
+                    </span>
+                  )}
                   <span className={`timer-badge ${isWindowExpired ? 'timer-expired' : 'timer-active'}`}>
                     • {timeRemainingStr}
                   </span>
@@ -905,6 +915,7 @@ export default function OfficerSessionView() {
                         <th>Date</th>
                         <th>Time</th>
                         <th>Type</th>
+                        <th>Batch</th>
                         <th>Training Venue</th>
                         <th>Range</th>
                         <th>Headcount</th>
@@ -922,6 +933,11 @@ export default function OfficerSessionView() {
                             <span style={{ fontWeight: 700, fontSize: '0.84rem', color: todayClosedSession.sessionCategory === 'refreshment' ? '#854d0e' : '#166534' }}>
                               {todayClosedSession.sessionCategory === 'refreshment' ? 'R-day' : 'N-day'}
                             </span>
+                          </td>
+                          <td className="launch-nowrap" style={{ fontSize: '0.8rem', fontWeight: 600, color: '#334155' }}>
+                            {Array.isArray(todayClosedSession.targetYears) && todayClosedSession.targetYears.length > 0 && todayClosedSession.targetYears.length < 3
+                              ? `Yr ${todayClosedSession.targetYears.join(', ')}`
+                              : 'All Years'}
                           </td>
                           <td className="launch-venue-cell">{todayClosedSession.venue?.name || venueName}</td>
                           <td className="launch-nowrap">{todayClosedSession.venue?.radiusMeters || radiusMeters} m</td>
@@ -953,6 +969,41 @@ export default function OfficerSessionView() {
                               <option value="no">N-day</option>
                               <option value="yes">R-day</option>
                             </select>
+                          </td>
+                          <td className="launch-nowrap">
+                            <div style={{ display: 'inline-flex', gap: '4px' }} role="group" aria-label="Target batches">
+                              {[1, 2, 3].map((yr) => {
+                                const selected = targetYears.includes(yr);
+                                return (
+                                  <button
+                                    key={yr}
+                                    type="button"
+                                    aria-pressed={selected}
+                                    onClick={() =>
+                                      setTargetYears((prev) => {
+                                        if (prev.includes(yr)) {
+                                          return prev.length > 1 ? prev.filter((y) => y !== yr) : prev;
+                                        }
+                                        return [...prev, yr].sort();
+                                      })
+                                    }
+                                    style={{
+                                      border: selected ? '1px solid #1a237e' : '1px solid #cbd5e1',
+                                      background: selected ? '#1a237e' : '#ffffff',
+                                      color: selected ? '#ffffff' : '#475569',
+                                      borderRadius: '6px',
+                                      padding: '3px 7px',
+                                      fontSize: '0.75rem',
+                                      fontWeight: 700,
+                                      cursor: 'pointer',
+                                    }}
+                                    title={selected ? `Include Year ${yr} (click to exclude)` : `Exclude Year ${yr} (click to include)`}
+                                  >
+                                    Y{yr}
+                                  </button>
+                                );
+                              })}
+                            </div>
                           </td>
                           <td className="launch-venue-cell">{venueName || 'Not configured'}</td>
                           <td className="launch-nowrap">{radiusMeters ? `${radiusMeters} m` : '—'}</td>

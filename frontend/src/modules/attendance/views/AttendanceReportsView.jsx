@@ -155,6 +155,10 @@ export default function AttendanceReportsView() {
 
   const cadets = reportData?.report || [];
   const flaggedCount = cadets.filter((c) => c.isFlagged).length;
+  const activeTotalHeld =
+    yearFilter !== 'all' && reportData?.yearTotals?.[yearFilter] !== undefined
+      ? reportData.yearTotals[yearFilter]
+      : reportData?.totalSessionsHeld || 0;
 
   return (
     <div className="attendance-reports-page">
@@ -183,11 +187,13 @@ export default function AttendanceReportsView() {
       <div className="reports-metrics-grid">
         <div className="card report-metric-card">
           <div className="metric-label">Total Parades Conducted</div>
-          <div className="metric-val">{reportData?.totalSessionsHeld || 0}</div>
+          <div className="metric-val">{activeTotalHeld}</div>
           <div className="metric-hint">
             {scope === 'all'
               ? 'All closed parades across tenure'
-              : 'Current training year since 1 April'}
+              : yearFilter === 'all'
+              ? 'Current training year since 1 April'
+              : `Year ${yearFilter} parades since 1 April`}
           </div>
         </div>
 

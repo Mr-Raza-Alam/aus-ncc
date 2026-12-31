@@ -23,6 +23,10 @@ const attendanceSessionSchema = new mongoose.Schema(
       ],
       default: 'Ground Drill / Practical Parade',
     },
+    targetYears: {
+      type: [Number],
+      default: [1, 2, 3],
+    },
     startTime: {
       type: Date,
       required: true,

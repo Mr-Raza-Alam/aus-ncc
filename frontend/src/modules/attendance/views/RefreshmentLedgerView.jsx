@@ -341,6 +341,11 @@ export default function RefreshmentLedgerView() {
                     >
                       {s.typeLabel}
                     </span>
+                    {Array.isArray(s.targetYears) && s.targetYears.length > 0 && s.targetYears.length < 3 && (
+                      <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#475569', marginTop: '3px' }}>
+                        Yr {s.targetYears.join(', ')}
+                      </div>
+                    )}
                   </td>
 
                   <td>

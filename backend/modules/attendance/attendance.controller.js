@@ -251,7 +251,7 @@ async function deleteCadet(req, res) {
 async function openSession(req, res) {
   try {
     const targetUnit = getTargetUnit(req);
-    const { venue, sessionType, sessionCategory, declaredPresentCount } = req.body;
+    const { venue, sessionType, sessionCategory, targetYears, declaredPresentCount } = req.body;
 
     if (!venue || typeof venue.lat !== 'number' || typeof venue.lng !== 'number') {
       return res.status(400).json({ success: false, message: 'Valid venue coordinates (lat, lng) are required.' });
@@ -262,6 +262,7 @@ async function openSession(req, res) {
       venue,
       sessionType,
       sessionCategory,
+      targetYears,
       declaredPresentCount,
       openedBy: req.user._id,
     });
@@ -432,7 +433,7 @@ async function downloadNERCSV(req, res) {
 async function getActiveSession(req, res) {
   try {
     const targetUnit = getTargetUnit(req);
-    const session = await attendanceService.getActiveSession(targetUnit, req.user?._id);
+    const session = await attendanceService.getActiveSession(targetUnit, req.user);
 
     res.json({
       success: true,
@@ -807,8 +808,14 @@ async function executePromotion(req, res) {
 async function getSettings(req, res) {
   try {
     const targetUnit = getTargetUnit(req);
-    const settings = await attendanceService.getOrCreateSettings(targetUnit);
-    res.json({ success: true, data: settings });
+    const [settings, activeYears] = await Promise.all([
+      attendanceService.getOrCreateSettings(targetUnit),
+      attendanceService.getActiveYearsForUnit(targetUnit),
+    ]);
+    res.json({
+      success: true,
+      data: { ...(settings.toObject ? settings.toObject() : settings), activeYears },
+    });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message || 'Failed to load settings.' });
   }
