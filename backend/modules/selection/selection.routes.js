@@ -105,6 +105,7 @@ router.post(
   authenticate,
   requireSUOOrAbove,
   requireServiceAccess('selection'),
+  scopeToUnit,
   selectionController.saveScore
 );
 
@@ -124,6 +125,7 @@ router.patch(
   authenticate,
   requireLeadOrCTO,
   requireServiceAccess('selection'),
+  scopeToUnit,
   selectionController.updateStatus
 );
 
@@ -159,6 +161,7 @@ router.patch(
   authenticate,
   requireSUOOrAbove,
   requireServiceAccess('selection'),
+  scopeToUnit,
   selectionController.togglePhysicalVerification
 );
 
@@ -168,6 +171,7 @@ router.patch(
   authenticate,
   requireLeadOrCTO,
   requireServiceAccess('selection'),
+  scopeToUnit,
   selectionController.toggleUnitForwarded
 );
 

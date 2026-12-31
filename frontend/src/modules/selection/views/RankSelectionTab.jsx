@@ -504,39 +504,100 @@ export default function RankSelectionTab({ unit = '3AB', cycleYear = '2026-2027'
       {actionMessage && <div className="admin-alert success">{actionMessage}</div>}
       {error && <div className="admin-alert error">{error}</div>}
 
-      {/* ── Standard Sub-Tabs Navigation (Clean Short Tabs) ─────── */}
-      <div className="selection-tabs-nav no-print" style={{ marginBottom: '20px' }}>
-        <button
-          type="button"
-          className={`tab-btn ${activeTab === 'master' ? 'active' : ''}`}
-          onClick={() => setActiveTab('master')}
+      {/* ── Top Cohort Switcher: Pick Batch First ─────────────── */}
+      <div
+        className="no-print"
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '12px',
+          flexWrap: 'wrap',
+          marginBottom: '16px',
+        }}
+      >
+        <div
+          style={{
+            display: 'inline-flex',
+            background: '#e2e8f0',
+            borderRadius: '8px',
+            padding: '3px',
+            gap: '2px',
+          }}
         >
-          Rank Table
-        </button>
-        <button
-          type="button"
-          className={`tab-btn ${activeTab === 'r1' ? 'active' : ''}`}
-          onClick={() => setActiveTab('r1')}
-        >
-          Physical Test
-        </button>
-        <button
-          type="button"
-          className={`tab-btn ${activeTab === 'r2' ? 'active' : ''}`}
-          onClick={() => setActiveTab('r2')}
-        >
-          Interview
-        </button>
-        <button
-          type="button"
-          className={`tab-btn ${activeTab === 'settings' ? 'active' : ''}`}
-          onClick={() => setActiveTab('settings')}
-        >
-          Rank Setting
-        </button>
+          <button
+            type="button"
+            onClick={() => setRankYear('2nd')}
+            style={{
+              border: 'none',
+              borderRadius: '6px',
+              padding: '6px 14px',
+              fontSize: '0.84rem',
+              fontWeight: 700,
+              cursor: 'pointer',
+              background: rankYear === '2nd' ? '#1a237e' : 'transparent',
+              color: rankYear === '2nd' ? '#ffffff' : '#334155',
+            }}
+          >
+            2nd Year
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setRankYear('3rd');
+              setActiveTab('master');
+            }}
+            style={{
+              border: 'none',
+              borderRadius: '6px',
+              padding: '6px 14px',
+              fontSize: '0.84rem',
+              fontWeight: 700,
+              cursor: 'pointer',
+              background: rankYear === '3rd' ? '#1a237e' : 'transparent',
+              color: rankYear === '3rd' ? '#ffffff' : '#334155',
+            }}
+          >
+            3rd Year
+          </button>
+        </div>
       </div>
 
-      {/* ── Tab Content: Rank Table (2nd Year / 3rd Year Switcher) ── */}
+      {/* ── 2nd-Year Rounds Bar (hidden for 3rd-Year direct allotment) ── */}
+      {rankYear === '2nd' && (
+        <div className="selection-tabs-nav no-print" style={{ marginBottom: '20px' }}>
+          <button
+            type="button"
+            className={`tab-btn ${activeTab === 'master' ? 'active' : ''}`}
+            onClick={() => setActiveTab('master')}
+          >
+            Rank Table
+          </button>
+          <button
+            type="button"
+            className={`tab-btn ${activeTab === 'r1' ? 'active' : ''}`}
+            onClick={() => setActiveTab('r1')}
+          >
+            Physical Test
+          </button>
+          <button
+            type="button"
+            className={`tab-btn ${activeTab === 'r2' ? 'active' : ''}`}
+            onClick={() => setActiveTab('r2')}
+          >
+            Interview
+          </button>
+          <button
+            type="button"
+            className={`tab-btn ${activeTab === 'settings' ? 'active' : ''}`}
+            onClick={() => setActiveTab('settings')}
+          >
+            Rank Setting
+          </button>
+        </div>
+      )}
+
+      {/* ── Tab Content: Rank Table (2nd Year / 3rd Year) ── */}
       {activeTab === 'master' && (
         <section className="tab-pane-card">
           <div className="scoring-toolbar-header">
@@ -544,50 +605,6 @@ export default function RankSelectionTab({ unit = '3AB', cycleYear = '2026-2027'
               <h3 style={{ margin: 0, fontSize: '1.15rem', color: 'var(--navy, #002147)' }}>
                 {rankYear === '2nd' ? '2nd-Year Rank Merit' : '3rd-Year Rank Allotment'}
               </h3>
-
-              {/* Compact Sub-Switcher: [ 2nd Year ] [ 3rd Year ] */}
-              <div
-                style={{
-                  display: 'inline-flex',
-                  background: '#e2e8f0',
-                  borderRadius: '8px',
-                  padding: '3px',
-                  gap: '2px',
-                }}
-              >
-                <button
-                  type="button"
-                  onClick={() => setRankYear('2nd')}
-                  style={{
-                    border: 'none',
-                    borderRadius: '6px',
-                    padding: '4px 12px',
-                    fontSize: '0.82rem',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    background: rankYear === '2nd' ? '#1a237e' : 'transparent',
-                    color: rankYear === '2nd' ? '#ffffff' : '#334155',
-                  }}
-                >
-                  2nd Year
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRankYear('3rd')}
-                  style={{
-                    border: 'none',
-                    borderRadius: '6px',
-                    padding: '4px 12px',
-                    fontSize: '0.82rem',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    background: rankYear === '3rd' ? '#1a237e' : 'transparent',
-                    color: rankYear === '3rd' ? '#ffffff' : '#334155',
-                  }}
-                >
-                  3rd Year
-                </button>
-              </div>
             </div>
 
             {/* Official Action Toolbar */}

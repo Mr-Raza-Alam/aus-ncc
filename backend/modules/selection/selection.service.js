@@ -1018,8 +1018,10 @@ async function getApplicants({
 /**
  * Save Single Round Score for an applicant (R1, R2, R3)
  */
-async function saveApplicantRoundScore(applicantId, { round, scoreData }, user) {
-  const applicant = await Applicant.findById(applicantId);
+async function saveApplicantRoundScore(applicantId, { round, scoreData }, user, effectiveUnit) {
+  const applicant = await Applicant.findOne(
+    effectiveUnit ? { _id: applicantId, unit: effectiveUnit } : { _id: applicantId }
+  );
   if (!applicant) {
     const err = new Error('Applicant not found.');
     err.statusCode = 404;
@@ -1203,7 +1205,7 @@ async function batchSaveRoundScores({ round, entries, unit = '3AB', cycleYear = 
  * CTO Master Table Action: Update candidate selection status
  * Status: 'selected' | 'waiting_list' | 'disqualified' | 'onboarded'
  */
-async function updateApplicantStatus(applicantId, { status }, user) {
+async function updateApplicantStatus(applicantId, { status }, user, effectiveUnit) {
   const allowed = ['selected', 'waiting_list', 'disqualified', 'onboarded'];
   if (!allowed.includes(status)) {
     const err = new Error(`Status must be one of: ${allowed.join(', ')}`);
@@ -1211,7 +1213,9 @@ async function updateApplicantStatus(applicantId, { status }, user) {
     throw err;
   }
 
-  const applicant = await Applicant.findById(applicantId);
+  const applicant = await Applicant.findOne(
+    effectiveUnit ? { _id: applicantId, unit: effectiveUnit } : { _id: applicantId }
+  );
   if (!applicant) {
     const err = new Error('Applicant not found.');
     err.statusCode = 404;
@@ -1239,8 +1243,10 @@ async function updateApplicantStatus(applicantId, { status }, user) {
 /**
  * Checkbox 1: SUO / Senior Cadets verify physical form submitted at NCC office
  */
-async function togglePhysicalFormSubmitted(applicantId, { received }, user) {
-  const applicant = await Applicant.findById(applicantId);
+async function togglePhysicalFormSubmitted(applicantId, { received }, user, effectiveUnit) {
+  const applicant = await Applicant.findOne(
+    effectiveUnit ? { _id: applicantId, unit: effectiveUnit } : { _id: applicantId }
+  );
   if (!applicant) {
     const err = new Error('Applicant not found.');
     err.statusCode = 404;
@@ -1300,8 +1306,10 @@ async function togglePhysicalFormSubmitted(applicantId, { received }, user) {
 /**
  * Checkbox 2: Admin confirms dossier forwarded to 3 Assam Bn HQ
  */
-async function togglePhysicalFormForwarded(applicantId, { forwarded }, user) {
-  const applicant = await Applicant.findById(applicantId);
+async function togglePhysicalFormForwarded(applicantId, { forwarded }, user, effectiveUnit) {
+  const applicant = await Applicant.findOne(
+    effectiveUnit ? { _id: applicantId, unit: effectiveUnit } : { _id: applicantId }
+  );
   if (!applicant) {
     const err = new Error('Applicant not found.');
     err.statusCode = 404;
@@ -1662,7 +1670,7 @@ async function batchSaveRankScores({ round, scores, unit = '3AB', cycleYear = '2
   const settings = await getSelectionSettings(unit, cycleYear);
 
   for (const item of scores) {
-    const candidate = await RankCandidate.findById(item.candidateId);
+    const candidate = await RankCandidate.findOne({ _id: item.candidateId, unit });
     if (!candidate) continue;
 
     if (round === 'r1') {
@@ -1728,7 +1736,7 @@ async function saveRankAllocations({ allocations, unit = '3AB', cycleYear = '202
 
   const results = [];
   for (const item of allocations) {
-    const candidate = await RankCandidate.findById(item.candidateId);
+    const candidate = await RankCandidate.findOne({ _id: item.candidateId, unit });
     if (!candidate) continue;
 
     if (item.allocatedRank !== undefined) {

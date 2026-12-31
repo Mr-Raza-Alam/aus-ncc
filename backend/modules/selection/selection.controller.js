@@ -224,13 +224,15 @@ async function listApplicants(req, res, next) {
 
 async function saveScore(req, res, next) {
   try {
+    const unit = req.effectiveUnit || req.user?.unit || '3AB';
     const { applicantId } = req.params;
     const { round, scoreData } = req.body;
 
     const updated = await selectionService.saveApplicantRoundScore(
       applicantId,
       { round, scoreData },
-      req.user
+      req.user,
+      unit
     );
 
     res.json({
@@ -266,13 +268,15 @@ async function batchSaveScores(req, res, next) {
 
 async function updateStatus(req, res, next) {
   try {
+    const unit = req.effectiveUnit || req.user?.unit || '3AB';
     const { applicantId } = req.params;
     const { status } = req.body;
 
     const updated = await selectionService.updateApplicantStatus(
       applicantId,
       { status },
-      req.user
+      req.user,
+      unit
     );
 
     res.json({
@@ -305,13 +309,15 @@ async function notifyStatusEmails(req, res, next) {
 
 async function togglePhysicalVerification(req, res, next) {
   try {
+    const unit = req.effectiveUnit || req.user?.unit || '3AB';
     const { applicantId } = req.params;
     const { received } = req.body;
 
     const updated = await selectionService.togglePhysicalFormSubmitted(
       applicantId,
       { received },
-      req.user
+      req.user,
+      unit
     );
 
     res.json({
@@ -326,13 +332,15 @@ async function togglePhysicalVerification(req, res, next) {
 
 async function toggleUnitForwarded(req, res, next) {
   try {
+    const unit = req.effectiveUnit || req.user?.unit || '3AB';
     const { applicantId } = req.params;
     const { forwarded } = req.body;
 
     const updated = await selectionService.togglePhysicalFormForwarded(
       applicantId,
       { forwarded },
-      req.user
+      req.user,
+      unit
     );
 
     res.json({
@@ -531,7 +539,8 @@ async function exportMeritCsv(req, res, next) {
 
 async function listRankCandidates(req, res, next) {
   try {
-    const { unit = '3AB', cycleYear = '2026-2027', gender, search } = req.query;
+    const unit = req.effectiveUnit || req.user?.unit || '3AB';
+    const { cycleYear = '2026-2027', gender, search } = req.query;
     const result = await selectionService.getRankCandidates({ unit, cycleYear, gender, search });
     res.json({
       success: true,
@@ -544,7 +553,8 @@ async function listRankCandidates(req, res, next) {
 
 async function syncRankCandidates(req, res, next) {
   try {
-    const { unit = '3AB', cycleYear = '2026-2027' } = req.body;
+    const unit = req.effectiveUnit || req.user?.unit || '3AB';
+    const { cycleYear = '2026-2027' } = req.body || {};
     const result = await selectionService.syncRankCandidates(unit, cycleYear);
     res.json({
       success: true,
@@ -558,7 +568,8 @@ async function syncRankCandidates(req, res, next) {
 
 async function batchSaveRankScores(req, res, next) {
   try {
-    const { round, scores, unit = '3AB', cycleYear = '2026-2027' } = req.body;
+    const unit = req.effectiveUnit || req.user?.unit || '3AB';
+    const { round, scores, cycleYear = '2026-2027' } = req.body || {};
     const result = await selectionService.batchSaveRankScores(
       { round, scores, unit, cycleYear },
       req.user
@@ -575,7 +586,8 @@ async function batchSaveRankScores(req, res, next) {
 
 async function saveRankAllocations(req, res, next) {
   try {
-    const { allocations, unit = '3AB', cycleYear = '2026-2027' } = req.body;
+    const unit = req.effectiveUnit || req.user?.unit || '3AB';
+    const { allocations, cycleYear = '2026-2027' } = req.body || {};
     const result = await selectionService.saveRankAllocations(
       { allocations, unit, cycleYear },
       req.user
@@ -592,7 +604,8 @@ async function saveRankAllocations(req, res, next) {
 
 async function promulgateRankDecisions(req, res, next) {
   try {
-    const { unit = '3AB', cycleYear = '2026-2027', notifyByEmail = false } = req.body;
+    const unit = req.effectiveUnit || req.user?.unit || '3AB';
+    const { cycleYear = '2026-2027', notifyByEmail = false } = req.body || {};
     const result = await selectionService.promulgateRanks(
       { unit, cycleYear, notifyByEmail: Boolean(notifyByEmail) },
       req.user
@@ -638,7 +651,8 @@ async function promulgateThirdYearRanks(req, res, next) {
 
 async function updatePipeline2Settings(req, res, next) {
   try {
-    const { unit = '3AB', cycleYear = '2026-2027' } = req.query;
+    const unit = req.effectiveUnit || req.user?.unit || '3AB';
+    const { cycleYear = '2026-2027' } = req.query;
     const result = await selectionService.updatePipeline2Settings(
       unit,
       cycleYear,
