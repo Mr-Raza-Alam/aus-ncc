@@ -28,7 +28,8 @@ export default function OfficerSessionView() {
   // Open session launch state
   const [sessionType, setSessionType] = useState('Ground Drill / Practical Parade');
   const [isRefreshmentDaySelected, setIsRefreshmentDaySelected] = useState('no');
-  const [targetYears, setTargetYears] = useState([1, 2, 3]);
+  const [batchChoice, setBatchChoice] = useState('all');
+  const [activeUnitYears, setActiveUnitYears] = useState([1, 2, 3]);
   const [venueLat, setVenueLat] = useState(24.6865);
   const [venueLng, setVenueLng] = useState(92.7483);
   const [venueName, setVenueName] = useState('Assam University Parade Ground');
@@ -152,8 +153,8 @@ export default function OfficerSessionView() {
         if (s.geofenceRadiusMeters) setRadiusMeters(s.geofenceRadiusMeters);
         if (s.attendanceWindowMinutes) setWindowMinutes(s.attendanceWindowMinutes);
         if (s.nerPortalUrl) setNerPortalUrl(s.nerPortalUrl);
-        if (Array.isArray(s.activeYears) && s.activeYears.length > 0 && !session) {
-          setTargetYears(s.activeYears);
+        if (Array.isArray(s.activeYears) && s.activeYears.length > 0) {
+          setActiveUnitYears(s.activeYears);
         }
       }
     } catch (err) {
@@ -343,10 +344,14 @@ export default function OfficerSessionView() {
     setOpenError('');
 
     try {
+      const selectedTargetYears =
+        batchChoice === 'all'
+          ? activeUnitYears
+          : batchChoice.split(',').map((y) => Number(y));
       const res = await api.post('/api/attendance/session/open', {
         sessionType,
         sessionCategory: isRefreshmentDaySelected === 'yes' ? 'refreshment' : 'casual',
-        targetYears,
+        targetYears: selectedTargetYears,
         venue: {
           lat: Number(venueLat),
           lng: Number(venueLng),
@@ -971,39 +976,18 @@ export default function OfficerSessionView() {
                             </select>
                           </td>
                           <td className="launch-nowrap">
-                            <div style={{ display: 'inline-flex', gap: '4px' }} role="group" aria-label="Target batches">
-                              {[1, 2, 3].map((yr) => {
-                                const selected = targetYears.includes(yr);
-                                return (
-                                  <button
-                                    key={yr}
-                                    type="button"
-                                    aria-pressed={selected}
-                                    onClick={() =>
-                                      setTargetYears((prev) => {
-                                        if (prev.includes(yr)) {
-                                          return prev.length > 1 ? prev.filter((y) => y !== yr) : prev;
-                                        }
-                                        return [...prev, yr].sort();
-                                      })
-                                    }
-                                    style={{
-                                      border: selected ? '1px solid #1a237e' : '1px solid #cbd5e1',
-                                      background: selected ? '#1a237e' : '#ffffff',
-                                      color: selected ? '#ffffff' : '#475569',
-                                      borderRadius: '6px',
-                                      padding: '3px 7px',
-                                      fontSize: '0.75rem',
-                                      fontWeight: 700,
-                                      cursor: 'pointer',
-                                    }}
-                                    title={selected ? `Include Year ${yr} (click to exclude)` : `Exclude Year ${yr} (click to include)`}
-                                  >
-                                    Y{yr}
-                                  </button>
-                                );
-                              })}
-                            </div>
+                            <select
+                              className="launch-select"
+                              value={batchChoice}
+                              onChange={(e) => setBatchChoice(e.target.value)}
+                              aria-label="Target batch"
+                            >
+                              <option value="all">All</option>
+                              <option value="2,3">Year 2 &amp; 3</option>
+                              <option value="1">Year 1</option>
+                              <option value="2">Year 2</option>
+                              <option value="3">Year 3</option>
+                            </select>
                           </td>
                           <td className="launch-venue-cell">{venueName || 'Not configured'}</td>
                           <td className="launch-nowrap">{radiusMeters ? `${radiusMeters} m` : '—'}</td>
