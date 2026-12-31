@@ -120,29 +120,21 @@
   opacity: 1;
 }
 
-.ca-scope-toggle {
-  display: inline-flex;
-  background: #e2e8f0;
+.ca-year-select {
+  border: 1px solid #cbd5e1;
   border-radius: 7px;
-  padding: 2px;
-  gap: 2px;
-}
-
-.ca-scope-btn {
-  border: none;
-  background: transparent;
-  color: #334155;
-  font-size: 0.76rem;
-  font-weight: 700;
   padding: 4px 10px;
-  border-radius: 5px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #1a237e;
+  background: #ffffff;
   cursor: pointer;
-  white-space: nowrap;
 }
 
-.ca-scope-btn.active {
-  background: #1a237e;
-  color: #ffffff;
+.ca-year-select:focus {
+  outline: none;
+  border-color: #1a237e;
+  box-shadow: 0 0 0 2px rgba(26, 35, 126, 0.12);
 }
 
 .ca-alert.ok {

@@ -849,7 +849,7 @@ async function manualMarkAttendance({ sessionId, userId, status = 'P', reason = 
 }
 
 // ── 5. Analytics & Reports ──────────────────────────────────────────
-async function getCadetPersonalAttendance(user, { showAll = false, scope = 'current' } = {}) {
+async function getCadetPersonalAttendance(user, { showAll = false, scope = 'current', viewYear = null } = {}) {
   const { _id: userId, unit } = user;
   const [settings, cadetDoc] = await Promise.all([
     getOrCreateSettings(unit),
@@ -862,10 +862,25 @@ async function getCadetPersonalAttendance(user, { showAll = false, scope = 'curr
     user.status === 'alumni' ||
     user.year === 'alumni';
 
-  const useAllTenure = isAlumni || scope === 'all';
-  const sessionQuery = useAllTenure
-    ? { unit, status: 'closed' }
-    : getTrainingYearSessionFilter(unit, settings);
+  const currentCadetYear = isAlumni ? null : ([1, 2, 3].includes(Number(cadetDoc?.year ?? user.year)) ? Number(cadetDoc?.year ?? user.year) : 1);
+
+  const rawViewYear = viewYear !== null && viewYear !== undefined && viewYear !== '' ? String(viewYear).toLowerCase() : null;
+  let resolvedView = 'current';
+  if (rawViewYear === 'all') {
+    resolvedView = 'all';
+  } else if (['1', '2', '3'].includes(rawViewYear)) {
+    const requestedYr = Number(rawViewYear);
+    if (isAlumni || requestedYr <= currentCadetYear) {
+      resolvedView = requestedYr;
+    }
+  } else if (isAlumni || scope === 'all') {
+    resolvedView = 'all';
+  }
+
+  const isViewingCurrentYear = !isAlumni && (resolvedView === 'current' || resolvedView === currentCadetYear);
+  const sessionQuery = isViewingCurrentYear
+    ? getTrainingYearSessionFilter(unit, settings)
+    : { unit, status: 'closed' };
 
   const allSessions = await AttendanceSession.find(sessionQuery).sort({ startTime: -1 });
   const alumniAtMs = isAlumni && cadetDoc?.alumniAt ? new Date(cadetDoc.alumniAt).getTime() : null;
@@ -874,12 +889,19 @@ async function getCadetPersonalAttendance(user, { showAll = false, scope = 'curr
     alumniAt: cadetDoc?.alumniAt || user.alumniAt,
     regimentalNo: user.regimentalNo,
   };
+  const startTY = getCadetStartTrainingYear(cadetInfo);
 
   const sessions = allSessions.filter((s) => {
     if (alumniAtMs && new Date(s.closedAt || s.startTime).getTime() > alumniAtMs) return false;
-    return useAllTenure
-      ? isSessionInCadetTenure(s, cadetInfo)
-      : sessionIncludesYear(s, cadetInfo.year);
+    if (isViewingCurrentYear) {
+      return sessionIncludesYear(s, currentCadetYear);
+    }
+    if (resolvedView === 'all') {
+      return isSessionInCadetTenure(s, cadetInfo);
+    }
+    const sDate = s.closedAt || s.startTime || s.date;
+    const cadetYrAtSession = getTrainingYearStart(sDate) - startTY + 1;
+    return cadetYrAtSession === resolvedView && sessionIncludesYear(s, resolvedView);
   });
   const totalSessionsCount = sessions.length;
   const sessionIds = sessions.map((s) => s._id);
@@ -947,7 +969,9 @@ async function getCadetPersonalAttendance(user, { showAll = false, scope = 'curr
     minAttendancePercent: settings.minAttendancePercent,
     isEligible: tenurePercentage === null ? true : tenurePercentage >= settings.minAttendancePercent,
     isAlumni,
-    scope: useAllTenure ? 'all' : 'current',
+    currentCadetYear,
+    viewYear: resolvedView === 'current' ? currentCadetYear : resolvedView,
+    scope: resolvedView === 'all' ? 'all' : 'current',
     attendanceHistoryClearedAt: clearedAt,
     hiddenHistoryCount,
     history: visibleHistory,

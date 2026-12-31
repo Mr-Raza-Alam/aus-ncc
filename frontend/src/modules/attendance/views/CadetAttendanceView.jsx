@@ -31,7 +31,7 @@ export default function CadetAttendanceView() {
   const [markError, setMarkError] = useState(null);
   const [historyPage, setHistoryPage] = useState(1);
   const [showAllHistory, setShowAllHistory] = useState(false);
-  const [tenureScope, setTenureScope] = useState('current'); // 'current' | 'all'
+  const [viewYear, setViewYear] = useState(''); // '' = default (current year for active, 'all' for alumni)
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [clearingHistory, setClearingHistory] = useState(false);
   const watchIdRef = useRef(null);
@@ -60,7 +60,7 @@ export default function CadetAttendanceView() {
     return () => clearTimeout(timer);
   }, [markResult]);
 
-  const fetchAttendanceData = useCallback(async (includeAll = showAllHistory, scopeVal = tenureScope) => {
+  const fetchAttendanceData = useCallback(async (includeAll = showAllHistory, yearChoice = viewYear) => {
     try {
       try {
         const resActive = await api.get('/api/attendance/session/active');
@@ -73,7 +73,7 @@ export default function CadetAttendanceView() {
         const resMe = await api.get('/api/attendance/me', {
           params: {
             ...(includeAll ? { showAll: 'true' } : {}),
-            ...(scopeVal === 'all' ? { scope: 'all' } : {}),
+            ...(yearChoice ? { viewYear: yearChoice } : {}),
           },
         });
         setData(resMe.data.data);
@@ -83,17 +83,17 @@ export default function CadetAttendanceView() {
     } finally {
       setLoading(false);
     }
-  }, [showAllHistory, tenureScope]);
+  }, [showAllHistory, viewYear]);
 
   useEffect(() => {
-    fetchAttendanceData(showAllHistory, tenureScope);
-    const interval = setInterval(() => fetchAttendanceData(showAllHistory, tenureScope), 30000);
+    fetchAttendanceData(showAllHistory, viewYear);
+    const interval = setInterval(() => fetchAttendanceData(showAllHistory, viewYear), 30000);
     return () => clearInterval(interval);
-  }, [fetchAttendanceData, showAllHistory, tenureScope]);
+  }, [fetchAttendanceData, showAllHistory, viewYear]);
 
-  const handleTenureScopeChange = (nextScope) => {
-    if (nextScope === tenureScope) return;
-    setTenureScope(nextScope);
+  const handleViewYearChange = (nextYear) => {
+    if (nextYear === viewYear) return;
+    setViewYear(nextYear);
     setHistoryPage(1);
   };
 
@@ -376,24 +376,42 @@ export default function CadetAttendanceView() {
             </span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            {!data?.isAlumni && (
-              <div className="ca-scope-toggle" role="group" aria-label="Attendance period">
-                <button
-                  type="button"
-                  className={`ca-scope-btn${tenureScope === 'current' ? ' active' : ''}`}
-                  onClick={() => handleTenureScopeChange('current')}
+            {(() => {
+              const isAlum = Boolean(data?.isAlumni);
+              const currYr = data?.currentCadetYear || 1;
+              if (!isAlum && currYr <= 1) return null;
+
+              const selectVal = viewYear || String(data?.viewYear || (isAlum ? 'all' : currYr));
+              const options = isAlum
+                ? [
+                    { value: 'all', label: 'All 3 Years' },
+                    { value: '3', label: 'Year 3' },
+                    { value: '2', label: 'Year 2' },
+                    { value: '1', label: 'Year 1' },
+                  ]
+                : Array.from({ length: currYr }, (_, idx) => {
+                    const yr = currYr - idx;
+                    return {
+                      value: String(yr),
+                      label: yr === currYr ? `Year ${yr} (Current)` : `Year ${yr}`,
+                    };
+                  });
+
+              return (
+                <select
+                  className="ca-year-select"
+                  value={selectVal}
+                  onChange={(e) => handleViewYearChange(e.target.value)}
+                  aria-label="Select training year"
                 >
-                  This Year
-                </button>
-                <button
-                  type="button"
-                  className={`ca-scope-btn${tenureScope === 'all' ? ' active' : ''}`}
-                  onClick={() => handleTenureScopeChange('all')}
-                >
-                  All Tenure
-                </button>
-              </div>
-            )}
+                  {options.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              );
+            })()}
             <span
               className={`ca-elig-pill ${!hasClasses ? '' : isEligible ? 'ok' : 'low'}`}
               style={!hasClasses ? { background: '#f1f5f9', color: '#64748b' } : undefined}

@@ -534,7 +534,12 @@ async function getMyAttendance(req, res) {
   try {
     const showAll = req.query.showAll === 'true' || req.query.showAll === '1';
     const scope = req.query.scope === 'all' ? 'all' : 'current';
-    const result = await attendanceService.getCadetPersonalAttendance(req.user, { showAll, scope });
+    const viewYear = req.query.viewYear || null;
+    const result = await attendanceService.getCadetPersonalAttendance(req.user, {
+      showAll,
+      scope,
+      viewYear,
+    });
     res.json({ success: true, data: result });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message || 'Failed to load attendance history.' });
