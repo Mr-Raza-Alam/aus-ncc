@@ -251,9 +251,17 @@ async function deleteCadet(req, res) {
 async function openSession(req, res) {
   try {
     const targetUnit = getTargetUnit(req);
-    const { venue, sessionType, sessionCategory, targetYears, declaredPresentCount } = req.body;
+    const {
+      venue,
+      sessionType,
+      sessionCategory,
+      targetYears,
+      declaredPresentCount,
+      offCampusConfirmed,
+      offCampusReason,
+    } = req.body;
 
-    if (!venue || typeof venue.lat !== 'number' || typeof venue.lng !== 'number') {
+    if (!venue || !Number.isFinite(venue.lat) || !Number.isFinite(venue.lng)) {
       return res.status(400).json({ success: false, message: 'Valid venue coordinates (lat, lng) are required.' });
     }
 
@@ -264,6 +272,8 @@ async function openSession(req, res) {
       sessionCategory,
       targetYears,
       declaredPresentCount,
+      offCampusConfirmed: Boolean(offCampusConfirmed),
+      offCampusReason,
       openedBy: req.user._id,
     });
 
@@ -282,7 +292,12 @@ async function openSession(req, res) {
       data: result.session,
     });
   } catch (err) {
-    res.status(err.status || 500).json({ success: false, message: err.message || 'Failed to open session.' });
+    res.status(err.status || 500).json({
+      success: false,
+      message: err.message || 'Failed to open session.',
+      ...(err.code ? { code: err.code } : {}),
+      ...(err.distanceKm !== undefined ? { distanceKm: err.distanceKm } : {}),
+    });
   }
 }
 
@@ -837,7 +852,12 @@ async function updateSettings(req, res) {
 
     res.json({ success: true, message: 'Attendance settings updated.', data: settings });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message || 'Failed to update settings.' });
+    res.status(err.status || 500).json({
+      success: false,
+      message: err.message || 'Failed to update settings.',
+      ...(err.code ? { code: err.code } : {}),
+      ...(err.distanceKm !== undefined ? { distanceKm: err.distanceKm } : {}),
+    });
   }
 }
 

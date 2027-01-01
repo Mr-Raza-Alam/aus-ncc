@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '../../../shared/auth/AuthContext';
 import api from '../../../shared/api/axios';
 import { formatDateIST, formatTimeIST, getTodayISTIso } from '../../../shared/utils/dateTime';
@@ -10,6 +10,28 @@ import VenueMapPicker from '../../../components/VenueMapPicker/VenueMapPicker';
 import './OfficerSessionView.css';
 
 const LIVE_PAGE_SIZE = 10;
+const AUS_CAMPUS_CENTER = { lat: 24.6865, lng: 92.7483 };
+const MAX_CAMPUS_RADIUS_METERS = 4000;
+const OFF_CAMPUS_MIN_REASON_LENGTH = 5;
+const GPS_LOCK_MS = 8000;
+const GPS_EARLY_LOCK_ACCURACY_M = 25;
+const GPS_MAX_ACCEPTED_ACCURACY_M = 200;
+
+function getDistanceFromCampusKm(lat, lng) {
+  if (String(lat ?? '').trim() === '' || String(lng ?? '').trim() === '') return null;
+  const numLat = Number(lat);
+  const numLng = Number(lng);
+  if (!Number.isFinite(numLat) || !Number.isFinite(numLng)) return null;
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const R = 6371000;
+  const dLat = toRad(numLat - AUS_CAMPUS_CENTER.lat);
+  const dLng = toRad(numLng - AUS_CAMPUS_CENTER.lng);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(AUS_CAMPUS_CENTER.lat)) * Math.cos(toRad(numLat)) * Math.sin(dLng / 2) ** 2;
+  const meters = 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return Number((meters / 1000).toFixed(1));
+}
 
 const SESSION_TYPES = [
   'Ground Drill / Practical Parade',
@@ -54,6 +76,13 @@ export default function OfficerSessionView() {
   const [configError, setConfigError] = useState('');
   const [configMsg, setConfigMsg] = useState('');
   const [gpsAccuracyMeters, setGpsAccuracyMeters] = useState(null);
+  const [gpsStatus, setGpsStatus] = useState('');
+  const [configOffCampusConfirmed, setConfigOffCampusConfirmed] = useState(false);
+  const [configOffCampusReason, setConfigOffCampusReason] = useState('');
+  const [launchOffCampusConfirmed, setLaunchOffCampusConfirmed] = useState(false);
+  const [launchOffCampusReason, setLaunchOffCampusReason] = useState('');
+  const watchIdRef = useRef(null);
+  const lockTimerRef = useRef(null);
   const [launchReset, setLaunchReset] = useState(false);
   const [clockNow, setClockNow] = useState(() => new Date());
 
@@ -249,30 +278,35 @@ export default function OfficerSessionView() {
     }
   };
 
-  const handleAcquireGPS = () => {
-    if (!navigator.geolocation) {
-      setOpenError('Geolocation is not supported by your browser.');
-      return;
+  const stopGpsWatch = useCallback(() => {
+    if (watchIdRef.current !== null && navigator.geolocation) {
+      navigator.geolocation.clearWatch(watchIdRef.current);
+      watchIdRef.current = null;
     }
-    setLocating(true);
-    setOpenError('');
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setVenueLat(parseFloat(pos.coords.latitude.toFixed(6)));
-        setVenueLng(parseFloat(pos.coords.longitude.toFixed(6)));
-        setLocating(false);
-      },
-      (err) => {
-        setOpenError(`Could not fetch device GPS: ${err.message}`);
-        setLocating(false);
-      },
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
-    );
-  };
+    if (lockTimerRef.current) {
+      clearTimeout(lockTimerRef.current);
+      lockTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => stopGpsWatch();
+  }, [stopGpsWatch]);
+
+  useEffect(() => {
+    if (!configModalOpen) {
+      stopGpsWatch();
+      setLocating(false);
+      setGpsStatus('');
+    }
+  }, [configModalOpen, stopGpsWatch]);
 
   const openConfigModal = () => {
     setConfigError('');
     setGpsAccuracyMeters(null);
+    setGpsStatus('');
+    setConfigOffCampusConfirmed(false);
+    setConfigOffCampusReason('');
     setConfigDraft({
       defaultVenueName: venueName || '',
       defaultVenueLat: String(venueLat ?? ''),
@@ -285,6 +319,22 @@ export default function OfficerSessionView() {
 
   const handleSaveConfig = async (e) => {
     e.preventDefault();
+    const draftDistKm = getDistanceFromCampusKm(
+      configDraft.defaultVenueLat,
+      configDraft.defaultVenueLng
+    );
+    const isOffCampusDraft =
+      draftDistKm !== null && draftDistKm > MAX_CAMPUS_RADIUS_METERS / 1000;
+    if (
+      isOffCampusDraft &&
+      (!configOffCampusConfirmed || configOffCampusReason.trim().length < OFF_CAMPUS_MIN_REASON_LENGTH)
+    ) {
+      setConfigError(
+        `This venue is ${draftDistKm} km from Assam University Campus. Tick the confirmation checkbox and enter a short reason (min ${OFF_CAMPUS_MIN_REASON_LENGTH} characters).`
+      );
+      return;
+    }
+
     setConfigSaving(true);
     setConfigError('');
     try {
@@ -294,6 +344,8 @@ export default function OfficerSessionView() {
         defaultVenueLng: Number(configDraft.defaultVenueLng),
         geofenceRadiusMeters: Number(configDraft.geofenceRadiusMeters),
         attendanceWindowMinutes: Number(configDraft.attendanceWindowMinutes),
+        offCampusConfirmed: isOffCampusDraft ? configOffCampusConfirmed : false,
+        offCampusReason: isOffCampusDraft ? configOffCampusReason.trim() : '',
       });
       const s = res.data?.data;
       if (s) {
@@ -302,6 +354,8 @@ export default function OfficerSessionView() {
         setVenueLng(s.defaultVenueLng);
         setRadiusMeters(s.geofenceRadiusMeters);
         setWindowMinutes(s.attendanceWindowMinutes);
+        setLaunchOffCampusConfirmed(false);
+        setLaunchOffCampusReason('');
       }
       setConfigModalOpen(false);
       setConfigMsg('Live session configuration saved.');
@@ -318,21 +372,93 @@ export default function OfficerSessionView() {
       setConfigError('Geolocation is not supported by your browser.');
       return;
     }
+
+    stopGpsWatch();
     setLocating(true);
     setConfigError('');
-    navigator.geolocation.getCurrentPosition(
+    setGpsAccuracyMeters(null);
+    setGpsStatus('Acquiring GPS lock…');
+
+    let bestPos = null;
+    let finalized = false;
+
+    const finalize = () => {
+      if (finalized) return;
+      finalized = true;
+      stopGpsWatch();
+      setLocating(false);
+      setGpsStatus('');
+
+      if (!bestPos) {
+        setConfigError(
+          'Could not get a device GPS fix. Your saved venue pin was kept unchanged — drag the pin onto the exact ground on Satellite view.'
+        );
+        return;
+      }
+
+      const acc = Math.round(bestPos.coords.accuracy || 0);
+      if (acc > GPS_MAX_ACCEPTED_ACCURACY_M) {
+        setGpsAccuracyMeters(null);
+        setConfigError(
+          `Weak GPS signal (±${acc} m) — your saved venue pin was kept unchanged. Step outside toward open sky and retry, or drag the pin onto the exact ground on Satellite view.`
+        );
+        return;
+      }
+
+      setConfigDraft((prev) => ({
+        ...prev,
+        defaultVenueLat: String(Number(bestPos.coords.latitude.toFixed(6))),
+        defaultVenueLng: String(Number(bestPos.coords.longitude.toFixed(6))),
+      }));
+      setConfigOffCampusConfirmed(false);
+      setConfigOffCampusReason('');
+      setGpsAccuracyMeters(acc);
+    };
+
+    lockTimerRef.current = setTimeout(() => {
+      finalize();
+    }, GPS_LOCK_MS);
+
+    watchIdRef.current = navigator.geolocation.watchPosition(
       (pos) => {
-        setConfigDraft((prev) => ({
-          ...prev,
-          defaultVenueLat: String(Number(pos.coords.latitude.toFixed(6))),
-          defaultVenueLng: String(Number(pos.coords.longitude.toFixed(6))),
-        }));
-        setGpsAccuracyMeters(Math.round(pos.coords.accuracy || 0));
-        setLocating(false);
+        if (finalized) return;
+        const acc = Math.round(pos.coords.accuracy || 0);
+        if (!bestPos || (pos.coords.accuracy || Infinity) < (bestPos.coords.accuracy || Infinity)) {
+          bestPos = pos;
+        }
+        const bestAcc = Math.round(bestPos.coords.accuracy || 0);
+        setGpsStatus(
+          `Refining GPS… ±${bestAcc} m${bestAcc > 100 ? ' (step toward open sky for a sharper fix)' : ''}`
+        );
+        if (acc > 0 && acc <= GPS_EARLY_LOCK_ACCURACY_M) {
+          finalize();
+        }
       },
       (err) => {
-        setConfigError(`GPS Error: ${err.message}. You can enter coordinates manually.`);
+        if (finalized) return;
+        if (err.code === 1) {
+          finalized = true;
+          stopGpsWatch();
+          setLocating(false);
+          setGpsStatus('');
+          setConfigError('Location permission denied. Allow GPS access or drag the pin on Satellite view.');
+          return;
+        }
+        if (bestPos) {
+          finalize();
+          return;
+        }
+        finalized = true;
+        stopGpsWatch();
         setLocating(false);
+        setGpsStatus('');
+        if (err.code === 2) {
+          setConfigError('Location unavailable. Ensure device GPS is turned on or drag the pin on Satellite view.');
+        } else if (err.code === 3) {
+          setConfigError('Location request timed out. Step toward open sky or drag the pin on Satellite view.');
+        } else {
+          setConfigError(`GPS Error: ${err.message}. You can drag the pin on Satellite view.`);
+        }
       },
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
     );
@@ -340,6 +466,18 @@ export default function OfficerSessionView() {
 
   const handleOpenSession = async (e) => {
     if (e && e.preventDefault) e.preventDefault();
+    const distKm = getDistanceFromCampusKm(venueLat, venueLng);
+    const isOffCampus = distKm !== null && distKm > MAX_CAMPUS_RADIUS_METERS / 1000;
+    if (
+      isOffCampus &&
+      (!launchOffCampusConfirmed || launchOffCampusReason.trim().length < OFF_CAMPUS_MIN_REASON_LENGTH)
+    ) {
+      setOpenError(
+        `This venue is ${distKm} km from Assam University Campus. Tick the confirmation checkbox and enter a short reason (min ${OFF_CAMPUS_MIN_REASON_LENGTH} characters) before starting.`
+      );
+      return;
+    }
+
     setOpenSubmitting(true);
     setOpenError('');
 
@@ -359,10 +497,14 @@ export default function OfficerSessionView() {
           name: venueName.trim(),
         },
         declaredPresentCount: Number(declaredCount) || 0,
+        offCampusConfirmed: isOffCampus ? launchOffCampusConfirmed : false,
+        offCampusReason: isOffCampus ? launchOffCampusReason.trim() : '',
       });
       const opened = res.data.data;
       setActiveSession(opened);
       setLaunchReset(false);
+      setLaunchOffCampusConfirmed(false);
+      setLaunchOffCampusReason('');
       setReconcileCount(Number(declaredCount) || 0);
       setSessionReport(null);
       if (opened?._id) {
@@ -585,6 +727,23 @@ export default function OfficerSessionView() {
   const previewLat = activeSession?.venue?.lat ?? venueLat;
   const previewLng = activeSession?.venue?.lng ?? venueLng;
   const previewRadius = activeSession?.venue?.radiusMeters || radiusMeters;
+
+  const configDistanceKm = getDistanceFromCampusKm(
+    configDraft.defaultVenueLat,
+    configDraft.defaultVenueLng
+  );
+  const isConfigOffCampus =
+    configDistanceKm !== null && configDistanceKm > MAX_CAMPUS_RADIUS_METERS / 1000;
+  const isConfigOffCampusBlocked =
+    isConfigOffCampus &&
+    (!configOffCampusConfirmed || configOffCampusReason.trim().length < OFF_CAMPUS_MIN_REASON_LENGTH);
+
+  const launchDistanceKm = getDistanceFromCampusKm(venueLat, venueLng);
+  const isLaunchOffCampus =
+    launchDistanceKm !== null && launchDistanceKm > MAX_CAMPUS_RADIUS_METERS / 1000;
+  const isLaunchOffCampusBlocked =
+    isLaunchOffCampus &&
+    (!launchOffCampusConfirmed || launchOffCampusReason.trim().length < OFF_CAMPUS_MIN_REASON_LENGTH);
 
   return (
     <div className="officer-session-page">
@@ -913,6 +1072,33 @@ export default function OfficerSessionView() {
 
                 {openError && <div className="alert-box alert-danger" style={{ marginBottom: '12px' }}>{openError}</div>}
 
+                {!showClosedRow && isLaunchOffCampus && (
+                  <div className="offcampus-warning-box" style={{ marginBottom: '12px' }}>
+                    <div className="offcampus-warning-title">
+                      ⚠ Off-Campus Venue — {launchDistanceKm} km from Assam University Campus
+                    </div>
+                    <p className="offcampus-warning-sub">
+                      Normal classes are within 4 km of campus. Verify the pin on the map above and record why this session is off-campus (saved in the session audit log).
+                    </p>
+                    <label className="offcampus-confirm-check">
+                      <input
+                        type="checkbox"
+                        checked={launchOffCampusConfirmed}
+                        onChange={(e) => setLaunchOffCampusConfirmed(e.target.checked)}
+                      />
+                      <span>I confirm this off-campus location is authorized for official NCC training.</span>
+                    </label>
+                    <input
+                      type="text"
+                      className="offcampus-reason-input"
+                      value={launchOffCampusReason}
+                      onChange={(e) => setLaunchOffCampusReason(e.target.value)}
+                      placeholder="Reason (required, e.g. Silchar town rally, ATC camp ground)"
+                      aria-label="Off-campus venue reason"
+                    />
+                  </div>
+                )}
+
                 <div className="table-responsive">
                   <table className="launch-session-table">
                     <thead>
@@ -1007,7 +1193,7 @@ export default function OfficerSessionView() {
                               type="button"
                               className="btn btn-primary launch-activate-btn"
                               onClick={handleOpenSession}
-                              disabled={openSubmitting || !isConfigComplete}
+                              disabled={openSubmitting || !isConfigComplete || isLaunchOffCampusBlocked}
                             >
                               {openSubmitting ? 'Starting…' : 'Start'}
                             </button>
@@ -1055,7 +1241,7 @@ export default function OfficerSessionView() {
               onClick={handleAcquireConfigGPS}
               disabled={locating}
             >
-              {locating ? 'Locating…' : 'Use Current GPS'}
+              {locating ? 'Locking GPS…' : 'Use Current GPS'}
             </button>
           </div>
 
@@ -1066,6 +1252,9 @@ export default function OfficerSessionView() {
             height={360}
             onChange={(nextLat, nextLng) => {
               setGpsAccuracyMeters(null);
+              setGpsStatus('');
+              setConfigOffCampusConfirmed(false);
+              setConfigOffCampusReason('');
               setConfigDraft((prev) => ({
                 ...prev,
                 defaultVenueLat: String(nextLat),
@@ -1079,7 +1268,10 @@ export default function OfficerSessionView() {
               }));
             }}
           />
-          {gpsAccuracyMeters !== null && (
+          {gpsStatus && (
+            <p className="live-gps-acc warn">{gpsStatus}</p>
+          )}
+          {!gpsStatus && gpsAccuracyMeters !== null && (
             <p className={`live-gps-acc ${gpsAccuracyMeters > 40 ? 'warn' : 'ok'}`}>
               GPS accuracy: ±{gpsAccuracyMeters} m
               {gpsAccuracyMeters > 40
@@ -1096,9 +1288,11 @@ export default function OfficerSessionView() {
               step="0.000001"
               required
               value={configDraft.defaultVenueLat}
-              onChange={(e) =>
-                setConfigDraft((prev) => ({ ...prev, defaultVenueLat: e.target.value }))
-              }
+              onChange={(e) => {
+                setConfigOffCampusConfirmed(false);
+                setConfigOffCampusReason('');
+                setConfigDraft((prev) => ({ ...prev, defaultVenueLat: e.target.value }));
+              }}
             />
             <FormInput
               label="Longitude"
@@ -1107,9 +1301,11 @@ export default function OfficerSessionView() {
               step="0.000001"
               required
               value={configDraft.defaultVenueLng}
-              onChange={(e) =>
-                setConfigDraft((prev) => ({ ...prev, defaultVenueLng: e.target.value }))
-              }
+              onChange={(e) => {
+                setConfigOffCampusConfirmed(false);
+                setConfigOffCampusReason('');
+                setConfigDraft((prev) => ({ ...prev, defaultVenueLng: e.target.value }));
+              }}
             />
           </div>
 
@@ -1140,6 +1336,33 @@ export default function OfficerSessionView() {
             />
           </div>
 
+          {isConfigOffCampus && (
+            <div className="offcampus-warning-box">
+              <div className="offcampus-warning-title">
+                ⚠ Off-Campus Venue — {configDistanceKm} km from Assam University Campus
+              </div>
+              <p className="offcampus-warning-sub">
+                Normal classes are within 4 km of campus. Double-check the pin on Satellite view for typos before saving.
+              </p>
+              <label className="offcampus-confirm-check">
+                <input
+                  type="checkbox"
+                  checked={configOffCampusConfirmed}
+                  onChange={(e) => setConfigOffCampusConfirmed(e.target.checked)}
+                />
+                <span>I confirm this off-campus location is authorized for official NCC training.</span>
+              </label>
+              <input
+                type="text"
+                className="offcampus-reason-input"
+                value={configOffCampusReason}
+                onChange={(e) => setConfigOffCampusReason(e.target.value)}
+                placeholder="Reason (required, e.g. Silchar town rally, ATC camp ground)"
+                aria-label="Off-campus venue reason"
+              />
+            </div>
+          )}
+
           {configError && <div className="alert-box alert-danger">{configError}</div>}
 
           <div className="modal-actions" style={{ marginTop: '6px', display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
@@ -1154,7 +1377,7 @@ export default function OfficerSessionView() {
             <button
               type="submit"
               className="btn btn-primary"
-              disabled={configSaving}
+              disabled={configSaving || isConfigOffCampusBlocked}
             >
               {configSaving ? 'Saving…' : 'Save Settings'}
             </button>

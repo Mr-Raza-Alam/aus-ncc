@@ -224,6 +224,8 @@ export default function VenueMapPicker({
     });
     // Keep required copyright attribution without the external Leaflet promo link
     map.attributionControl.setPrefix(false);
+    // Metric scale bar so admins can verify real ground size (e.g., 30 m radius = 60 m across)
+    L.control.scale({ imperial: false, position: 'bottomleft', maxWidth: 120 }).addTo(map);
 
     const tileCfg = TILE_LAYERS.street;
     tileRef.current = L.tileLayer(tileCfg.url, {

@@ -16,7 +16,36 @@ const {
 } = require('./attendance.utils');
 
 const AUS_CAMPUS_CENTER = { lat: 24.6865, lng: 92.7483 };
-const MAX_CAMPUS_RADIUS_METERS = 4000; // 4 km perimeter covers all Assam University Silchar grounds
+const MAX_CAMPUS_RADIUS_METERS = 4000; // 4 km normal campus zone; beyond requires admin confirmation + reason
+const OFF_CAMPUS_MIN_REASON_LENGTH = 5;
+
+function evaluateOffCampusVenue(lat, lng, { offCampusConfirmed = false, offCampusReason = '' } = {}) {
+  const distFromCampus = calculateHaversineDistance(
+    lat,
+    lng,
+    AUS_CAMPUS_CENTER.lat,
+    AUS_CAMPUS_CENTER.lng
+  );
+  const distanceKm = Number((distFromCampus / 1000).toFixed(1));
+  if (distFromCampus <= MAX_CAMPUS_RADIUS_METERS) {
+    return { isOffCampus: false, distanceKm, reason: '' };
+  }
+
+  const cleanReason = String(offCampusReason || '').trim();
+  if (!offCampusConfirmed || cleanReason.length < OFF_CAMPUS_MIN_REASON_LENGTH) {
+    const error = new Error(
+      !offCampusConfirmed
+        ? `This venue (${lat.toFixed(4)}, ${lng.toFixed(4)}) is ${distanceKm} km from Assam University Campus. Please confirm off-campus authorization and provide a short reason (min ${OFF_CAMPUS_MIN_REASON_LENGTH} characters).`
+        : `Please enter a short reason (min ${OFF_CAMPUS_MIN_REASON_LENGTH} characters) for this venue ${distanceKm} km from Assam University Campus.`
+    );
+    error.status = 400;
+    error.code = 'OFF_CAMPUS_CONFIRMATION_REQUIRED';
+    error.distanceKm = distanceKm;
+    throw error;
+  }
+
+  return { isOffCampus: true, distanceKm, reason: cleanReason };
+}
 
 // ── 1. Settings Helper ──────────────────────────────────────────────
 function getTrainingYearSessionFilter(unit, settings) {
@@ -395,23 +424,15 @@ async function openAttendanceSession({
   sessionCategory = 'casual',
   targetYears,
   declaredPresentCount = 0,
+  offCampusConfirmed = false,
+  offCampusReason = '',
   openedBy,
 }) {
-  // 1. Anti-Favoritism / Campus Perimeter Bounding Verification
-  const distFromCampus = calculateHaversineDistance(
-    venue.lat,
-    venue.lng,
-    AUS_CAMPUS_CENTER.lat,
-    AUS_CAMPUS_CENTER.lng
-  );
-
-  if (distFromCampus > MAX_CAMPUS_RADIUS_METERS) {
-    const error = new Error(
-      `Selected coordinates (${venue.lat.toFixed(4)}, ${venue.lng.toFixed(4)}) are ${(distFromCampus / 1000).toFixed(1)} km away from Assam University Campus. Training sessions can only be conducted within official university training grounds.`
-    );
-    error.status = 400;
-    throw error;
-  }
+  // 1. Campus zone check: <= 4 km proceeds silently; > 4 km requires explicit confirmation + reason (audited)
+  const offCampusCheck = evaluateOffCampusVenue(venue.lat, venue.lng, {
+    offCampusConfirmed,
+    offCampusReason,
+  });
 
   // Check if session is already open
   const existingOpen = await AttendanceSession.findOne({ unit, status: 'open' });
@@ -466,7 +487,7 @@ async function openAttendanceSession({
     entity: 'AttendanceSession',
     entityId: session._id,
     changedBy: openedBy,
-    reason: `Opened ${sessionType} session for Year(s) ${normalizedYears.join(', ')} at (${venue.lat}, ${venue.lng}) with radius ${radius}m for ${windowMins} minutes.`,
+    reason: `Opened ${sessionType} session for Year(s) ${normalizedYears.join(', ')} at (${venue.lat}, ${venue.lng}) with radius ${radius}m for ${windowMins} minutes.${offCampusCheck.isOffCampus ? ` [OFF-CAMPUS CONFIRMED: ${offCampusCheck.distanceKm} km from AUS Campus — Reason: ${offCampusCheck.reason}]` : ''}`,
   });
 
   return { alreadyOpen: false, session };
@@ -1456,6 +1477,15 @@ async function updateSettings({ unit, updateData, changedBy }) {
     settings.nerPortalUrl = updateData.nerPortalUrl;
   }
 
+  let offCampusCheck = { isOffCampus: false, distanceKm: 0, reason: '' };
+  const coordsUpdated = updateData.defaultVenueLat !== undefined || updateData.defaultVenueLng !== undefined;
+  if (coordsUpdated && Number.isFinite(settings.defaultVenueLat) && Number.isFinite(settings.defaultVenueLng)) {
+    offCampusCheck = evaluateOffCampusVenue(settings.defaultVenueLat, settings.defaultVenueLng, {
+      offCampusConfirmed: Boolean(updateData.offCampusConfirmed),
+      offCampusReason: updateData.offCampusReason,
+    });
+  }
+
   await settings.save();
 
   await logAudit({
@@ -1464,7 +1494,7 @@ async function updateSettings({ unit, updateData, changedBy }) {
     entity: 'AttendanceSettings',
     entityId: settings._id,
     changedBy,
-    reason: `Updated attendance policy: Min ${settings.minAttendancePercent}%, Radius ${settings.geofenceRadiusMeters}m, Window ${settings.attendanceWindowMinutes}m.`,
+    reason: `Updated attendance policy: Min ${settings.minAttendancePercent}%, Radius ${settings.geofenceRadiusMeters}m, Window ${settings.attendanceWindowMinutes}m.${offCampusCheck.isOffCampus ? ` [OFF-CAMPUS VENUE SAVED: ${offCampusCheck.distanceKm} km from AUS Campus — Reason: ${offCampusCheck.reason}]` : ''}`,
   });
 
   return settings;
