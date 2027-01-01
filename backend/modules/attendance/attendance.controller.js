@@ -305,13 +305,13 @@ async function extendSession(req, res) {
   try {
     const targetUnit = getTargetUnit(req);
     const { id } = req.params;
-    const { extensionMinutes = 15 } = req.body;
+    const { extensionMinutes = 5 } = req.body;
 
     const session = await attendanceService.extendAttendanceSession({
       sessionId: id,
       unit: targetUnit,
       user: req.user,
-      extensionMinutes: Number(extensionMinutes) || 15,
+      extensionMinutes: Number(extensionMinutes) || 5,
     });
 
     res.json({
@@ -493,10 +493,11 @@ async function getLatestClosedSession(req, res) {
 // ── 3. Marking Endpoints ────────────────────────────────────────────
 async function markAttendance(req, res) {
   try {
-    const { coords } = req.body;
+    const { coords, deviceId } = req.body;
     const result = await attendanceService.markCadetAttendanceGeo({
       user: req.user,
       coords,
+      deviceId,
     });
 
     res.json({
@@ -509,6 +510,7 @@ async function markAttendance(req, res) {
     res.status(status).json({
       success: false,
       message: err.message,
+      ...(err.code ? { code: err.code } : {}),
       distance: err.distance,
       allowedRadius: err.allowedRadius,
       accuracy: err.accuracy,

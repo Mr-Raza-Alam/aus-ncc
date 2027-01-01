@@ -549,7 +549,7 @@ async function updateSessionCategory({ sessionId, unit, user, sessionCategory })
   return session;
 }
 
-async function extendAttendanceSession({ sessionId, unit, user, extensionMinutes = 15 }) {
+async function extendAttendanceSession({ sessionId, unit, user, extensionMinutes = 5 }) {
   const session = await AttendanceSession.findOne({ _id: sessionId, unit, status: 'open' });
   if (!session) {
     throw new Error('Active session not found or already closed.');
@@ -725,8 +725,20 @@ async function getLatestClosedSession(unit) {
 }
 
 // ── 4. Marking Attendance (Cadet Geofencing + Manual Fallback) ──────
-async function markCadetAttendanceGeo({ user, coords }) {
+const DEVICE_ID_PATTERN = /^[a-zA-Z0-9_-]{12,128}$/;
+
+async function markCadetAttendanceGeo({ user, coords, deviceId }) {
   const { unit, _id: userId } = user;
+  const rawDeviceId = deviceId !== undefined && deviceId !== null ? String(deviceId).trim() : '';
+  let cleanDeviceId = null;
+  if (rawDeviceId) {
+    if (!DEVICE_ID_PATTERN.test(rawDeviceId)) {
+      const error = new Error('Invalid device identifier. Please refresh the page and try again.');
+      error.status = 400;
+      throw error;
+    }
+    cleanDeviceId = rawDeviceId;
+  }
 
   // Rule 1: An open session exists for the cadet's unit
   const session = await AttendanceSession.findOne({ unit, status: 'open' });
@@ -769,7 +781,7 @@ async function markCadetAttendanceGeo({ user, coords }) {
   if (hasAccuracy && rawAccuracy > 200) {
     const roundedAcc = Math.round(rawAccuracy);
     const error = new Error(
-      `GPS signal is too weak (±${roundedAcc}m accuracy). Please step toward open sky, enable High Accuracy location, and retry — or ask your Admin for manual marking.`
+      `GPS signal is too weak (±${roundedAcc}m). Step into open sky and retry, or report to your SUO / CTO.`
     );
     error.status = 400;
     error.accuracy = roundedAcc;
@@ -791,7 +803,7 @@ async function markCadetAttendanceGeo({ user, coords }) {
     const accNote = hasAccuracy ? ` (GPS ±${Math.round(rawAccuracy)}m)` : '';
     const guidance =
       hasAccuracy && rawAccuracy > 80
-        ? ' Weak GPS fix — step toward open sky and retry, or ask your Admin for manual marking.'
+        ? ' Weak GPS fix — step into open sky and retry, or report to your SUO / CTO.'
         : '';
     const error = new Error(
       `Outside class area. You are ${Math.round(distance)}m away from parade venue${accNote} (allowed radius: ${allowedRadius}m).${guidance}`
@@ -803,25 +815,77 @@ async function markCadetAttendanceGeo({ user, coords }) {
     throw error;
   }
 
-  // Pass -> Upsert record
-  const record = await AttendanceRecord.findOneAndUpdate(
-    { sessionId: session._id, userId },
-    {
-      sessionId: session._id,
-      userId,
+  // Rule 4: One device = one cadet per session (blocks logout -> login buddy proxy on the same browser)
+  const handleDeviceProxyConflict = async (existingRec) => {
+    const existingLabel = existingRec?.userId
+      ? `${existingRec.userId.regimentalNo || existingRec.userId._id} (${existingRec.userId.name || 'Cadet'})`
+      : 'another cadet';
+    await logAudit({
       unit,
-      status: 'P',
-      markedVia: 'geo',
-      markedAt: now,
-      gpsCoords: {
-        lat: coords.lat,
-        lng: coords.lng,
-        accuracy: hasAccuracy ? Math.round(rawAccuracy) : null,
-        distanceMeters: Math.round(distance),
-      },
+      action: 'ATTENDANCE_PROXY_BLOCKED',
+      entity: 'AttendanceSession',
+      entityId: session._id,
+      changedBy: userId,
+      reason: `Blocked same-device mark attempt by ${user.regimentalNo || userId} (${user.name || 'Cadet'}) — device already marked ${existingLabel} in this session.`,
+    });
+    const error = new Error(
+      'This device has already been used to mark another cadet in this session. Each cadet must mark from their own phone.'
+    );
+    error.status = 409;
+    error.code = 'DEVICE_ALREADY_USED';
+    throw error;
+  };
+
+  if (cleanDeviceId) {
+    const existingByDevice = await AttendanceRecord.findOne({
+      sessionId: session._id,
+      deviceId: cleanDeviceId,
+      userId: { $ne: userId },
+    }).populate('userId', 'regimentalNo name');
+    if (existingByDevice) {
+      await handleDeviceProxyConflict(existingByDevice);
+    }
+  }
+
+  // Pass -> Upsert record
+  const updateFields = {
+    sessionId: session._id,
+    userId,
+    unit,
+    status: 'P',
+    markedVia: 'geo',
+    markedAt: now,
+    gpsCoords: {
+      lat: coords.lat,
+      lng: coords.lng,
+      accuracy: hasAccuracy ? Math.round(rawAccuracy) : null,
+      distanceMeters: Math.round(distance),
     },
-    { upsert: true, new: true, setDefaultsOnInsert: true }
-  );
+  };
+  if (cleanDeviceId) {
+    updateFields.deviceId = cleanDeviceId;
+  }
+
+  let record;
+  try {
+    record = await AttendanceRecord.findOneAndUpdate(
+      { sessionId: session._id, userId },
+      { $set: updateFields },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
+  } catch (err) {
+    if (err && err.code === 11000 && cleanDeviceId) {
+      const existingByDevice = await AttendanceRecord.findOne({
+        sessionId: session._id,
+        deviceId: cleanDeviceId,
+        userId: { $ne: userId },
+      }).populate('userId', 'regimentalNo name');
+      if (existingByDevice) {
+        await handleDeviceProxyConflict(existingByDevice);
+      }
+    }
+    throw err;
+  }
 
   return {
     record,

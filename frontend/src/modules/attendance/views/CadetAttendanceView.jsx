@@ -9,6 +9,63 @@ const HISTORY_PAGE_SIZE = 10;
 const GPS_LOCK_MS = 8000;
 const GPS_EARLY_LOCK_ACCURACY_M = 25;
 const GPS_MAX_ACCEPTED_ACCURACY_M = 200;
+const DEVICE_ID_KEY = 'aus_ncc_device_id';
+
+function readCookie(name) {
+  const match = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
+  return match ? decodeURIComponent(match[1]) : '';
+}
+
+function writeCookie(name, value) {
+  try {
+    document.cookie = `${name}=${encodeURIComponent(value)}; max-age=31536000; path=/; SameSite=Lax`;
+  } catch {
+    // Ignore cookie errors in restricted contexts
+  }
+}
+
+function generateDeviceId() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  const bytes = new Uint8Array(16);
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i += 1) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function getOrCreateDeviceId() {
+  let id = '';
+  try {
+    id = window.localStorage.getItem(DEVICE_ID_KEY) || '';
+  } catch {
+    id = '';
+  }
+  if (!id) {
+    id = readCookie(DEVICE_ID_KEY);
+  }
+  if (!id && typeof window !== 'undefined' && window.__ausNccDeviceId) {
+    id = window.__ausNccDeviceId;
+  }
+  if (!/^[a-zA-Z0-9_-]{12,128}$/.test(id)) {
+    id = generateDeviceId();
+  }
+  try {
+    window.localStorage.setItem(DEVICE_ID_KEY, id);
+  } catch {
+    // Ignore storage errors in restricted contexts
+  }
+  writeCookie(DEVICE_ID_KEY, id);
+  if (typeof window !== 'undefined') {
+    window.__ausNccDeviceId = id;
+  }
+  return id;
+}
 
 function calcDistanceMeters(lat1, lng1, lat2, lng2) {
   const toRad = (deg) => (deg * Math.PI) / 180;
@@ -175,7 +232,7 @@ export default function CadetAttendanceView() {
       if (acc > GPS_MAX_ACCEPTED_ACCURACY_M) {
         setGpsStatus(null);
         setMarkError(
-          `GPS signal is too weak (±${acc} m). Please step toward open sky and retry, or ask your Admin to mark you manually.`
+          `GPS signal is too weak (±${acc} m). Step into open sky and retry, or report to your SUO / CTO.`
         );
         setMarking(false);
         return;
@@ -189,6 +246,7 @@ export default function CadetAttendanceView() {
             lng: bestPos.coords.longitude,
             accuracy: bestPos.coords.accuracy,
           },
+          deviceId: getOrCreateDeviceId(),
         });
         setMarkResult(res.data);
         setGpsStatus(null);

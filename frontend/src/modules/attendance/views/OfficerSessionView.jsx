@@ -523,13 +523,13 @@ export default function OfficerSessionView() {
     setExtendMsg('');
     try {
       const res = await api.post(`/api/attendance/session/${activeSession._id}/extend`, {
-        extensionMinutes: 15,
+        extensionMinutes: 5,
       });
       setActiveSession((prev) => ({
         ...prev,
         endTime: res.data.data.endTime,
       }));
-      setExtendMsg('+15 minutes grace window added successfully.');
+      setExtendMsg('+5 minutes grace window added successfully.');
       setTimeout(() => setExtendMsg(''), 4000);
     } catch (err) {
       alert(err.response?.data?.message || 'Failed to extend session window.');
@@ -825,9 +825,9 @@ export default function OfficerSessionView() {
                 className="btn btn-outline"
                 onClick={handleExtendSession}
                 disabled={extending}
-                title="Add 15 minutes grace period for late arrivals"
+                title="Add 5 minutes grace period for late arrivals"
               >
-                {extending ? 'Extending…' : '+15 Min'}
+                {extending ? 'Extending…' : '+5 Min'}
               </button>
               <button
                 type="button"
@@ -1241,7 +1241,7 @@ export default function OfficerSessionView() {
               onClick={handleAcquireConfigGPS}
               disabled={locating}
             >
-              {locating ? 'Locking GPS…' : 'Use Current GPS'}
+              {locating ? 'Locking GPS…' : 'Use My Location'}
             </button>
           </div>
 
