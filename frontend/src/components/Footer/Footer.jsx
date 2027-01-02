@@ -177,7 +177,7 @@ export default function Footer() {
             </a>
           </div>
           <div className="footer-copyright">
-            © 2026 National Cadet Corps Department, Assam University Silchar. All rights reserved.
+            © 2026-2027 National Cadet Corps Department, Assam University Silchar. All rights reserved.
           </div>
         </div>
       </div>

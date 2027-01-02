@@ -1,11 +1,11 @@
 /**
- * seeds/seed-units.js
- *
- * Seeds the database with units, default attendance settings, and core officer
- * bootstrap accounts (in 'admins' collection).
- * Can be run standalone via CLI (npm run seed).
- * Use seeds/seedCadets.js separately for clean cadet seed records.
- */
+* seeds/seed-units.js
+*
+* Seeds the database with units, default attendance settings, and core officer
+* bootstrap accounts (in 'admins' collection).
+* Can be run standalone via CLI (npm run seed).
+* Use seeds/seedCadets.js separately for clean cadet seed records.
+*/
 const path = require('path');
 require('dotenv').config({ path: path.resolve(__dirname, '..', '.env') });
 
